@@ -25,7 +25,20 @@ class Member {
   /// When this member's recent chat lines were sent (for the rate limit).
   final List<DateTime> recentChat = [];
 
+  /// How many of this member's visible log lines the current link already has. Views carry only
+  /// the lines after these; 0 sends the whole log again.
+  int logSent = 0;
+
+  /// Whether the last view sent was of a finished match (the full log is revealed then).
+  bool sawGameOver = false;
+
   bool get connected => link != null;
+
+  /// Start the log from scratch with the next view (new link, or the client asked for it).
+  void resetLog() {
+    logSent = 0;
+    sawGameOver = false;
+  }
 }
 
 class RoomException implements Exception {
@@ -109,7 +122,8 @@ class Room {
     if (member == null) return null;
     member
       ..link = link
-      ..disconnectedAt = null;
+      ..disconnectedAt = null
+      ..resetLog();
     final h = host;
     if (h != null && !h.isHuman(member.seat)) {
       h.setBot(member.seat, null);
@@ -333,17 +347,47 @@ class Room {
       }
       return;
     }
-    final done = [for (var i = 0; i < size; i++) if (h.forecastFinished(i)) i];
     for (final m in members) {
-      m.link?.send({
-        'type': 'view',
-        'view': h.viewFor(m.seat).toJson(),
-        'seats': seats,
-        'forecastDone': done,
-        'deadline': deadline?.millisecondsSinceEpoch,
-        'botPlaying': !h.isHuman(m.seat),
-      });
+      _sendView(m, seats);
     }
+  }
+
+  void _sendView(Member m, List<Map<String, Object?>> seats) {
+    final h = host!;
+    final link = m.link;
+    if (link == null) return;
+    link.send({
+      'type': 'view',
+      ...viewMessage(m),
+      'seats': seats,
+      'forecastDone': [for (var i = 0; i < size; i++) if (h.forecastFinished(i)) i],
+      'deadline': deadline?.millisecondsSinceEpoch,
+      'botPlaying': !h.isHuman(m.seat),
+    });
+  }
+
+  /// [m]'s view without its log, plus the log lines [m] does not have yet:
+  /// `{view, logFrom, log}`. The client appends `log` at index `logFrom` (0 means replace).
+  Map<String, Object?> viewMessage(Member m) {
+    final view = host!.viewFor(m.seat);
+    final log = view.state.log;
+    final over = view.state.isOver;
+    // The finished match reveals everyone's private lines, so the visible log is no longer a
+    // continuation of what was sent before.
+    if ((over && !m.sawGameOver) || m.logSent > log.length) m.logSent = 0;
+    final from = m.logSent;
+    final fresh = [for (final e in log.skip(from)) e.toJson()];
+    m
+      ..logSent = log.length
+      ..sawGameOver = over;
+    view.state.log = [];
+    return {'view': view.toJson(), 'logFrom': from, 'log': fresh};
+  }
+
+  /// The client's log no longer lines up with the server's: send it whole.
+  void resync(Member member) {
+    member.resetLog();
+    if (started) _sendView(member, [for (final s in seatInfo()) s.toJson()]);
   }
 
   void _touch() => lastActivity = _now();

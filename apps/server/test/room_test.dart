@@ -12,12 +12,27 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 class FakeLink implements ClientLink {
   final List<Map<String, dynamic>> messages = [];
 
+  final ViewAssembler _assembler = ViewAssembler();
+  PlayerView? _view;
+
+  /// Bytes of JSON received, to keep an eye on phones' data use.
+  int bytes = 0;
+
   @override
-  void send(Map<String, Object?> message) => messages.add(jsonDecode(jsonEncode(message)) as Map<String, dynamic>);
+  void send(Map<String, Object?> message) {
+    final text = jsonEncode(message);
+    bytes += text.length;
+    final msg = jsonDecode(text) as Map<String, dynamic>;
+    messages.add(msg);
+    if (msg['type'] == 'view') {
+      _view = _assembler.accept(msg) ?? (throw StateError('log delta out of step'));
+    }
+  }
 
   Map<String, dynamic>? last(String type) => messages.lastWhere((m) => m['type'] == type, orElse: () => {});
 
-  PlayerView get view => PlayerView.fromJson((last('view')!['view'] as Map).cast<String, dynamic>());
+  /// The latest view, rebuilt from the log deltas like the app does.
+  PlayerView get view => _view!;
 }
 
 class Clock {
@@ -99,6 +114,12 @@ void main() {
         for (var i = 0; i < 2; i++) {
           progressed = playStep(room, members[i], links[i], bots[i]) || progressed;
         }
+        if (guard % 7 == 0) {
+          // What the client rebuilt from deltas is exactly what the server would show.
+          for (var i = 0; i < 2; i++) {
+            expect(jsonEncode(links[i].view.toJson()), jsonEncode(room.host!.viewFor(i).toJson()));
+          }
+        }
         if (!progressed) {
           clock.advance(const Duration(seconds: 300)); // let a timer move things on
           room.tick();
@@ -106,13 +127,38 @@ void main() {
       }
       expect(room.finished, isTrue);
       expect(checkInvariants(room.host!.state), isEmpty);
-      for (final l in links) {
-        final v = l.view;
+      for (var i = 0; i < 2; i++) {
+        final v = links[i].view;
         expect(v.state.isOver, isTrue);
         expect(v.state.result!.winners, isNotEmpty);
+        // The end reveals every private line: the client must hold the whole log now.
+        expect(jsonEncode(v.toJson()), jsonEncode(room.host!.viewFor(i).toJson()));
+        expect(v.state.log, hasLength(room.host!.state.log.length));
       }
     });
   }
+
+  test('views carry only new log lines; resync sends the whole log again', () {
+    final room = lobby.create(players: 3, seed: 21);
+    final a = FakeLink();
+    final ma = room.join('A', a);
+    room.start(ma);
+    final first = a.last('view')!;
+    expect(first['logFrom'], 0);
+    final bot = BotKind.heuristic.create(0, 9);
+    for (var i = 0; i < 40 && playStep(room, ma, a, bot); i++) {}
+    final later = a.last('view')!;
+    expect(later['logFrom'] as int, greaterThan(0));
+    expect(((later['view'] as Map)['state'] as Map)['log'], isEmpty);
+
+    room.resync(ma);
+    expect(a.last('view')!['logFrom'], 0);
+    expect(jsonEncode(a.view.toJson()), jsonEncode(room.host!.viewFor(0).toJson()));
+
+    // A client that missed a message notices the gap.
+    final assembler = ViewAssembler();
+    expect(assembler.accept(later), isNull);
+  });
 
   test('a dropped player gets a grace period, then a bot plays until they rejoin', () {
     final room = lobby.create(players: 3, seed: 5);
@@ -205,7 +251,7 @@ void main() {
     expect((await guestMsgs.firstWhere((m) => m['type'] == 'joined'))['seat'], 1);
     host.sink.add(jsonEncode({'type': 'start'}));
     final view = await guestMsgs.firstWhere((m) => m['type'] == 'view');
-    final pv = PlayerView.fromJson((view['view'] as Map).cast<String, dynamic>());
+    final pv = ViewAssembler().accept(view)!;
     expect(pv.viewer, 1);
     expect(pv.state.players, hasLength(3));
     guest.sink.add(jsonEncode({'type': 'ping'}));

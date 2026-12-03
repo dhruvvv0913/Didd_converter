@@ -7,6 +7,7 @@
 ///   start {}                                 host only: bots fill the open seats, the match begins
 ///   action {action}                          any player action (see GameAction.toJson)
 ///   finishForecast {}                        done looking at the forecast
+///   resync {}                                my log is out of step: send the next view whole
 ///   leave {}                                 give up the seat (a bot takes it in a match)
 ///   chat {text, to?}                         say something to everyone, or whisper to one seat
 ///   ping {}
@@ -14,11 +15,19 @@
 /// Server → client:
 ///   joined {code, seat, token}               your seat; keep the token to rejoin
 ///   lobby {code, host, players, seats}       the waiting room changed
-///   view {view, seats, forecastDone, deadline?}   your PlayerView after every change
+///   view {view, logFrom, log, seats, forecastDone, deadline?, botPlaying}
+///                                            your PlayerView after every change, its log left
+///                                            out: `log` holds the lines from index `logFrom` on
+///                                            (0 = the whole log). See [ViewAssembler].
 ///   chat {line}                              a new chat line you may see
 ///   chatHistory {lines}                      everything you may see, sent when you (re)join
 ///   error {message}
 ///   pong {}
+library;
+
+import '../model/game_state.dart';
+import '../view/player_view.dart';
+
 abstract final class Protocol {
   static const int version = 1;
 
@@ -35,6 +44,34 @@ abstract final class Protocol {
 
   /// A player who drops out of a match gets this long to come back before a bot takes over.
   static const Duration reconnectGrace = Duration(seconds: 20);
+}
+
+/// Rebuilds full [PlayerView]s from `view` messages, which carry the log as a delta
+/// (`logFrom`, `log`) to keep phones' data use down.
+class ViewAssembler {
+  final List<GameEvent> _log = [];
+
+  /// The log lines received so far.
+  int get logLength => _log.length;
+
+  /// The view in [msg], or null if the log delta does not follow what came before (the client
+  /// should then send `resync`).
+  PlayerView? accept(Map<String, dynamic> msg) {
+    final view = PlayerView.fromJson((msg['view'] as Map).cast<String, dynamic>());
+    final raw = msg['log'] as List<dynamic>?;
+    if (raw == null) return view; // a server that sends the whole log inside the view
+    final from = msg['logFrom'] as int? ?? 0;
+    if (from == 0) {
+      _log.clear();
+    } else if (from != _log.length) {
+      return null;
+    }
+    _log.addAll([for (final e in raw) GameEvent.fromJson((e as Map).cast<String, dynamic>())]);
+    view.state.log = List.of(_log);
+    return view;
+  }
+
+  void reset() => _log.clear();
 }
 
 enum SeatStatus { open, human, bot }

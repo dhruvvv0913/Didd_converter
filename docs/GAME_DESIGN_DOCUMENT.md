@@ -699,11 +699,13 @@ GameState Replay(config, actions).run();                    // rebuilds any matc
 One JSON object per WebSocket text frame, defined in `packages/game_core/lib/src/net/protocol.dart`:
 ```
 app → server:   create{name, players, timers, seed?} · join{code, name} · rejoin{code, token}
-                start · action{GameAction} · finishForecast · leave · ping
+                start · action{GameAction} · finishForecast · leave · chat{text, to?} · resync · ping
 server → app:   joined{code, seat, token} · lobby{code, host, players, seats}
-                view{PlayerView, seats, forecastDone, deadline, botPlaying} · error{message} · pong
+                view{PlayerView without log, logFrom, log, seats, forecastDone, deadline, botPlaying}
+                chat{line} · chatHistory{lines} · error{message} · pong
 ```
-- **The server is in charge.** It validates every action with the same `Engine` and sends each player only their own `PlayerView` after every change. Votes and Ready are ordinary actions; chat comes in M3.
+- **The server is in charge.** It validates every action with the same `Engine` and sends each player only their own `PlayerView` after every change. Votes and Ready are ordinary actions.
+- **Only new log lines travel.** A view leaves out the log and carries just the lines the player hasn't received (`logFrom` = how many they already have; 0 means "here is all of it", sent on joining, rejoining and at game over, when private lines are revealed). If the app ever finds a gap it sends `resync`. In a 5-player match this cut the average view from about 20 KB to about 7 KB, and it no longer grows as the match goes on.
 - **Rooms:** 4-letter codes (no I, L or O). The host starts the match, and bots take the open seats.
 - **Timers** per phase (`relaxed` / `normal` / `fast`). When time runs out the host loop ends the phase: unsent orders count as a pass, and setup picks are made automatically.
 - **Dropped players** get a 20-second grace period. After that a bot plays their seat until they rejoin with their token, which happens automatically with backoff. Rooms nobody is connected to are forgotten after 10 minutes.

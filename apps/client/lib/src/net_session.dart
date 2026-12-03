@@ -36,6 +36,7 @@ class NetSession extends MatchSession {
   int players = 0;
   List<SeatInfo> seats = const [];
   PlayerView? _view;
+  final ViewAssembler _views = ViewAssembler();
   Set<int> _forecastDone = {};
   DateTime? _deadline;
   bool botPlaying = false;
@@ -219,7 +220,12 @@ class NetSession extends MatchSession {
         players = msg['players'] as int;
         seats = _seats(msg['seats']);
       case 'view':
-        _view = PlayerView.fromJson((msg['view'] as Map).cast<String, dynamic>());
+        final v = _views.accept(msg);
+        if (v == null) {
+          _send({'type': 'resync'}); // missed a log delta: ask for the whole log again
+          return;
+        }
+        _view = v;
         seats = _seats(msg['seats']);
         players = seats.length;
         _forecastDone = {for (final s in msg['forecastDone'] as List<dynamic>) s as int};
