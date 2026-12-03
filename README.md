@@ -33,7 +33,16 @@ cd tools/simulator
 dart run simulator --games 1000 --players all # balance stats vs the design targets
 dart run simulator --games 1 --players 4 --seed 42 --watch   # print one match's log
 dart run simulator --replay sim_out/<file>.json              # re-run a saved failure
+
+cd apps/client
+flutter run -d chrome                         # play in the browser (solo vs bots or pass & play)
+flutter test                                  # controller and screen tests (full matches)
+flutter build web                             # static site in build/web
+flutter build apk                             # Android (needs the Android SDK licenses accepted)
 ```
+
+While developing on the web, `?play=4&seed=7&round=5&phase=act` opens a solo match that the
+bots have already played up to round 5's Act phase.
 
 ## How the engine works
 
@@ -48,4 +57,7 @@ dart run simulator --replay sim_out/<file>.json              # re-run a saved fa
 - **M0, rules engine: done.** All 5 factions, 7 disasters, chain reactions, Observatory,
   hidden Salvager, accusations and objectives; 85 tests; 6,000+ simulated matches with no
   crashes or broken invariants.
-- **M1, offline Flutter prototype:** in progress.
+- **M1, offline Flutter prototype: done.** Solo vs 2–4 bots and pass-and-play on one device;
+  hex map with disaster targets, every phase (draft, objective, placement, forecast, trading,
+  secret orders, accusations and votes), round reports and a full end-of-game reveal.
+- **M2, online play:** next.

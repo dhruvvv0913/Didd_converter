@@ -1,0 +1,482 @@
+import 'package:flutter/material.dart';
+import 'package:game_core/game_core.dart';
+
+import '../game_controller.dart';
+import 'act_panel.dart';
+import 'common.dart';
+import 'game_over_screen.dart';
+import 'hex_board.dart';
+import 'panels.dart';
+import 'rules_dialog.dart';
+import 'setup_panel.dart';
+import 'style.dart';
+import 'trade_panel.dart';
+
+/// One local match: owns the controller and the viewer's unsent choices.
+class GameScreen extends StatefulWidget {
+  const GameScreen({
+    super.key,
+    required this.setup,
+    this.botDelay = const Duration(milliseconds: 350),
+    this.controller,
+  });
+
+  final MatchSetup setup;
+  final Duration botDelay;
+
+  /// An already started controller to show instead of creating one (tests). The caller disposes it.
+  final GameController? controller;
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
+  late final GameController c = widget.controller ?? (GameController(widget.setup, botDelay: widget.botDelay)..start());
+  late final TabController tabs = TabController(length: 5, vsync: this);
+
+  Hex? selected;
+  final List<ActOrder> draft = [];
+  bool gustMode = false;
+  Hex? gustFrom;
+  String _stageKey = '';
+
+  @override
+  void dispose() {
+    if (widget.controller == null) c.dispose();
+    tabs.dispose();
+    super.dispose();
+  }
+
+  String? perform(GameAction a) {
+    final error = c.perform(a);
+    if (error == null) setState(() {});
+    return error;
+  }
+
+  /// Clears per-phase choices whenever the round, phase or viewer changes.
+  void _syncStage() {
+    final key = '${c.state.round}:${c.state.phase.name}:${c.viewer}';
+    if (key == _stageKey) return;
+    final viewerChanged = !_stageKey.endsWith(':${c.viewer}');
+    _stageKey = key;
+    draft.clear();
+    gustMode = false;
+    gustFrom = null;
+    if (viewerChanged || c.state.phase != Phase.act) selected = null;
+    if (tabs.index != 0) WidgetsBinding.instance.addPostFrameCallback((_) => tabs.animateTo(0));
+  }
+
+  void _onTap(PlayerView view, Hex h) {
+    final s = view.state;
+    final me = view.viewer;
+    if (s.phase == Phase.placement && s.placementOrder[s.placementIndex].player == me) {
+      showError(context, perform(PlaceStart(me, h)));
+      return;
+    }
+    if (s.phase == Phase.forecast && gustMode) {
+      final cur = s.current;
+      if (gustFrom == null) {
+        if (cur != null && cur.targets.contains(h)) setState(() => gustFrom = h);
+        return;
+      }
+      if (h == gustFrom) {
+        setState(() => gustFrom = null);
+        return;
+      }
+      final error = perform(Gust(me, gustFrom!, h));
+      showError(context, error);
+      if (error == null) {
+        setState(() {
+          gustMode = false;
+          gustFrom = null;
+        });
+      }
+      return;
+    }
+    setState(() => selected = selected == h ? null : h);
+    if (s.phase == Phase.act && selected != null && MediaQuery.sizeOf(context).width < 900) tabs.animateTo(0);
+  }
+
+  BoardMarks _marks(PlayerView view) {
+    final s = view.state;
+    final me = view.viewer;
+    var highlights = <Hex>{};
+    if (s.phase == Phase.placement && s.placementOrder[s.placementIndex].player == me) {
+      highlights = startSites(s, me, settlement: s.placementOrder[s.placementIndex].settlement).toSet();
+    } else if (s.phase == Phase.forecast && gustMode) {
+      highlights = gustFrom == null
+          ? s.current?.targets.toSet() ?? {}
+          : {
+              for (final n in gustFrom!.neighbors)
+                if (Engine.validate(s, Gust(me, gustFrom!, n)) == null) n,
+            };
+    } else if (s.phase == Phase.act && !s.submittedActs.containsKey(me)) {
+      highlights = {
+        for (final h in outpostSites(s, me))
+          if (!draft.any((o) => orderHex(o) == h)) h,
+      };
+    }
+    return BoardMarks(
+      highlights: highlights,
+      selected: gustFrom ?? selected,
+      queued: {for (final o in draft) ?orderHex(o)},
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        if (c.state.isOver) {
+          return GameOverScreen(state: c.state, viewer: c.viewer, setup: widget.setup);
+        }
+        if (c.handoffPending) {
+          return HandoffScreen(name: c.state.players[c.viewer].name, onReady: c.acknowledgeHandoff);
+        }
+        _syncStage();
+        final view = c.view;
+        final wide = MediaQuery.sizeOf(context).width >= 900;
+        final board = HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h));
+        final panel = _Panels(
+          tabs: tabs,
+          actions: _actionsPanel(view),
+          view: view,
+          onAccuse: (target) => _confirmAccuse(view, target),
+          onVote: (yes) => showError(context, perform(CastVote(view.viewer, yes: yes))),
+        );
+        return Scaffold(
+          body: SafeArea(
+            child: Column(children: [
+              StatusStrip(view: view, busy: c.busy, onMenu: () => _menu(context)),
+              Expanded(
+                child: wide
+                    ? Row(children: [
+                        Expanded(child: board),
+                        const VerticalDivider(width: 1),
+                        SizedBox(width: 430, child: panel),
+                      ])
+                    : Column(children: [
+                        Expanded(flex: 5, child: board),
+                        const Divider(height: 1),
+                        Expanded(flex: 6, child: panel),
+                      ]),
+              ),
+              PhaseBar(
+                view: view,
+                controller: c,
+                draft: draft,
+                onSubmit: () {
+                  final error = perform(SubmitAct(view.viewer, List.of(draft)));
+                  showError(context, error);
+                  if (error == null) setState(draft.clear);
+                },
+                perform: (a) => showError(context, perform(a)),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _actionsPanel(PlayerView view) {
+    final s = view.state;
+    return switch (s.phase) {
+      Phase.factionDraft || Phase.objectives || Phase.placement => SetupPanel(view: view, perform: perform),
+      Phase.forecast => ForecastPanel(
+          view: view,
+          perform: perform,
+          gustMode: gustMode,
+          gustFrom: gustFrom,
+          done: c.forecastFinished(view.viewer),
+          onGustMode: (on) => setState(() {
+            gustMode = on;
+            gustFrom = null;
+          }),
+        ),
+      Phase.negotiate => TradePanel(key: ValueKey('trade-${view.viewer}'), view: view, perform: perform),
+      Phase.act => ActPanel(
+          view: view,
+          draft: draft,
+          selected: selected,
+          onAdd: (o) => setState(() => draft.add(o)),
+          onRemove: (i) => setState(() => draft.removeAt(i)),
+        ),
+      Phase.gameOver => const SizedBox.shrink(),
+    };
+  }
+
+  Future<void> _confirmAccuse(PlayerView view, int target) async {
+    final name = view.state.players[target].name;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Accuse $name?'),
+        content: const Text(
+          'Everyone else votes. If the majority agrees and they are the Salvager, they are exposed and lose. '
+          'If you are wrong, you lose ${Rules.wrongAccusationPenalty} Honor and they gain ${Rules.wronglyAccusedBonus}. '
+          'You can accuse only once per game.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Accuse')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) showError(context, perform(Accuse(view.viewer, target)));
+  }
+
+  void _menu(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Menu'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              showDialog<void>(context: context, builder: (_) => const RulesDialog());
+            },
+            child: const ListTile(leading: Icon(Icons.menu_book), title: Text('How to play')),
+          ),
+          SimpleDialogOption(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.of(context).pop();
+            },
+            child: const ListTile(leading: Icon(Icons.logout), title: Text('Leave the match')),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const ListTile(leading: Icon(Icons.close), title: Text('Back to the game')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Panels extends StatelessWidget {
+  const _Panels({required this.tabs, required this.actions, required this.view, required this.onAccuse, required this.onVote});
+
+  final TabController tabs;
+  final Widget actions;
+  final PlayerView view;
+  final ValueChanged<int> onAccuse;
+  final ValueChanged<bool> onVote;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = view.state;
+    final voteWaiting = s.vote != null && s.vote!.voters.contains(view.viewer) && !s.vote!.votes.containsKey(view.viewer);
+    final actionsLabel = switch (s.phase) {
+      Phase.factionDraft || Phase.objectives || Phase.placement => 'Setup',
+      Phase.forecast => 'Forecast',
+      Phase.negotiate => 'Trade',
+      Phase.act => 'Orders',
+      Phase.gameOver => 'End',
+    };
+    return Column(children: [
+      TabBar(
+        controller: tabs,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        tabs: [
+          Tab(text: actionsLabel),
+          const Tab(text: 'You'),
+          const Tab(text: 'Island'),
+          Tab(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Players'),
+              if (voteWaiting) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.how_to_vote, size: 16, color: Colors.amber)),
+            ]),
+          ),
+          const Tab(text: 'Log'),
+        ],
+      ),
+      Expanded(
+        child: TabBarView(controller: tabs, children: [
+          actions,
+          YouPanel(view: view),
+          IslandPanel(view: view),
+          PlayersPanel(view: view, handSizes: view.handSizes, onAccuse: onAccuse, onVote: onVote),
+          LogPanel(view: view),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// Round, era, phase and the Collapse meter.
+class StatusStrip extends StatelessWidget {
+  const StatusStrip({super.key, required this.view, required this.busy, required this.onMenu});
+
+  final PlayerView view;
+  final bool busy;
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = view.state;
+    final fraction = s.collapseLimit == 0 ? 0.0 : (s.collapse / s.collapseLimit).clamp(0.0, 1.0);
+    final danger = fraction >= 0.7 ? Colors.redAccent : (fraction >= 0.45 ? Colors.orangeAccent : Colors.tealAccent);
+    final me = view.me;
+    return Material(
+      color: const Color(0xFF10232E),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+        child: Row(children: [
+          CircleAvatar(radius: 7, backgroundColor: Style.player(me.id)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '${me.name} · ${s.round == 0 ? 'Setup' : 'Round ${s.round}/${Rules.totalRounds} · ${Rules.eraNames[s.era]}'}'
+              ' · ${Style.phaseName(s.phase)}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 150,
+            child: Tooltip(
+              message: 'Collapse: the island falls at ${s.collapseLimit}.',
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Collapse ${s.collapse}/${s.collapseLimit}', style: TextStyle(fontSize: 11, color: danger)),
+                const SizedBox(height: 2),
+                LinearProgressIndicator(
+                  value: fraction,
+                  color: danger,
+                  backgroundColor: Colors.white12,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ]),
+            ),
+          ),
+          SizedBox(
+            width: 28,
+            child: busy ? const Padding(padding: EdgeInsets.all(6), child: CircularProgressIndicator(strokeWidth: 2)) : null,
+          ),
+          IconButton(onPressed: onMenu, icon: const Icon(Icons.menu), tooltip: 'Menu'),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The main button for the current phase.
+class PhaseBar extends StatelessWidget {
+  const PhaseBar({
+    super.key,
+    required this.view,
+    required this.controller,
+    required this.draft,
+    required this.onSubmit,
+    required this.perform,
+  });
+
+  final PlayerView view;
+  final GameController controller;
+  final List<ActOrder> draft;
+  final VoidCallback onSubmit;
+  final ValueChanged<GameAction> perform;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = view.state;
+    final me = view.viewer;
+    final vote = s.vote;
+    final mustVote = vote != null && vote.voters.contains(me) && !vote.votes.containsKey(me);
+    final (String text, Widget? button) = switch (s.phase) {
+      _ when mustVote => (
+          'Is ${s.players[vote.accused].name} the Salvager? (accused by ${s.players[vote.accuser].name})',
+          Wrap(spacing: 8, children: [
+            OutlinedButton(onPressed: () => perform(CastVote(me, yes: false)), child: const Text('No')),
+            FilledButton(onPressed: () => perform(CastVote(me, yes: true)), child: const Text('Yes, expose')),
+          ]),
+        ),
+      Phase.factionDraft => (
+          s.draftOrder[s.draftIndex] == me ? 'Your pick.' : 'Drafting factions…',
+          null,
+        ),
+      Phase.objectives => (view.me.objective == null ? 'Choose your secret objective.' : 'Waiting for the others…', null),
+      Phase.placement => (
+          s.placementOrder[s.placementIndex].player == me ? 'Tap a glowing tile.' : 'Others are placing…',
+          null,
+        ),
+      Phase.forecast => controller.forecastFinished(me)
+          ? ('Waiting for the others…', null)
+          : (
+              'Disaster forecast. Plan ahead.',
+              FilledButton.icon(
+                onPressed: controller.finishForecast,
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('Continue'),
+              ),
+            ),
+      Phase.negotiate => view.me.ready
+          ? ('You are done trading. You can still answer offers.', null)
+          : (
+              'Trade, gift, accuse. Then press Done.',
+              FilledButton.icon(
+                onPressed: () => perform(Ready(me)),
+                icon: const Icon(Icons.check),
+                label: const Text('Done trading'),
+              ),
+            ),
+      Phase.act => s.submittedActs.containsKey(me)
+          ? ('Orders submitted. Waiting for the others…', null)
+          : (
+              draft.isEmpty ? 'No orders queued.' : '${draft.length} order${draft.length > 1 ? 's' : ''} queued.',
+              FilledButton.icon(
+                onPressed: onSubmit,
+                icon: const Icon(Icons.send),
+                label: Text(draft.isEmpty ? 'Pass' : 'Submit orders'),
+              ),
+            ),
+      Phase.gameOver => ('The game is over.', null),
+    };
+    return Material(
+      color: const Color(0xFF10232E),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(children: [
+          Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 8),
+          ?button,
+        ]),
+      ),
+    );
+  }
+}
+
+/// Pass-and-play: hides the previous player's secrets until the next one is holding the device.
+class HandoffScreen extends StatelessWidget {
+  const HandoffScreen({super.key, required this.name, required this.onReady});
+
+  final String name;
+  final VoidCallback onReady;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.phonelink_lock, size: 64),
+            const SizedBox(height: 16),
+            Text('Pass the device to $name', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            const Text('Everyone else, look away: the next screen shows secret information.', textAlign: TextAlign.center),
+            const SizedBox(height: 24),
+            FilledButton.icon(onPressed: onReady, icon: const Icon(Icons.visibility), label: Text('I am $name')),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -55,6 +55,10 @@ abstract final class Engine {
     };
   }
 
+  /// What [order] would cost [player] right now (for previews in the app).
+  static ResourceBag orderCost(GameState state, int player, ActOrder order) =>
+      _orderCost(state, state.players[player], order);
+
   /// Applies a legal [action]. Throws [IllegalActionException] otherwise.
   static GameState apply(GameState state, GameAction action) {
     final error = validate(state, action);

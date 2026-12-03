@@ -1,0 +1,106 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:game_core/game_core.dart';
+import 'package:stormbound_client/src/app.dart';
+import 'package:stormbound_client/src/game_controller.dart';
+import 'package:stormbound_client/src/ui/game_screen.dart';
+
+
+Future<void> setSize(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+void main() {
+  testWidgets('home screen offers solo, pass and play and the rules', (tester) async {
+    await setSize(tester, const Size(500, 1000));
+    await tester.pumpWidget(const StormboundApp());
+    expect(find.text('Stormbound Isles'), findsOneWidget);
+    expect(find.text('Start match'), findsOneWidget);
+    await tester.tap(find.text('Pass & play'));
+    await tester.pump();
+    expect(find.textContaining('Humans sharing this device'), findsOneWidget);
+    await tester.tap(find.text('How to play'));
+    await tester.pumpAndSettle();
+    expect(find.text('The goal'), findsOneWidget);
+    expect(find.text('Who wins'), findsOneWidget);
+  });
+
+  for (final (label, size) in [('phone', const Size(420, 860)), ('desktop', const Size(1400, 900))]) {
+    testWidgets('every phase of a solo match renders on $label', (tester) async {
+      await setSize(tester, size);
+      final c = GameController(MatchSetup.solo(players: 4, seed: 321), botDelay: Duration.zero)..start();
+      addTearDown(c.dispose);
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
+        home: GameScreen(setup: c.setup, controller: c),
+      ));
+      final seen = <Phase>{};
+      var tabsVisited = 0;
+      var frames = 0;
+      Future<void> showFrame() async {
+        await tester.pump();
+        seen.add(c.state.phase);
+        frames++;
+        // Now and then, open every tab of the side panel too.
+        if (frames % 25 == 0 && !c.state.isOver) {
+          for (final tab in ['You', 'Island', 'Players', 'Log']) {
+            await tester.tap(find.widgetWithText(Tab, tab));
+            await tester.pumpAndSettle();
+            tabsVisited++;
+          }
+        }
+      }
+
+      // Drive the human seat step by step, rendering after each step.
+      final helper = BotKind.heuristic.create(0, 777);
+      var steps = 0;
+      while (!c.state.isOver && steps++ < 3000) {
+        await showFrame();
+        final action = helper.decide(c.view);
+        if (action == null) {
+          c.finishForecast();
+        } else {
+          final error = c.perform(action);
+          if (error != null) helper.rejected(action, error);
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(c.state.isOver, isTrue);
+      expect(seen, containsAll([Phase.factionDraft, Phase.placement, Phase.forecast, Phase.negotiate, Phase.act]));
+      expect(tabsVisited, greaterThan(0));
+      expect(find.text('Game over'), findsOneWidget);
+      expect(find.text('Play again'), findsOneWidget);
+    });
+  }
+
+  testWidgets('pass and play shows a handoff screen', (tester) async {
+    await setSize(tester, const Size(420, 860));
+    final c = GameController(MatchSetup.passAndPlay(humans: 2, players: 3, seed: 8), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(MaterialApp(home: GameScreen(setup: c.setup, controller: c)));
+    var sawHandoff = false;
+    var steps = 0;
+    final helpers = {for (final h in c.humans) h: BotKind.heuristic.create(h, h)};
+    while (!c.state.isOver && steps++ < 4000 && !sawHandoff) {
+      await tester.pump();
+      if (c.handoffPending) {
+        sawHandoff = true;
+        expect(find.textContaining('Pass the device to'), findsOneWidget);
+        await tester.tap(find.byType(FilledButton));
+        await tester.pump();
+        expect(c.handoffPending, isFalse);
+        break;
+      }
+      final bot = helpers[c.viewer]!;
+      final action = bot.decide(c.view);
+      if (action == null) {
+        c.finishForecast();
+      } else if (c.perform(action) case final error?) {
+        bot.rejected(action, error);
+      }
+    }
+    expect(sawHandoff, isTrue);
+  });
+}

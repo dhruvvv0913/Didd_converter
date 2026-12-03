@@ -652,9 +652,9 @@ Run it yourself: `cd tools/simulator && dart run simulator --games 1000 --player
 ```
 ┌──────────────────────────────┐        WebSocket (JSON)        ┌──────────────────────────────┐
 │ Flutter app (Android/Web/iOS)│  ◄──────────────────────────►  │ Dart game server             │
-│  • Flame: board and effects  │   actions ↑   per-player       │  • rooms, lobbies, timers    │
+│  • CustomPainter hex board   │   actions ↑   per-player       │  • rooms, lobbies, timers    │
 │  • Flutter UI: menus, trades │            ↓   view            │  • bots for empty seats      │
-│  • Riverpod: app state       │                                │  • game_core (in charge)     │
+│  • GameController (state)    │                                │  • game_core (in charge)     │
 │  • game_core (previews only) │                                │                              │
 └──────────────┬───────────────┘                                └──────────────┬───────────────┘
                ▼                                                               ▼
@@ -679,8 +679,8 @@ GameState Replay(config, actions).run();                    // rebuilds any matc
 | Area | Choice |
 |---|---|
 | App | **Flutter 3.x** (Android and the web first) |
-| Board | **Flame** (hex tiles, lava, flood and cyclone effects) |
-| App state | **Riverpod** |
+| Board | **`CustomPainter`** inside an `InteractiveViewer` (pan and zoom). No extra dependency. Flame can be added later for lava, flood and cyclone effects. |
+| App state | One **`GameController`** (`ChangeNotifier`) per match: it owns the real state, runs the bots and serves each human their `PlayerView`. Riverpod only if the app outgrows this. |
 | Networking | `web_socket_channel` in the app; `shelf` plus `shelf_web_socket` on the server |
 | Server | **Dart**, packaged with Docker |
 | Login | **Firebase Auth** (anonymous and Google sign-in) |
@@ -688,6 +688,12 @@ GameState Replay(config, actions).run();                    // rebuilds any matc
 | Push notifications | Firebase Cloud Messaging (asynchronous mode) |
 | Payments and ads | `in_app_purchase`, `google_mobile_ads` (rewarded ads only) |
 | Tests | `package:test` (rules), a simulator, `flutter_test` (screens) |
+
+### 16.4.1 The offline app (M1)
+- `apps/client/lib/src/game_controller.dart` is the local host. It applies human actions through `Engine.validate`/`apply`, then lets bots act (with a short delay for actions worth watching) and ends a phase once every human is done. It has no Flutter widgets in it, so M2 can swap it for a network client with the same interface.
+- **Pass-and-play:** when the next human to act is a different person, the app shows a "pass the device" screen before revealing their view.
+- **Previews never lie:** every button checks its order with `Engine.validate` on the viewer's redacted state, and costs come from `Engine.orderCost`, so the UI cannot drift from the rules.
+- **Dev launch:** `?play=4&seed=7&round=5&phase=act` (web) opens a solo match the bots have already played up to that point. It is used for screenshots and for testing one phase.
 
 ### 16.5 Messages
 ```
@@ -741,7 +747,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 | Milestone | Contents | Done when |
 |---|---|---|
 | **M0: Rules engine** ✅ | `game_core` with **all** content (5 factions, 7 disasters, combos, Observatory, Salvager, accusations, objectives), player views, bots, simulator, replays, tests | A full bot-only game runs in the terminal. *Done: 84 tests, 6,000+ simulated matches with no crashes or broken invariants.* |
-| **M1: Offline prototype** | Flutter app with a simple board, solo vs bots and pass-and-play | You two can play against bots |
+| **M1: Offline prototype** ✅ | Flutter app with a simple board, solo vs bots and pass-and-play | You two can play against bots. *Done: every phase playable on web and Android builds; the app runs the same engine and bots as the simulator; widget tests play full matches through the UI on phone and desktop sizes.* |
 | **M2: Online** | Server, room codes, simultaneous Act, reconnecting with bots stepping in | 3–5 phones play one match |
 | **M3: Play-testing** | Chat, accusation UI polish, tutorial, balance from real games | Play-tests with 10–20 friends |
 | **M4: Polish** | Art, sound, tutorial, login, match history, balance passes with the simulator | Internal test on the Play Store |

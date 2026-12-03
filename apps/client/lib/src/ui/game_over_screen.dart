@@ -1,0 +1,226 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:game_core/game_core.dart';
+
+import '../game_controller.dart';
+import 'game_screen.dart';
+import 'hex_board.dart';
+import 'panels.dart';
+import 'style.dart';
+
+/// Winners, reveals and the full score breakdown.
+class GameOverScreen extends StatelessWidget {
+  const GameOverScreen({super.key, required this.state, required this.viewer, required this.setup});
+
+  final GameState state;
+  final int viewer;
+  final MatchSetup setup;
+
+  String _headline() {
+    final r = state.result!;
+    final names = r.winners.map((w) => state.players[w].name).join(' & ');
+    return switch (r.reason) {
+      'salvager' => 'The island collapsed. $names, the hidden Salvager, wins!',
+      'honor' => 'The island collapsed. $names win${r.winners.length > 1 ? '' : 's'} with the most Honor.',
+      _ => 'The island survived the Great Tide! $names win${r.winners.length > 1 ? '' : 's'} with the most Legacy.',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = state.result!;
+    final salvager = state.salvager;
+    final order = [...state.players]
+      ..sort((a, b) {
+        final wa = r.winners.contains(a.id) ? 0 : 1;
+        final wb = r.winners.contains(b.id) ? 0 : 1;
+        if (wa != wb) return wa - wb;
+        return (r.scores[b.id]?.total ?? 0) - (r.scores[a.id]?.total ?? 0);
+      });
+    final view = PlayerView.of(state, viewer);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Game over'), automaticallyImplyLeading: false),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                icon: const Icon(Icons.replay),
+                label: const Text('Play again'),
+                onPressed: () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => GameScreen(
+                      setup: MatchSetup(
+                        seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+                        names: setup.names,
+                        seats: setup.seats,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.home),
+                label: const Text('Main menu'),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 900;
+          final summary = ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Icon(
+                r.collapsed ? Icons.waves : Icons.wb_sunny,
+                size: 48,
+                color: r.salvagerWon ? Colors.redAccent : Colors.amber,
+              ),
+              const SizedBox(height: 8),
+              Text(_headline(), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(
+                salvager == null
+                    ? 'There was no Salvager this game.'
+                    : 'The Salvager was ${salvager.name}${salvager.exposed ? ' (exposed)' : ''}.',
+                textAlign: TextAlign.center,
+              ),
+              Text(
+                'Final Collapse ${state.collapse}/${state.collapseLimit} after round ${math.min(state.round, Rules.totalRounds)}.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: 16),
+              for (final p in order)
+                _ScoreCard(
+                  state: state,
+                  player: p,
+                  score: r.scores[p.id] ?? scoreFor(state, p.id),
+                  won: r.winners.contains(p.id),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                'Seed ${state.config.seed}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white38),
+              ),
+            ],
+          );
+          final board = HexBoard(state: state);
+          if (wide) {
+            return Row(
+              children: [
+                Expanded(child: board),
+                SizedBox(width: 480, child: summary),
+              ],
+            );
+          }
+          return DefaultTabController(
+            length: 3,
+            child: Column(
+              children: [
+                const TabBar(
+                  tabs: [
+                    Tab(text: 'Scores'),
+                    Tab(text: 'Island'),
+                    Tab(text: 'Log'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      summary,
+                      board,
+                      LogPanel(view: view),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ScoreCard extends StatelessWidget {
+  const _ScoreCard({required this.state, required this.player, required this.score, required this.won});
+
+  final GameState state;
+  final Player player;
+  final ScoreBreakdown score;
+  final bool won;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = player;
+    final salvager = p.loyalty == Loyalty.salvager;
+    return Card(
+      shape: won
+          ? RoundedRectangleBorder(
+              side: const BorderSide(color: Colors.amber, width: 2),
+              borderRadius: BorderRadius.circular(12),
+            )
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (won)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: Icon(Icons.emoji_events, color: Colors.amber),
+                  ),
+                CircleAvatar(radius: 7, backgroundColor: Style.player(p.id)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${p.name} · ${p.faction?.label ?? '?'}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (salvager)
+                  Chip(
+                    label: Text(p.exposed ? 'Salvager (exposed)' : 'SALVAGER'),
+                    backgroundColor: const Color(0xFF5B1A1A),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 14,
+              runSpacing: 4,
+              children: [
+                Text('Legacy ${score.total}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('(${p.honor} Honor)', style: const TextStyle(color: Colors.white60)),
+                Text('Buildings +${score.buildings}'),
+                if (score.observatory > 0) Text('Observatory +${score.observatory}'),
+                Text('Honor +${score.honorLegacy}'),
+                Text('Faction goal +${score.factionGoal}'),
+                Text('Objective +${score.objective}'),
+              ],
+            ),
+            if (p.objective != null)
+              Text(
+                'Objective: ${p.objective!.label} (${p.objective!.description}) ${score.objective > 0 ? '✓' : '✗'}',
+                style: const TextStyle(fontSize: 12, color: Colors.white70),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
