@@ -58,7 +58,12 @@ class Lobby {
 
   void tick() {
     final t = now();
-    rooms.removeWhere((_, r) => r.abandoned && t.difference(r.lastActivity) > abandonedLifetime);
+    rooms.removeWhere(
+      (_, r) =>
+          // A lobby everyone left can never fill again: nobody holds a seat to come back to.
+          (!r.started && r.members.isEmpty) ||
+          (r.abandoned && t.difference(r.lastActivity) > abandonedLifetime),
+    );
     for (final r in rooms.values) {
       r.tick();
     }
@@ -66,13 +71,39 @@ class Lobby {
 }
 
 /// One WebSocket client: parses its messages and forwards them to its room.
+///
+/// Guards the server against a misbehaving client: oversized messages are refused, messages
+/// beyond a steady rate are dropped (and a client that keeps flooding is disconnected), and
+/// one connection can create only a few rooms.
 class Connection implements ClientLink {
-  Connection(this.lobby, this._send);
+  Connection(this.lobby, this._send, {void Function()? close}) : _close = close {
+    _lastRefill = lobby.now();
+  }
+
+  /// Longest message accepted. The biggest real one (a full set of Act orders) is far smaller.
+  static const int maxMessageLength = 16 * 1024;
+
+  /// Messages a client may send in a burst, and how many it earns back per second.
+  static const int burst = 40;
+  static const int refillPerSecond = 10;
+
+  /// Dropped messages after which the connection is closed.
+  static const int floodLimit = 200;
+
+  /// Rooms one connection may create.
+  static const int maxRoomsCreated = 10;
 
   final Lobby lobby;
   final void Function(String text) _send;
+  final void Function()? _close;
   Room? room;
   Member? member;
+
+  double _tokens = burst.toDouble();
+  late DateTime _lastRefill;
+  int _dropped = 0;
+  int _roomsCreated = 0;
+  bool closed = false;
 
   @override
   void send(Map<String, Object?> message) => _send(jsonEncode(message));
@@ -80,6 +111,12 @@ class Connection implements ClientLink {
   void error(String message) => send({'type': 'error', 'message': message});
 
   void onText(String text) {
+    if (closed) return;
+    if (!_allow()) return;
+    if (text.length > maxMessageLength) {
+      error('That message is too long.');
+      return;
+    }
     final Map<String, dynamic> msg;
     try {
       msg = jsonDecode(text) as Map<String, dynamic>;
@@ -96,6 +133,26 @@ class Connection implements ClientLink {
     }
   }
 
+  /// Token bucket: true if this message may be handled.
+  bool _allow() {
+    final t = lobby.now();
+    final seconds = t.difference(_lastRefill).inMicroseconds / Duration.microsecondsPerSecond;
+    _lastRefill = t;
+    _tokens = math.min(burst.toDouble(), _tokens + seconds * refillPerSecond);
+    if (_tokens >= 1) {
+      _tokens -= 1;
+      return true;
+    }
+    if (++_dropped >= floodLimit) {
+      closed = true;
+      error('Too many messages. Disconnected.');
+      _close?.call();
+    } else if (_dropped % 20 == 1) {
+      error('Slow down a little.');
+    }
+    return false;
+  }
+
   void _handle(Map<String, dynamic> msg) {
     final type = msg['type'];
     if (type == 'ping') {
@@ -107,6 +164,8 @@ class Connection implements ClientLink {
       final name = (msg['name'] as String?) ?? 'Player';
       switch (type) {
         case 'create':
+          if (_roomsCreated >= maxRoomsCreated) throw RoomException('You have created too many rooms.');
+          _roomsCreated++;
           final r = lobby.create(
             players: msg['players'] as int? ?? 4,
             seed: msg['seed'] as int?,
@@ -162,7 +221,7 @@ class Connection implements ClientLink {
 /// Flutter web build at `/` so one process serves everything.
 Handler createHandler(Lobby lobby, {String? webDir}) {
   final ws = webSocketHandler((WebSocketChannel channel, String? protocol) {
-    final conn = Connection(lobby, (text) => channel.sink.add(text));
+    final conn = Connection(lobby, (text) => channel.sink.add(text), close: () => unawaited(channel.sink.close()));
     channel.stream.listen(
       (data) {
         if (data is String) conn.onText(data);

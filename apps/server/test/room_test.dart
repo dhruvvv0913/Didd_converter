@@ -223,6 +223,47 @@ void main() {
     expect(sent.map((t) => (jsonDecode(t) as Map)['type']).toSet(), {'error'});
   });
 
+  test('a flooding or oversized client is refused, then disconnected', () {
+    final sent = <String>[];
+    var closed = false;
+    final conn = Connection(lobby, sent.add, close: () => closed = true);
+    List<String> errors() => [for (final t in sent) if ((jsonDecode(t) as Map)['type'] == 'error') (jsonDecode(t) as Map)['message'] as String];
+
+    conn.onText('x' * (Connection.maxMessageLength + 1));
+    expect(errors().last, contains('too long'));
+
+    // A burst is fine; after it, messages are dropped until time refills the bucket.
+    for (var i = 0; i < Connection.burst; i++) {
+      conn.onText(jsonEncode({'type': 'ping'}));
+    }
+    final pongs = sent.where((t) => t.contains('pong')).length;
+    conn.onText(jsonEncode({'type': 'ping'}));
+    expect(sent.where((t) => t.contains('pong')).length, pongs);
+    expect(errors().last, contains('Slow down'));
+    clock.advance(const Duration(seconds: 1));
+    conn.onText(jsonEncode({'type': 'ping'}));
+    expect(sent.where((t) => t.contains('pong')).length, pongs + 1);
+
+    for (var i = 0; i < Connection.floodLimit + Connection.burst; i++) {
+      conn.onText(jsonEncode({'type': 'ping'}));
+    }
+    expect(closed, isTrue);
+    expect(conn.closed, isTrue);
+  });
+
+  test('one connection can only create a few rooms, and empty lobbies vanish', () {
+    final sent = <String>[];
+    final conn = Connection(lobby, sent.add);
+    for (var i = 0; i < Connection.maxRoomsCreated + 2; i++) {
+      conn.onText(jsonEncode({'type': 'create', 'name': 'A', 'players': 3}));
+      conn.onText(jsonEncode({'type': 'leave'}));
+      clock.advance(const Duration(seconds: 1));
+    }
+    expect(sent.where((t) => t.contains('too many rooms')), hasLength(2));
+    lobby.tick();
+    expect(lobby.rooms, isEmpty); // everyone left each lobby before it started
+  });
+
   test('abandoned rooms are cleaned up after a while', () {
     final room = lobby.create(players: 3);
     final a = FakeLink();
