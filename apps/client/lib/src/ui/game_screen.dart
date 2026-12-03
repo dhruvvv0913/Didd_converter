@@ -7,6 +7,7 @@ import '../game_controller.dart';
 import '../session.dart';
 import 'act_panel.dart';
 import 'chat_panel.dart';
+import 'coach.dart';
 import 'common.dart';
 import 'game_over_screen.dart';
 import 'hex_board.dart';
@@ -216,6 +217,29 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   }
 
   Widget _actionsPanel(PlayerView view) {
+    final panel = _phasePanel(view);
+    if (view.state.phase.index < Phase.forecast.index) return panel;
+    return Column(children: [CoachCard(view: view), Expanded(child: panel)]);
+  }
+
+  /// Fills the draft with what the heuristic bot would order in this seat.
+  void _advise(PlayerView view) {
+    final suggestion = HeuristicBot(view.viewer, view.state.round * 101 + 7).decide(view);
+    if (suggestion is! SubmitAct || view.validate(suggestion) != null) {
+      showError(context, 'The advisor has nothing to suggest.');
+      return;
+    }
+    setState(() {
+      draft
+        ..clear()
+        ..addAll(suggestion.orders);
+    });
+    showError(context, suggestion.orders.isEmpty
+        ? 'The advisor suggests saving your resources this round.'
+        : 'The advisor suggested ${suggestion.orders.length} order${suggestion.orders.length > 1 ? 's' : ''}. Review them before you submit.');
+  }
+
+  Widget _phasePanel(PlayerView view) {
     final s = view.state;
     return switch (s.phase) {
       Phase.factionDraft || Phase.objectives || Phase.placement => SetupPanel(view: view, perform: perform),
@@ -237,6 +261,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           selected: selected,
           onAdd: (o) => setState(() => draft.add(o)),
           onRemove: (i) => setState(() => draft.removeAt(i)),
+          onAdvise: () => _advise(view),
         ),
       Phase.gameOver => const SizedBox.shrink(),
     };
@@ -284,6 +309,16 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
             child: ListTile(
               leading: const Icon(Icons.logout),
               title: Text(c.isOnline ? 'Leave the match (a bot takes your seat)' : 'Leave the match'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () {
+              Prefs.showTips.value = !Prefs.showTips.value;
+              Navigator.pop(dialogContext);
+            },
+            child: ListTile(
+              leading: Icon(Prefs.showTips.value ? Icons.lightbulb : Icons.lightbulb_outline),
+              title: Text(Prefs.showTips.value ? 'Hide tips' : 'Show tips'),
             ),
           ),
           SimpleDialogOption(

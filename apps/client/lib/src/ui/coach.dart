@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:game_core/game_core.dart';
+
+import 'common.dart';
+
+/// App-wide preferences (kept for the session; saved settings come with accounts in M4).
+abstract final class Prefs {
+  static final showTips = ValueNotifier<bool>(true);
+}
+
+/// The tiles this round's disaster will probably hit, as far as [s] shows.
+Set<Hex> likelyHits(GameState s) {
+  final cur = s.current;
+  if (cur == null) return const {};
+  final e = estimatedSeverity(s);
+  final n = cur.card.type == DisasterType.cyclone ? e * 2 : e;
+  return cur.targets.take(n).toSet();
+}
+
+/// Up to two short, situation-specific hints for the viewer.
+List<String> coachTips(PlayerView view) {
+  final s = view.state;
+  final me = view.me;
+  final tips = <String>[];
+  final cur = s.current;
+  final f = me.faction;
+  final salvager = me.isActiveSalvager;
+  final feedingNow = Rules.isEraEnd(s.round);
+  final food = foodUpkeepFor(s, me.id);
+  final pressure = s.collapseLimit == 0 ? 0.0 : s.collapse / s.collapseLimit;
+
+  switch (s.phase) {
+    case Phase.forecast:
+      if (cur == null) {
+        tips.add(s.round < 3
+            ? 'Calm rounds: build and trade freely. The first disaster arrives in round 3.'
+            : 'No disaster this round. A good moment to build up the defenses.');
+      } else {
+        final defense = ProjectType.forDisaster(cur.card.type);
+        final mine = likelyHits(s).where((h) => s.tiles[h]?.owner == me.id).length;
+        if (mine > 0 && !salvager) {
+          tips.add('$mine of your buildings ${mine == 1 ? 'is' : 'are'} on red tiles. Every level of the '
+              '${defense.label} weakens the strike for everyone, so pledge in the Act phase or ask others to.');
+        }
+        if (f != null && f.fears == cur.card.type) {
+          tips.add('Your faction fears the ${cur.card.type.label}: it hits you harder than anyone.');
+        } else if (f != null && f.thrives.contains(cur.card.type)) {
+          tips.add('Your faction thrives on the ${cur.card.type.label}: you will profit when it strikes.');
+        }
+        if (cur.card.type == DisasterType.plague) {
+          tips.add('The Plague infects the busiest traders. A Cure or the Hospital protects you.');
+        }
+      }
+    case Phase.negotiate:
+      if (feedingNow && me.res.food < food) {
+        tips.add('Feeding at the end of this round: you need $food Food (Grain or Fish) and have '
+            '${me.res.food}. Trade for it or your buildings shrink.');
+      }
+      final next = me.res + productionFor(s, me.id);
+      if (next.basicTotal > me.storageLimit) {
+        tips.add('After production you would hold ${next.basicTotal} of ${me.storageLimit}: '
+            'trade or give away the extra, or spend it on orders.');
+      }
+      tips.add('Completed trades are public. Gifts earn Honor (up to ${Rules.aidHonorCapPerRound} a round), '
+          'which decides the winner if the island collapses.');
+    case Phase.act:
+      tips.add('Not sure what to do? Press Advisor for suggested orders, then adjust them.');
+      if (pressure >= 0.6 && !salvager) {
+        tips.add('Collapse is at ${s.collapse}/${s.collapseLimit}. A Rite of Restoration lowers it by 1.');
+      }
+      if (feedingNow && me.res.food < food) {
+        tips.add('Feeding at the end of this round: keep $food Food or your buildings shrink.');
+      }
+      if (salvager) {
+        tips.add('As the Salvager, you win only if Collapse reaches ${s.collapseLimit} while you are unexposed. '
+            'Pledging too little looks suspicious.');
+      }
+    case Phase.factionDraft || Phase.objectives || Phase.placement || Phase.gameOver:
+      break;
+  }
+  return tips.take(2).toList();
+}
+
+/// A dismissible hint card shown above the phase panel.
+class CoachCard extends StatelessWidget {
+  const CoachCard({super.key, required this.view});
+
+  final PlayerView view;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: Prefs.showTips,
+      builder: (context, show, _) {
+        final tips = show ? coachTips(view) : const <String>[];
+        if (tips.isEmpty) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1C3B36),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.tealAccent.withValues(alpha: 0.3)),
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.lightbulb_outline, size: 18, color: Colors.tealAccent)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final t in tips) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(t)),
+              ]),
+            ),
+            IconButton(
+              tooltip: 'Hide tips (turn them back on from the menu)',
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: () => Prefs.showTips.value = false,
+              icon: const Icon(Icons.close),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}

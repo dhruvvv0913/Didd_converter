@@ -71,7 +71,11 @@ class ActPanel extends StatelessWidget {
     required this.selected,
     required this.onAdd,
     required this.onRemove,
+    this.onAdvise,
   });
+
+  /// Replaces the draft with the advisor's suggestion.
+  final VoidCallback? onAdvise;
 
   final PlayerView view;
   final List<ActOrder> draft;
@@ -132,7 +136,12 @@ class ActPanel extends StatelessWidget {
           ]),
         ),
       ),
-      SectionTitle('Your orders (${draft.length})'),
+      SectionTitle(
+        'Your orders (${draft.length})',
+        trailing: onAdvise == null
+            ? null
+            : TextButton.icon(onPressed: onAdvise, icon: const Icon(Icons.auto_awesome, size: 16), label: const Text('Advisor')),
+      ),
       if (draft.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 4),

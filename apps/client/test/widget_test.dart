@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/game_core.dart';
 import 'package:stormbound_client/src/app.dart';
+import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
+import 'package:stormbound_client/src/ui/coach.dart';
 import 'package:stormbound_client/src/ui/game_screen.dart';
 
 
@@ -102,5 +104,28 @@ void main() {
       }
     }
     expect(sawHandoff, isTrue);
+  });
+
+  testWidgets('the advisor fills in legal orders and the coach gives tips', (tester) async {
+    await setSize(tester, const Size(1400, 900));
+    final c = GameController(MatchSetup.solo(players: 4, seed: 55), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.act);
+    expect(c.state.phase, Phase.act);
+    expect(coachTips(c.view), isNotEmpty);
+    await tester.pumpWidget(MaterialApp(home: GameScreen(session: c)));
+    await tester.pump();
+    expect(find.byType(CoachCard), findsOneWidget);
+    await tester.tap(find.text('Advisor'));
+    await tester.pump();
+    expect(find.textContaining('advisor'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pump();
+    expect(c.state.phase == Phase.act ? c.state.submittedActs.containsKey(0) : true, isTrue);
+    // Tips can be switched off.
+    Prefs.showTips.value = false;
+    await tester.pump();
+    expect(find.textContaining('Advisor for suggested'), findsNothing);
+    Prefs.showTips.value = true;
   });
 }
