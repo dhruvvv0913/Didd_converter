@@ -537,18 +537,10 @@ class HeuristicBot extends Bot {
   // ---- Negotiation -----------------------------------------------------------------------
 
   /// Suspicion from public evidence: honor each player pledged to projects that crumbled.
-  Map<int, int> _suspicion(GameState s) {
-    final out = <int, int>{};
-    for (final proj in s.projects.values) {
-      if (!proj.crumbled) continue;
-      for (final e in proj.pledgedBy.entries) {
-        final p = s.players[e.key];
-        if (e.key == seat || p.exposed || p.cleared) continue;
-        out[e.key] = (out[e.key] ?? 0) + e.value;
-      }
-    }
-    return out;
-  }
+  Map<int, int> _suspicion(GameState s) => {
+        for (final e in crumbledPledges(s).entries)
+          if (e.key != seat && !s.players[e.key].exposed && !s.players[e.key].cleared) e.key: e.value,
+      };
 
   GameAction? _negotiate(PlayerView v) {
     final s = v.state;

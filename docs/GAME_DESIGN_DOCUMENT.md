@@ -350,9 +350,15 @@ The Salvager still plays their faction normally, with all its powers.
 |---|---|
 | Passes, and the accused **is the Salvager** | **Exposed.** They lose all Salvager powers, their Honor drops to 0, and **they can no longer win**. They keep playing, or can hand their seat to a bot. |
 | Passes, and the accused **is an Islander** | Their loyalty is revealed (they're marked *cleared*). Accuser **−3 Honor**, accused **+3 Honor**. |
+| Fails | Nothing is revealed. Accuser **−1 Honor**. |
 
 Votes are **public**, and the accuser automatically votes Yes.
-| Fails | Nothing is revealed. Accuser **−1 Honor**. |
+
+**Evidence the app shows** (the same on every phone, built only from public facts by `publicEvidence` in `game_core`). Each player's card, the Accuse dialog and the vote prompt list:
+- pledges to a project that later **crumbled** (the strongest clue, and the one bots vote on);
+- total pledged to defenses compared with the table's average (well below looks suspicious, well above looks loyal);
+- buildings of other players hit by a Cyclone this player steered;
+- *Exposed* or *Proven loyal*, once known.
 
 ---
 
@@ -760,7 +766,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 | **M0: Rules engine** ✅ | `game_core` with **all** content (5 factions, 7 disasters, combos, Observatory, Salvager, accusations, objectives), player views, bots, simulator, replays, tests | A full bot-only game runs in the terminal. *Done: 84 tests, 6,000+ simulated matches with no crashes or broken invariants.* |
 | **M1: Offline prototype** ✅ | Flutter app with a simple board, solo vs bots and pass-and-play | You two can play against bots. *Done: every phase playable on web and Android builds; the app runs the same engine and bots as the simulator; widget tests play full matches through the UI on phone and desktop sizes.* |
 | **M2: Online** ✅ | Server, room codes, simultaneous Act, reconnecting with bots stepping in | 3–5 phones play one match. *Done: the Dart server in `apps/server` and the app's "Play online" mode. Tests play whole matches over real WebSockets, including a dropped and restored connection. Next: host it for free and try it on real phones.* |
-| **M3: Play-testing** | Chat, accusation UI polish, tutorial, balance from real games | Play-tests with 10–20 friends |
+| **M3: Play-testing** | Chat, accusation UI polish, tutorial, balance from real games | Play-tests with 10–20 friends. *So far: table chat and whispers, coach tips and an Advisor, the public evidence board for accusations, smaller online updates, and saved replays of real matches (`simulator --real`).* |
 | **M4: Polish** | Art, sound, tutorial, login, match history, balance passes with the simulator | Internal test on the Play Store |
 | **M5: Live** | Ranked, asynchronous mode, Storm of the Day, cosmetics, season system | Public launch |
 

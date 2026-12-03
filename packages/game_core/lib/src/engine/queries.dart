@@ -229,3 +229,59 @@ ScoreBreakdown scoreFor(GameState s, int player) => ScoreBreakdown(
     );
 
 Map<int, ScoreBreakdown> computeScores(GameState s) => {for (final p in s.players) p.id: scoreFor(s, p.id)};
+
+/// One public fact about a player that bears on whether they are the Salvager.
+class Evidence {
+  const Evidence(this.text, this.weight);
+
+  final String text;
+
+  /// Above 0 points toward the Salvager, below 0 away from it.
+  final int weight;
+
+  bool get suspicious => weight > 0;
+}
+
+/// Honor value each player ever pledged to projects that later crumbled (public: pledges are
+/// announced, and a crumble reveals the project was rotten).
+Map<int, int> crumbledPledges(GameState s) {
+  final out = <int, int>{};
+  for (final proj in s.projects.values) {
+    if (!proj.crumbled) continue;
+    for (final e in proj.pledgedBy.entries) {
+      out[e.key] = (out[e.key] ?? 0) + e.value;
+    }
+  }
+  return out;
+}
+
+/// Everything the table can see that speaks for or against [player] being the Salvager, most
+/// telling first. Uses only public information, so it is the same on every phone.
+List<Evidence> publicEvidence(GameState s, int player) {
+  final p = s.players[player];
+  if (p.exposed) return const [Evidence('Exposed as the Salvager.', 100)];
+  if (p.cleared) return const [Evidence('Proven loyal: a vote passed against them and they were not the Salvager.', -100)];
+  final out = <Evidence>[];
+  for (final proj in s.projects.values) {
+    final amount = proj.pledgedBy[player] ?? 0;
+    if (proj.crumbled && amount > 0) {
+      out.add(Evidence('Pledged $amount to the ${proj.type.label}, which crumbled (rotten materials).', amount * 2));
+    }
+  }
+  int pledged(int id) => s.projects.values.fold(0, (sum, proj) => sum + (proj.pledgedBy[id] ?? 0));
+  final others = [for (final o in s.players) if (o.id != player) pledged(o.id)];
+  final mine = pledged(player);
+  final average = others.isEmpty ? 0.0 : others.reduce((a, b) => a + b) / others.length;
+  if (average >= 4) {
+    if (mine * 2 < average) {
+      out.add(Evidence('Pledged $mine to defenses in all; the others average ${average.round()}.', 1));
+    } else if (mine > average * 1.5) {
+      out.add(Evidence('Pledged $mine to defenses in all, well above the others\' ${average.round()}.', -1));
+    }
+  }
+  if (p.cycloneDamageToOthers > 0) {
+    out.add(Evidence('Steered a Cyclone into ${p.cycloneDamageToOthers} of other players\' buildings.', 1));
+  }
+  out.sort((a, b) => b.weight.abs().compareTo(a.weight.abs()));
+  return out;
+}

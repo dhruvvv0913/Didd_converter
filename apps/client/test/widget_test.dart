@@ -128,4 +128,36 @@ void main() {
     expect(find.textContaining('Advisor for suggested'), findsNothing);
     Prefs.showTips.value = true;
   });
+
+  testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {
+    await setSize(tester, const Size(1400, 900));
+    final c = GameController(MatchSetup.solo(players: 4, seed: 77), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 5, untilPhase: Phase.negotiate);
+    expect(c.state.phase, Phase.negotiate);
+    // Seat 2 pledged to a project that turned out rotten; nobody has accused anyone yet.
+    c.state.projects[ProjectType.seaWall]!
+      ..crumbled = true
+      ..pledgedBy = {2: 4};
+    c.state
+      ..vote = null
+      ..accusationThisRound = false;
+    c.state.players[0].hasAccused = false;
+    c.state.players[2]
+      ..exposed = false
+      ..cleared = false;
+    await tester.pumpWidget(MaterialApp(home: GameScreen(session: c)));
+    await tester.pump();
+    await tester.tap(find.text('Players'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sea Wall, which crumbled'), findsOneWidget);
+    // Accuse buttons for seats 1, 2 and 3: the second one is seat 2.
+    expect(find.text('Accuse'), findsNWidgets(3));
+    await tester.tap(find.text('Accuse').at(1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('What the table knows about'), findsOneWidget);
+    expect(find.textContaining('Sea Wall, which crumbled'), findsNWidgets(2));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+  });
 }

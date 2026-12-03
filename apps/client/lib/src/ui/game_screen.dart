@@ -296,10 +296,22 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Accuse $name?'),
-        content: const Text(
-          'Everyone else votes. If the majority agrees and they are the Salvager, they are exposed and lose. '
-          'If you are wrong, you lose ${Rules.wrongAccusationPenalty} Honor and they gain ${Rules.wronglyAccusedBonus}. '
-          'You can accuse only once per game.',
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(
+              'Everyone else votes. If the majority agrees and they are the Salvager, they are exposed and lose. '
+              'If you are wrong, you lose ${Rules.wrongAccusationPenalty} Honor and they gain ${Rules.wronglyAccusedBonus}. '
+              'You can accuse only once per game.',
+            ),
+            const SizedBox(height: 12),
+            Text('What the table knows about $name', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 4),
+            EvidenceList(
+              state: view.state,
+              player: target,
+              empty: 'Nothing public points at them yet. A crumbled project is the strongest clue.',
+            ),
+          ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -554,9 +566,24 @@ class PhaseBar extends StatelessWidget {
     final (String text, Widget? button) = switch (s.phase) {
       _ when mustVote => (
           'Is ${s.players[vote.accused].name} the Salvager? (accused by ${s.players[vote.accuser].name})',
-          Wrap(spacing: 8, children: [
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            IconButton(
+              tooltip: 'Evidence',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.info_outline),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: Text('Evidence about ${s.players[vote.accused].name}'),
+                  content: SingleChildScrollView(
+                    child: EvidenceList(state: s, player: vote.accused, empty: 'Nothing public points at them.'),
+                  ),
+                  actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+                ),
+              ),
+            ),
             OutlinedButton(onPressed: () => perform(CastVote(me, yes: false)), child: const Text('No')),
-            FilledButton(onPressed: () => perform(CastVote(me, yes: true)), child: const Text('Yes, expose')),
+            FilledButton(onPressed: () => perform(CastVote(me, yes: true)), child: const Text('Yes')),
           ]),
         ),
       Phase.factionDraft => (

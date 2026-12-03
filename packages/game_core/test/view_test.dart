@@ -76,4 +76,23 @@ void main() {
     expect(v.validate(const AcceptTrade(3, 99)), isNotNull);
     expect(PlayerView.of(real, 0).validate(const Ready(0)), isNull);
   });
+
+  test('public evidence is the same on every phone and points at rotten pledges', () {
+    final wall = real.projects[ProjectType.seaWall]!
+      ..crumbled = true
+      ..pledgedBy = {2: 3, 1: 1};
+    real.projects[ProjectType.granary]!.pledgedBy = {0: 6, 1: 6, 3: 6};
+    expect(wall.pledgedBy[2], 3);
+    final fromReal = publicEvidence(real, 2).map((e) => e.text).toList();
+    for (var viewer = 0; viewer < real.players.length; viewer++) {
+      final view = PlayerView.of(real, viewer).state;
+      expect(publicEvidence(view, 2).map((e) => e.text).toList(), fromReal);
+    }
+    expect(publicEvidence(real, 2).first.weight, greaterThan(0));
+    expect(publicEvidence(real, 2).first.text, contains('crumbled'));
+    expect(publicEvidence(real, 2).any((e) => e.text.contains('others average')), isTrue);
+    expect(crumbledPledges(real), {2: 3, 1: 1});
+    real.players[1].cleared = true;
+    expect(publicEvidence(real, 1).single.weight, lessThan(0));
+  });
 }

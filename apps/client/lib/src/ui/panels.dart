@@ -250,7 +250,10 @@ class PlayersPanel extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${s.players[vote.accuser].name} accuses ${s.players[vote.accused].name} of being the Salvager!',
                   style: const TextStyle(fontWeight: FontWeight.bold)),
-              Text('Votes so far: ${vote.votes.entries.map((e) => '${s.players[e.key].name}: ${e.value ? 'yes' : 'no'}').join(', ')}'),
+              const SizedBox(height: 6),
+              EvidenceList(state: s, player: vote.accused, empty: 'No public evidence against them yet.'),
+              const SizedBox(height: 6),
+              Text(_voteSummary(s, vote)),
               if (vote.voters.contains(me) && !vote.votes.containsKey(me))
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -293,6 +296,8 @@ class PlayersPanel extends StatelessWidget {
                 if (s.phase == Phase.act && s.submittedActs.containsKey(p.id)) _tag(Icons.check, 'Orders in'),
                 if (isTradeBlocked(s, p.id) && s.phase == Phase.negotiate) _tag(Icons.block, 'Can\'t trade'),
               ]),
+              if (p.id != me && !p.exposed && !p.cleared)
+                Padding(padding: const EdgeInsets.only(top: 6), child: EvidenceList(state: s, player: p.id, dense: true)),
             ]),
           ),
         ),
@@ -304,6 +309,54 @@ class PlayersPanel extends StatelessWidget {
         const SizedBox(width: 3),
         Text(text, style: TextStyle(fontSize: 12, color: color)),
       ]);
+}
+
+String _voteSummary(GameState s, Vote vote) {
+  final yes = [for (final e in vote.votes.entries) if (e.value) s.players[e.key].name];
+  final no = [for (final e in vote.votes.entries) if (!e.value) s.players[e.key].name];
+  final waiting = [for (final v in vote.voters) if (!vote.votes.containsKey(v)) s.players[v].name];
+  return [
+    'Yes: ${yes.isEmpty ? '-' : yes.join(', ')}',
+    'No: ${no.isEmpty ? '-' : no.join(', ')}',
+    if (waiting.isNotEmpty) 'Still to vote: ${waiting.join(', ')}',
+  ].join('\n');
+}
+
+/// The public facts for or against [player] being the Salvager (see [publicEvidence]).
+class EvidenceList extends StatelessWidget {
+  const EvidenceList({super.key, required this.state, required this.player, this.dense = false, this.empty});
+
+  final GameState state;
+  final int player;
+  final bool dense;
+
+  /// Shown when there is nothing to say; null shows nothing.
+  final String? empty;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = publicEvidence(state, player);
+    final size = dense ? 12.0 : 14.0;
+    if (items.isEmpty) {
+      final e = empty;
+      return e == null ? const SizedBox.shrink() : Text(e, style: TextStyle(fontSize: size, color: Colors.white60));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final e in items)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(
+              e.suspicious ? Icons.report_gmailerrorred : Icons.verified_outlined,
+              size: size + 2,
+              color: e.suspicious ? Colors.orangeAccent : Colors.lightBlueAccent,
+            ),
+            const SizedBox(width: 4),
+            Expanded(child: Text(e.text, style: TextStyle(fontSize: size))),
+          ]),
+        ),
+    ]);
+  }
 }
 
 /// The match log, newest first.
