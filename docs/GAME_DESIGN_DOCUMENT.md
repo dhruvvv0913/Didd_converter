@@ -786,5 +786,9 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 - [ ] The free hosting provider for the M2 server (Oracle Cloud Always Free, Fly.io or a home PC behind Cloudflare Tunnel). Until then, run it on one PC and join from phones on the same Wi-Fi.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
 - [ ] **Snowballing:** the round-6 Legacy leader wins about 50% of 3–4 player games (target < 45%). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
-- [ ] **3-player Salvager is strong** (wins about 45% when present vs a 30–40% target): with only 2 voters, both must agree to expose. Option: in 3-player games a vote passes with 1 Yes plus the accuser.
+- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target). Simulator experiments, 1,000 three-player games each, not adopted:
+  - Note: "a vote passes with 1 Yes plus the accuser" is already the rule, because the accuser is one of the 2 voters and votes Yes automatically. The real alternative is **ties pass** (the accuser's Yes alone exposes). With bots it changes **nothing**: bots read the same public evidence, so the second voter always agrees. Only play-tests can judge it.
+  - **Omen once per game** (instead of once per era) in 3-player games: Salvager wins 39.7% ✓, but collapses fall to 21% (target 25–35%) and Honor wins to 1.7%.
+  - Omen once per game **plus** a 3-player Collapse limit of 14: collapses 26.6% ✓, but the Salvager is back to 49.6%.
+  - Takeaway: in 3-player games almost every collapse happens in a game with a Salvager, so the two targets pull against each other. Options: accept a stronger 3-player Salvager, lower the 3-player Salvager chance (today 50%) so collapses without one matter more, or lower the collapse target for 3 players.
 - [ ] Choices the engine makes automatically today (discards at the storage limit, Fear discards, Thrive and Scavenge picks): decide which deserve a "you choose" screen in the app.
