@@ -62,7 +62,7 @@ class _TradePanelState extends State<TradePanel> {
     final canSmuggle = my.faction == Faction.mariners && abilityAvailable(s, me);
     final ownsObservatory = s.observatoryOwner == me && upcomingCards(s).isNotEmpty;
     final rate = marketRateFor(s, me, marketGive);
-    final offerError = partner == null ? 'Choose a player.' : Engine.validate(s, _offer());
+    final offerError = partner == null ? 'Choose a player.' : view.validate(_offer());
 
     return ListView(padding: const EdgeInsets.all(12), children: [
       if (s.round > 1) RoundReport(view: view, round: s.round - 1),
@@ -152,7 +152,7 @@ class _TradePanelState extends State<TradePanel> {
         const Text('for 1'),
         _ResourcePicker(value: marketGet, onChanged: (r) => setState(() => marketGet = r)),
         FilledButton.tonal(
-          onPressed: Engine.validate(s, MarketTrade(me, give: marketGive, get: marketGet)) == null
+          onPressed: view.validate(MarketTrade(me, give: marketGive, get: marketGet)) == null
               ? () => _do(MarketTrade(me, give: marketGive, get: marketGet))
               : null,
           child: const Text('Trade'),
@@ -170,7 +170,7 @@ class _TradePanelState extends State<TradePanel> {
         Align(
           alignment: Alignment.centerRight,
           child: FilledButton.tonal(
-            onPressed: Engine.validate(s, SellObsidian(me, obsidianGet)) == null
+            onPressed: view.validate(SellObsidian(me, obsidianGet)) == null
                 ? () {
                     if (_do(SellObsidian(me, obsidianGet))) setState(() => obsidianGet = ResourceBag());
                   }
@@ -203,7 +203,7 @@ class _OfferCard extends StatelessWidget {
     final youGive = incoming ? o.get : o.give;
     final youGetCures = incoming ? o.giveCures : o.getCures;
     final youGiveCures = incoming ? o.getCures : o.giveCures;
-    final acceptError = incoming ? Engine.validate(s, AcceptTrade(me, o.id)) : null;
+    final acceptError = incoming ? view.validate(AcceptTrade(me, o.id)) : null;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(10),

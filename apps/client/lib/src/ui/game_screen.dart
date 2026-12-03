@@ -109,7 +109,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           ? s.current?.targets.toSet() ?? {}
           : {
               for (final n in gustFrom!.neighbors)
-                if (Engine.validate(s, Gust(me, gustFrom!, n)) == null) n,
+                if (view.validate(Gust(me, gustFrom!, n)) == null) n,
             };
     } else if (s.phase == Phase.act && !s.submittedActs.containsKey(me)) {
       highlights = {

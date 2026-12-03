@@ -67,4 +67,13 @@ void main() {
   test('a view serialises to JSON', () {
     expect(PlayerView.of(real, 1).toJson()['viewer'], 1);
   });
+
+  test('validate assumes hidden information is fine, the host checks for real', () {
+    final v = PlayerView.of(real, 3);
+    const accept = AcceptTrade(3, 1);
+    expect(Engine.validate(v.state, accept), contains('proposer'));
+    expect(v.validate(accept), isNull);
+    expect(v.validate(const AcceptTrade(3, 99)), isNotNull);
+    expect(PlayerView.of(real, 0).validate(const Ready(0)), isNull);
+  });
 }

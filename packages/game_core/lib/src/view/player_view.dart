@@ -1,3 +1,4 @@
+import '../engine/engine.dart';
 import '../content/enums.dart';
 import '../core/resources.dart';
 import '../model/actions.dart';
@@ -91,6 +92,24 @@ class PlayerView {
   final Map<int, int> cureCounts;
 
   Player get me => state.players[viewer];
+
+  /// [Engine.validate] for the viewer's own actions, as far as the viewer can know.
+  ///
+  /// Checks that depend on hidden information are assumed to pass: when accepting an offer,
+  /// the proposer is assumed to still hold what they offered (the host checks for real).
+  String? validate(GameAction action) {
+    if (action is AcceptTrade) {
+      final offer = state.offers.where((o) => o.id == action.offerId).firstOrNull;
+      if (offer != null && offer.from != viewer) {
+        final s = state.copy();
+        s.players[offer.from]
+          ..res = s.players[offer.from].res + offer.give
+          ..cures = [...s.players[offer.from].cures, for (var i = 0; i < offer.giveCures; i++) -1];
+        return Engine.validate(s, action);
+      }
+    }
+    return Engine.validate(state, action);
+  }
 
   Map<String, Object?> toJson() => {
         'viewer': viewer,

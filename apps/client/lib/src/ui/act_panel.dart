@@ -26,9 +26,9 @@ final _orderPrefix = RegExp(r'^Order \d+ \(\w+\): ');
 /// added to [draft]; otherwise the reason it can't be added yet.
 String? orderStatus(PlayerView view, List<ActOrder> draft, ActOrder order) {
   final me = view.viewer;
-  final alone = Engine.validate(view.state, SubmitAct(me, [order]));
+  final alone = view.validate(SubmitAct(me, [order]));
   if (alone != null && !_isAffordability(alone)) return null;
-  final error = Engine.validate(view.state, SubmitAct(me, [...draft, order]));
+  final error = view.validate(SubmitAct(me, [...draft, order]));
   if (error == null) return '';
   if (error.startsWith('You cannot afford')) {
     final left = view.me.res - draftCost(view, draft);
@@ -341,16 +341,16 @@ class ForecastPanel extends StatelessWidget {
     void act(GameAction a) => showError(context, perform(a));
     final steers = [
       for (final shift in [-2, -1, 1, 2])
-        if (Engine.validate(s, Steer(me, shift)) == null) shift,
+        if (view.validate(Steer(me, shift)) == null) shift,
     ];
     final cur = s.current;
     final canGust = cur != null &&
-        cur.targets.any((from) => from.neighbors.any((to) => Engine.validate(s, Gust(me, from, to)) == null));
+        cur.targets.any((from) => from.neighbors.any((to) => view.validate(Gust(me, from, to)) == null));
     final quarantineTargets = [
       for (final p in s.players)
-        if (Engine.validate(s, Quarantine(me, p.id)) == null) p,
+        if (view.validate(Quarantine(me, p.id)) == null) p,
     ];
-    final canProclaim = Engine.validate(s, Proclaim(me)) == null;
+    final canProclaim = view.validate(Proclaim(me)) == null;
     final hasAbility = steers.isNotEmpty || canGust || quarantineTargets.isNotEmpty || canProclaim;
 
     return ListView(padding: const EdgeInsets.all(12), children: [

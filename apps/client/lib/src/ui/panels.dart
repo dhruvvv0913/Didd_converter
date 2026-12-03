@@ -277,7 +277,7 @@ class PlayersPanel extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
-                if (p.id != me && Engine.validate(s, Accuse(me, p.id)) == null)
+                if (p.id != me && view.validate(Accuse(me, p.id)) == null)
                   TextButton(onPressed: () => onAccuse(p.id), child: const Text('Accuse')),
               ]),
               Wrap(spacing: 6, runSpacing: 4, children: [
