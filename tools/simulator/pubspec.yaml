@@ -1,0 +1,16 @@
+name: simulator
+description: Runs bot-only Stormbound Isles matches for balancing and stress tests.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+
+resolution: workspace
+
+dependencies:
+  game_core:
+    path: ../../packages/game_core
+
+dev_dependencies:
+  lints: ^6.1.0

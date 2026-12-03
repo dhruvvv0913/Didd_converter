@@ -1,0 +1,21 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec_overrides.yaml
+*.iml
+.idea/
+.flutter-plugins
+.flutter-plugins-dependencies
+coverage/
+
+# Generated simulator output
+replays/
+sim_out/
+
+# Local Claude Code settings (personal permissions)
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,201 @@
+import 'dart:math' as math;
+
+import '../content/enums.dart';
+import '../content/rules.dart';
+import '../core/hex.dart';
+import '../core/resources.dart';
+import '../model/game_state.dart';
+
+// Read-only helpers shared by the engine, bots and the app.
+
+bool isCoastal(GameState s, Hex h) {
+  final t = s.tiles[h];
+  if (t == null || !t.isLand) return false;
+  return h.neighbors.any((n) {
+    final o = s.tiles[n];
+    return o == null || !o.isLand;
+  });
+}
+
+Iterable<Tile> ownedTiles(GameState s, int player) => s.tiles.values.where((t) => t.owner == player);
+
+int buildingCount(GameState s, int player) => ownedTiles(s, player).length;
+
+bool adjacentToOwned(GameState s, int player, Hex h) => h.neighbors.any((n) => s.tiles[n]?.owner == player);
+
+/// Empty land where an Outpost could stand.
+bool isBuildableEmpty(Tile t) => t.isLand && t.terrain != Terrain.volcano && t.level == 0 && t.owner == null;
+
+Hex? volcanoHex(GameState s) {
+  for (final t in s.tiles.values) {
+    if (t.terrain == Terrain.volcano) return t.hex;
+  }
+  return null;
+}
+
+/// Legal tiles for a starting Settlement or Outpost.
+List<Hex> startSites(GameState s, int player, {required bool settlement}) {
+  final empty = [
+    for (final t in s.tiles.values)
+      if (isBuildableEmpty(t)) t.hex,
+  ];
+  if (settlement) {
+    final others = [
+      for (final t in s.tiles.values)
+        if (t.owner != null && t.owner != player) t.hex,
+    ];
+    final spaced = empty.where((h) => others.every((o) => o.distanceTo(h) >= Rules.startMinDistance)).toList();
+    return spaced.isNotEmpty ? spaced : empty;
+  }
+  final adjacent = empty.where((h) => adjacentToOwned(s, player, h)).toList();
+  return adjacent.isNotEmpty ? adjacent : empty;
+}
+
+/// Legal targets for an ordinary BuildOutpost order.
+List<Hex> outpostSites(GameState s, int player) {
+  final mariners = s.players[player].faction == Faction.mariners;
+  return [
+    for (final t in s.tiles.values)
+      if (isBuildableEmpty(t) && (adjacentToOwned(s, player, t.hex) || (mariners && isCoastal(s, t.hex)))) t.hex,
+  ];
+}
+
+ResourceBag outpostCostFor(GameState s, int player, Hex h) {
+  final t = s.tiles[h];
+  if (s.players[player].faction == Faction.ashborn &&
+      t != null &&
+      (t.ruined || t.terrain == Terrain.ashland || t.terrain == Terrain.obsidianField)) {
+    return Rules.ashbornCheapOutpostCost();
+  }
+  return Rules.outpostCost();
+}
+
+bool abilityAvailable(GameState s, int player) => s.players[player].abilityEra != s.era;
+
+/// Hexes along a cyclone path, in travel order (land tiles and Stilt Villages only).
+List<Hex> cyclonePath(GameState s, int direction, int lane) {
+  final d = Hex.directions[direction % 6];
+  final perp = Hex.directions[(direction + 1) % 6];
+  final base = perp.scale(lane);
+  final out = <Hex>[];
+  for (var t = -12; t <= 12; t++) {
+    final h = base + d.scale(t);
+    final tile = s.tiles[h];
+    if (tile != null && (tile.isLand || tile.hasBuilding)) out.add(h);
+  }
+  return out;
+}
+
+/// Tiles whose owners can't trade this round because of the forecast Cyclone.
+Set<Hex> cycloneDangerZone(GameState s) {
+  final cur = s.current;
+  if (cur == null || cur.card.type != DisasterType.cyclone) return const {};
+  return cur.targets.take(2 * cur.card.severity).toSet();
+}
+
+bool isTradeBlocked(GameState s, int player) {
+  if (s.quarantined == player) return true;
+  for (final h in cycloneDangerZone(s)) {
+    if (s.tiles[h]?.owner == player) return true;
+  }
+  return false;
+}
+
+/// The next disaster cards the Observatory reveals (round -> card).
+Map<int, DisasterCard> upcomingCards(GameState s) => {
+      for (var r = s.round + 1; r <= s.round + Rules.observatoryForecastRounds; r++)
+        if (s.schedule[r] != null) r: s.schedule[r]!,
+    };
+
+/// What [player] will produce this round if nothing changes.
+ResourceBag productionFor(GameState s, int player) {
+  final p = s.players[player];
+  final out = ResourceBag();
+  for (final t in s.tiles.values) {
+    if (t.owner != player || t.level == 0) continue;
+    if (t.smolderRound == s.round) continue;
+    final r = t.terrain.produces;
+    if (r == null) continue;
+    if (t.terrain == Terrain.shallows && !t.stilt) continue;
+    var n = t.terrain == Terrain.obsidianField ? Rules.obsidianProduction[t.level] : Rules.production[t.level];
+    if (p.faction == Faction.deepminers && t.terrain == Terrain.mountains) n *= 2;
+    if (p.faction == Faction.ashborn && (t.terrain == Terrain.ashland || t.terrain == Terrain.obsidianField)) n += 1;
+    if (t.terrain == Terrain.fields && t.siltRound == s.round) n *= 2;
+    out[r] += n;
+  }
+  if (p.faction == Faction.mariners) {
+    var grounds = 0;
+    for (final t in s.tiles.values) {
+      if (t.terrain == Terrain.shallows && t.level == 0 && adjacentToOwned(s, player, t.hex)) grounds++;
+    }
+    out[Resource.fish] += math.min(grounds, Rules.maxFishingGrounds);
+  }
+  if (s.droughtRemaining > 0) {
+    out[Resource.grain] = out[Resource.grain] ~/ 2;
+    out[Resource.fish] = out[Resource.fish] ~/ 2;
+  }
+  if (p.infected) {
+    for (var i = 0; i < Rules.infectionPenalty; i++) {
+      final r = out.mostPlentifulBasic() ?? (out[Resource.obsidian] > 0 ? Resource.obsidian : null);
+      if (r == null) break;
+      out[r]--;
+    }
+  }
+  return out;
+}
+
+// ---- Scoring ------------------------------------------------------------------
+
+int buildingLegacy(GameState s, int player) =>
+    ownedTiles(s, player).fold(0, (sum, t) => sum + Rules.legacy[t.level]);
+
+/// Legacy without end-of-game bonuses (used for tile races and live scoreboards).
+int currentLegacy(GameState s, int player) =>
+    buildingLegacy(s, player) +
+    (s.observatoryOwner == player ? Rules.observatoryLegacy : 0) +
+    s.players[player].honor ~/ Rules.honorPerLegacy;
+
+bool factionGoalMet(GameState s, int player) {
+  final p = s.players[player];
+  final owned = ownedTiles(s, player).toList();
+  return switch (p.faction) {
+    Faction.deepminers => owned.where((t) => t.terrain == Terrain.mountains).length >= 3,
+    Faction.healers => p.brewedCuresUsed >= 4,
+    Faction.mariners => owned.where((t) => t.stilt || isCoastal(s, t.hex)).length >= 4,
+    Faction.stormcallers => p.cycloneDamageToOthers >= 3,
+    Faction.ashborn =>
+      owned.where((t) => t.terrain == Terrain.ashland || t.terrain == Terrain.obsidianField).length >= 2,
+    null => false,
+  };
+}
+
+bool objectiveMet(GameState s, int player) {
+  final p = s.players[player];
+  final owned = ownedTiles(s, player).toList();
+  final volcano = volcanoHex(s);
+  return switch (p.objective) {
+    Objective.coastalBaron => owned.where((t) => isCoastal(s, t.hex)).length >= 4,
+    Objective.highlander => volcano != null && owned.where((t) => t.hex.isAdjacentTo(volcano)).length >= 3,
+    Objective.merchantPrince => p.tradesCompleted >= 8,
+    Objective.hoarder => p.res.basicTotal >= 10,
+    Objective.masterBuilder => owned.where((t) => t.level >= 2).length >= 3,
+    Objective.patron => p.topContributorCount >= 2,
+    Objective.untouched => !p.lostBuildingToDisaster,
+    Objective.rebuilder => p.rebuiltCount >= 3,
+    Objective.diversified => Resource.basics.every((r) => owned.any((t) => t.terrain.produces == r)),
+    Objective.stargazer => s.observatoryOwner == player,
+    Objective.cleanBill => !p.everInfected,
+    Objective.opportunist => p.thriveCount >= 3,
+    null => false,
+  };
+}
+
+ScoreBreakdown scoreFor(GameState s, int player) => ScoreBreakdown(
+      buildings: buildingLegacy(s, player),
+      observatory: s.observatoryOwner == player ? Rules.observatoryLegacy : 0,
+      honorLegacy: s.players[player].honor ~/ Rules.honorPerLegacy,
+      factionGoal: factionGoalMet(s, player) ? Rules.factionGoalLegacy : 0,
+      objective: objectiveMet(s, player) ? Rules.objectiveLegacy : 0,
+    );
+
+Map<int, ScoreBreakdown> computeScores(GameState s) => {for (final p in s.players) p.id: scoreFor(s, p.id)};

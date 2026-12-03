@@ -1,0 +1,742 @@
+# Stormbound Isles: Game Design Document
+
+> **Working title** (the final name is still to be decided) · Version 1.0 of this document · Dec 2026
+> This one document holds **everything**: the rules, every number, the content and the technical plan.
+> All numbers are **starting values**. Section 14 explains how the simulator will tune them.
+
+---
+
+## Contents
+1. [Overview](#1-overview)
+2. [How you win](#2-how-you-win)
+3. [The island (map)](#3-the-island-map)
+4. [Resources](#4-resources)
+5. [Buildings and costs](#5-buildings-and-costs)
+6. [Shared projects (defenses)](#6-shared-projects-defenses)
+7. [Factions](#7-factions)
+8. [The hidden Salvager](#8-the-hidden-salvager)
+9. [Disasters](#9-disasters)
+10. [Setup](#10-setup)
+11. [The round, step by step](#11-the-round-step-by-step)
+12. [Scoring](#12-scoring)
+13. [Edge cases and clarifications](#13-edge-cases-and-clarifications)
+14. [Balance targets](#14-balance-targets)
+15. [Game modes, retention and monetization](#15-game-modes-retention-and-monetization)
+16. [Technical plan (Flutter)](#16-technical-plan-flutter)
+17. [Roadmap](#17-roadmap)
+18. [Glossary](#18-glossary)
+19. [Open decisions](#19-open-decisions)
+
+---
+
+## 1. Overview
+
+| | |
+|---|---|
+| **Genre** | A semi-cooperative game of survival, trading and hidden roles |
+| **Players** | **3–5** (bots fill empty seats; a game never needs 5 humans) |
+| **Match length** | about **35 minutes** on standard timers (Quick about 27, Relaxed about 50) |
+| **Platform** | Flutter: Android and the web first, iOS later |
+| **Rounds** | **12 rounds** in **3 eras** |
+
+**Pitch:** *Everyone must keep the island from collapsing. Everyone also wants a disaster, just the right one, aimed at someone else. And one of you might secretly want the whole island to sink.*
+
+**Core tensions:**
+1. **Save the island vs. get rich.** Resources given to shared defenses aren't spent on your own buildings.
+2. **Disasters help some factions.** Each faction profits from certain disasters, so some players quietly hope a defense goes unbuilt.
+3. **The hidden Salvager.** There might be a traitor who wins only if the island collapses, or there might not be one at all.
+
+---
+
+## 2. How you win
+
+The game ends in one of two ways.
+
+### A) The island survives (Collapse never reaches the limit by the end of round 12)
+- The **Islander** with the most **Legacy points** wins (see section 12).
+- **The Salvager cannot win this way**, even with the highest score.
+
+### B) The island collapses (the Collapse Track reaches the limit, at any moment)
+The game ends **immediately**.
+- If a **Salvager exists and has not been exposed**, **the Salvager wins alone**. Nobody else wins.
+- If there is **no Salvager**, or the Salvager **was exposed**, the player with the **most Honor** wins. An exposed Salvager is excluded.
+
+### Tiebreakers
+| Situation | Tiebreak order |
+|---|---|
+| Tied on Legacy | most Honor → most buildings → most resources in hand → shared win |
+| Tied on Honor | most Legacy → most buildings → shared win |
+
+### Collapse limit by player count
+| Players | Collapse limit |
+|---|---|
+| 3 | **13** |
+| 4 | **12** |
+| 5 | **11** |
+
+*Why the limit is lower with more players:* more players produce more resources to defend with, so the island must be more fragile to keep the pressure the same.
+
+---
+
+## 3. The island (map)
+
+### 3.1 Grid
+- **Hex tiles** in axial coordinates. They're drawn with **organic, irregular coastlines** so the game doesn't look like Catan.
+- The island is **generated from a seed** for each match, and is surrounded by **sea tiles**.
+- A **coastal tile** is any land tile next to sea or Shallows.
+
+### 3.2 Terrain
+| Terrain | Produces | Notes |
+|---|---|---|
+| 🌲 **Forest** | Timber | Can burn in a Wildfire, then becomes Ashland |
+| 🌾 **Fields** | Grain | |
+| ⛰️ **Hills** | Stone | |
+| 🏔️ **Mountains** | Coal | Deepminers get double |
+| 🏖️ **Beach** | Fish | Always coastal |
+| 🌋 **Volcano** | nothing | Exactly 1, near the centre; nothing can be built on it |
+| ⬛ **Obsidian Field** | Obsidian | Created by cooled lava |
+| 🟫 **Ashland** | Grain | Created when a Forest burns; permanent |
+| 💧 **Shallows** | nothing (except to Mariners) | Created when a land tile sinks; counts as sea |
+
+### 3.3 Island size and terrain mix
+| Players | Land tiles | Volcano | Forest | Fields | Hills | Mountains | Beach |
+|---|---|---|---|---|---|---|---|
+| 3 | 19 | 1 | 4 | 4 | 4 | 3 | 3 |
+| 4 | 25 | 1 | 5 | 5 | 5 | 4 | 5 |
+| 5 | 31 | 1 | 7 | 6 | 6 | 5 | 6 |
+
+### 3.4 Generation rules
+1. The Volcano sits within 1 tile of the island's centre.
+2. Beaches go only on coastal positions.
+3. At least 2 Mountains sit within 2 tiles of the Volcano.
+4. **Fairness check:** every possible starting area must have at least 3 different resource types within 2 tiles. If not, the island is regenerated with the next seed.
+
+### 3.5 Tile states
+| State | Meaning |
+|---|---|
+| **Cracked** | Shaken by an Earthquake. Sinks **first** in the next Flood. |
+| **Smoldering** | Burned this round. Produces nothing next round. |
+| **Molten** | Lava this round. Can't be built on. Becomes an Obsidian Field after 1 round. |
+| **Ruined** | Its building was destroyed. The tile is empty and anyone can claim it. |
+
+---
+
+## 4. Resources
+
+### 4.1 Basic resources (count toward your storage limit)
+🪵 **Timber** · 🪨 **Stone** · 🌾 **Grain** · 🐟 **Fish** · ⛏️ **Coal**
+- **Food** means Grain or Fish, whichever you prefer.
+
+### 4.2 Special items (don't count toward storage)
+| Item | Source | Use |
+|---|---|---|
+| ⬛ **Obsidian** | Obsidian Fields, Ashborn powers | Citadels, top-level defenses. Worth 2 Honor when contributed. |
+| 💊 **Cure** | Healers brew them | Removes the Plague from a player |
+
+### 4.3 Scores (not resources, and can't be traded)
+- 🏅 **Honor**: earned by helping the island. It decides the winner if the island collapses with no Salvager.
+- 🏛️ **Legacy**: final score if the island survives.
+
+### 4.4 Storage limit
+- You can hold **12 basic resources** at the end of a round (**18 with a Warehouse**).
+- Anything over the limit is discarded at **Upkeep**. You choose what goes; if your timer runs out, the most plentiful types go first.
+
+### 4.5 The Market (trading with the bank)
+| Trade | Rate |
+|---|---|
+| Any basic → any basic | **3 : 1** |
+| Sell Obsidian | 1 Obsidian → **2** basic of your choice |
+| Buy Obsidian or Cures | **Not possible** |
+
+You can use the Market only during the **Negotiate** phase. It has unlimited supply.
+
+### 4.6 What other players can see
+| Public | Hidden |
+|---|---|
+| How many basic resources each player holds | **Which** types they hold |
+| Obsidian and Cure counts | Secret objective |
+| All buildings, Honor, infections | Loyalty (Islander or Salvager) |
+| **Every completed trade, including its contents** | Whispers in chat, forecasts that were shared privately |
+
+---
+
+## 5. Buildings and costs
+
+### 5.1 Main buildings (one per tile; each upgrade replaces the level below)
+| Building | Cost | Production | Legacy | Food at Feeding | Placement |
+|---|---|---|---|---|---|
+| **Outpost** | 1 🪵 + 1 🌾 | 1 | **1** | 0 | An empty land tile **next to a tile you own** |
+| **Settlement** (upgrade) | 2 🪨 + 1 🪵 + 1 🐟 | 2 | **2** | 1 | On your Outpost |
+| **Citadel** (upgrade) | 2 🪨 + 2 ⛏️ + 1 ⬛ | 3 | **4** | 2 | On your Settlement |
+
+- **Production** means that many units of the tile's resource each round. Obsidian Fields are the exception: Outpost 1, Settlement 1, Citadel 2.
+- **Citadels ignore damage of one level** from any disaster (quakes, fire, cyclones). They're still destroyed if their tile sinks or is covered by lava.
+
+### 5.2 Damage levels
+| Damage | Effect |
+|---|---|
+| **Downgrade** (1 level) | Citadel → Settlement → Outpost → destroyed |
+| **Destroy** | The building is removed and the tile becomes Ruined |
+
+### 5.3 Improvements (one of each per player, built on a tile you own)
+| Improvement | Cost | Effect | Legacy |
+|---|---|---|---|
+| **Warehouse** | 2 🪵 + 1 🪨 | Storage limit 12 → **18** | 0 |
+| **Weather Tower** *(Stormcallers only)* | 1 🪵 + 2 🪨 + 1 ⛏️ | Steer cyclones **2 lanes** instead of 1 | 0 |
+
+An improvement is **lost** if the building on its tile is destroyed.
+
+### 5.4 The Observatory (unique landmark: only one can exist)
+| Cost | Effect | Legacy |
+|---|---|---|
+| 2 🪨 + 2 ⛏️ + 1 🪵 | Its owner **privately sees the next 2 disaster cards**, including whether they're Ominous | **+2** while owned |
+
+- It's built on a tile you own that already has a Settlement or Citadel.
+- If that tile's building is destroyed or the tile sinks, the Observatory is lost, and **anyone** can build it again.
+- The owner can:
+  - **Proclaim** the forecast: it's shown publicly with a ✅ *verified* badge, and costs nothing.
+  - **Sell** it as a trade: the trade itself is public, but only the buyer sees the forecast.
+  - **Whisper** about it in chat, which is **unverified**. Lying is allowed.
+
+---
+
+## 6. Shared projects (defenses)
+
+- There are **seven shared projects, one for each disaster type.** Each has **level 1 and level 2.**
+- Any player can contribute **any amount** of the listed resources during the **Act** phase.
+- Progress carries over between rounds. A level is complete when its full cost has been paid; anything over is refunded.
+- **Contributions are hidden until the end of Act**, then revealed together. Nobody knows whether others will pay their share.
+
+| Project | Protects against | Level 1 cost | Level 2 cost (in addition) | Special |
+|---|---|---|---|---|
+| 🧱 **Sea Wall** | Flood | 3 🪨 + 1 🪵 | 4 🪨 + 2 ⛏️ | **Level 2 also stops the Tide Rise** |
+| 🔥 **Lava Channels** | Volcano | 2 🪨 + 2 ⛏️ | 3 🪨 + 2 ⛏️ + 1 ⬛ | Level 1+ stops lava flowing a second round |
+| 🏚️ **Storm Shelters** | Cyclone | 3 🪵 + 1 🪨 | 3 🪵 + 3 🪨 | |
+| 🌲 **Firebreaks** | Wildfire | 2 🪵 + 2 🪨 | 2 🪨 + 2 ⛏️ + 2 🌾 | |
+| 🏥 **Hospital** | Plague | 2 🌾 + 2 🐟 | 3 🌾 + 3 🐟 | Level 1+: any player can cure themselves for **3 Food** |
+| 🌾 **Granary** | Drought | 2 🪵 + 2 🌾 | 2 🪨 + 4 🌾 | |
+| 🏗️ **Deep Foundations** | Earthquake | 3 🪨 + 1 ⛏️ | 3 🪨 + 3 ⛏️ | |
+
+**How defenses work:** each completed level reduces the **Effective Severity** of its disaster by 1 (section 9.2).
+
+### 6.1 The Rite of Restoration
+- **Cost:** 2 🌾 + 2 🪵 + 1 🪨
+- **Effect:** Collapse **−1**, and you gain **+5 Honor**
+- **Limit:** once per player per round. Collapse can't go below 0.
+
+### 6.2 Earning Honor
+| Action | Honor |
+|---|---|
+| Contributing to a project | **+1 per basic resource**, **+2 per Obsidian** |
+| Being the top contributor when a level completes (ties: all tied players) | **+2** |
+| Rite of Restoration | **+5** |
+| **Aid**: giving resources to a player who **lost or had a building downgraded in the last disaster** | +1 per resource, **max 4 Honor per round** |
+| Being wrongly accused (section 8.4) | **+3** |
+| Making a wrong accusation that passes the vote | **−3** |
+| Making an accusation that fails the vote | **−1** |
+
+Honor never goes below 0.
+
+---
+
+## 7. Factions
+
+There are **five factions**, and each player has a different one (all five are used in a 5-player game). Each faction has:
+- a **Thrive** disaster that benefits it
+- a **Fear** disaster that harms it
+- a **passive** ability that always applies
+- an **active** ability usable **once per era**, so 3 times per game
+- a public **faction goal** worth +3 Legacy
+
+### 7.0 The universal Fear rule
+When **your Feared disaster** strikes with an Effective Severity (E) of at least 1:
+1. You **discard E basic resources** of your choice (or as many as you have).
+2. Any of your buildings that it damages take **one extra level** of damage.
+
+---
+
+### ⛏️ 7.1 Deepminers
+| | |
+|---|---|
+| **Starting bonus** | +2 ⛏️ |
+| **Passive: Rich Veins** | Your Mountain tiles produce **double Coal** |
+| **Thrive: Earthquake** | Your buildings **aren't damaged** by quakes. Gain **+2 ⛏️ for each quaked tile** that you own or that's next to one you own (max +6 per quake). |
+| **Fear** | 🌊 Flood |
+| **Active: Tunnel** | Build an Outpost on **any Mountain tile**, even one not next to your land (normal cost) |
+| **Goal (+3)** | Own **3 or more Mountain tiles** at the end of the game |
+
+### 🩺 7.2 Healers
+| | |
+|---|---|
+| **Starting bonus** | +1 🌾, +1 🐟, +1 💊 |
+| **Passive: Remedy** | **Immune to the Plague.** In the Act phase you can **Brew**: 1 🌾 + 1 🐟 → 1 💊 (max 2 per round) |
+| **Thrive: Plague** | When the Plague strikes, gain **E free Cures** |
+| **Fear** | 🌋 Volcano |
+| **Active: Quarantine** | Choose a player. They **can't trade** this round, and can't spread or catch the Plague. |
+| **Goal (+3)** | **4 or more infections** cured with Cures **you brewed**, used by anyone (the game tracks where each Cure came from) |
+
+### ⚓ 7.3 Mariners
+| | |
+|---|---|
+| **Starting bonus** | +2 🐟 |
+| **Passive: Sea Lanes** | You may build Outposts on **any coastal tile**, even one not next to your land. **Fishing Grounds:** each Shallows tile next to your land gives you +1 🐟 per round (max 3). |
+| **Thrive: Flood** | When your tiles sink, your buildings **survive as Stilt Villages**: the tile becomes Shallows, but your building stays, produces 🐟 at its level, and still scores Legacy. You also gain **+E 🐟**. |
+| **Fear** | 🌀 Cyclone |
+| **Active: Smuggle** | Make one trade this round that **ignores Cyclone trade locks and Quarantine** and **can't spread the Plague** |
+| **Goal (+3)** | Control **4 or more** coastal tiles or Stilt Villages at the end of the game |
+
+### 🌀 7.4 Stormcallers
+| | |
+|---|---|
+| **Starting bonus** | +1 🪵, +1 🪨 |
+| **Passive: Storm Sight** | You see any **Cyclone** among the next 2 disaster cards, as if you owned the Observatory, but only for Cyclones |
+| **Thrive: Cyclone** | **Steer:** when a Cyclone is revealed, move its path **1 lane** left or right (2 lanes with a Weather Tower). Gain **+E resources of your choice.** |
+| **Fear** | 🔥 Wildfire |
+| **Active: Gust** | During Forecast, **swap one tile** on a Flood, Wildfire or Earthquake target list with a neighbouring tile that could also be hit |
+| **Goal (+3)** | Cyclones damage **3 or more buildings belonging to other players** during the game |
+
+### 🔥 7.5 Ashborn
+| | |
+|---|---|
+| **Starting bonus** | +2 🪵 |
+| **Passive: Fire-born** | Your **Ashlands and Obsidian Fields produce +1**. Outposts on Ruined, Ashland or Obsidian tiles cost only **1 🪵**. |
+| **Thrive: Wildfire and Volcano** | Your buildings are **immune** to fire and lava. When lava reaches your tile, it becomes an **Obsidian Field that stays yours.** Gain **+1 ⬛** whenever the Volcano erupts (E ≥ 1). |
+| **Fear** | 🏜️ Drought |
+| **Active: Controlled Burn** | Burn one Forest tile that you own or that's next to your land. It becomes Ashland now, without damaging buildings or smoldering, and **can never catch fire again.** |
+| **Goal (+3)** | Own **2 or more** Ashland or Obsidian Field tiles at the end of the game |
+
+---
+
+## 8. The hidden Salvager
+
+### 8.1 Loyalty cards
+At setup, every player secretly gets a **Loyalty card**: **Islander** or **Salvager**. There is **at most one** Salvager, and **sometimes none:**
+
+| Players | Chance a Salvager exists |
+|---|---|
+| 3 | 50% |
+| 4 | 70% |
+| 5 | 85% |
+
+The Salvager still plays their faction normally, with all its powers.
+
+### 8.2 How the Salvager wins
+- **Only one way:** the island **collapses** while the Salvager is **unexposed**. Then **the Salvager alone wins.**
+- If the island survives, **the Salvager loses**, whatever their score.
+
+### 8.3 The Salvager's secret powers
+| Power | Uses | Effect |
+|---|---|---|
+| **Scavenge** | always | Whenever a disaster destroys or downgrades **another player's** building, you secretly gain **1 basic resource** of your choice (max 3 per disaster). Your **hand count still visibly rises**, which gives observant players a clue. |
+| **Omen** | once per era | During Act, secretly **add +1 Severity** to this round's disaster. At the Strike everyone sees *"Dark omens strengthen the disaster…"*, the same message natural Ominous cards show, so it **doesn't prove** a Salvager exists. |
+| **Rotten Pledge** | once per game | One of your contributions **looks real** (you get the Honor, and the project shows it as *pledged*) but **adds nothing.** The project's **real strength is revealed only when its disaster strikes**: *"The Sea Wall crumbled — it was built with rotten stone!"* |
+
+**What the board shows:** projects display **pledged** progress. Their true strength is checked at the Strike.
+
+### 8.4 Accusations
+- **When:** during **Negotiate**.
+- **Limits:** each player may accuse **once per game**, and there can be **one accusation per round.**
+- **Vote:** 15 seconds. Everyone except the accused votes Yes or No; not voting counts as No.
+- **It passes if** more than half the voters say Yes:
+
+| Players | Voters | Yes votes needed |
+|---|---|---|
+| 3 | 2 | 2 |
+| 4 | 3 | 2 |
+| 5 | 4 | 3 |
+
+| Result | What happens |
+|---|---|
+| Passes, and the accused **is the Salvager** | **Exposed.** They lose all Salvager powers, their Honor drops to 0, and **they can no longer win**. They keep playing, or can hand their seat to a bot. |
+| Passes, and the accused **is an Islander** | Their loyalty is revealed. Accuser **−3 Honor**, accused **+3 Honor**. |
+| Fails | Nothing is revealed. Accuser **−1 Honor**. |
+
+---
+
+## 9. Disasters
+
+### 9.1 The disaster deck
+- Each of the **7 types** has **3 cards**, at Severity **S1, S2 and S3** (21 cards in total).
+- The cards are split into three piles by Severity and shuffled with the match seed.
+- At the start of the game, **2 random cards** from the S2 and S3 piles are secretly marked **Ominous** (+1 Severity, revealed at the Strike).
+
+| Era | Rounds | Disasters |
+|---|---|---|
+| 🌤️ **Calm** | 1–3 | Only in **round 3**: 1 card from the S1 pile |
+| ⛈️ **Unrest** | 4–8 | **Every round**: 1 card from the S2 pile (5 of the 7) |
+| 🌊 **Great Tide** | 9–12 | **Every round**: 1 card from the S3 pile (4 of the 7), **plus the Tide Rise** |
+
+**Tide Rise:** in every Great Tide round, after the disaster, **Collapse +1**, unless the Sea Wall is at **level 2**.
+
+### 9.2 Severity
+```
+S (shown on the card)  +1 if the card is Ominous  +1 if the Salvager used Omen  +combo bonuses
+E (Effective Severity) = max(0, S − level of the matching defense)
+Collapse increases by E.   All effects scale with E.   If E = 0, the disaster fizzles.
+```
+Faction **Thrive** bonuses also scale with E. A faction that profits from a disaster therefore wants **its defense left unbuilt.**
+
+### 9.3 Target lists (revealed at Forecast)
+For tile-based disasters, the Forecast shows an **ordered list of target tiles**, longer than needed. At the Strike, **the first E tiles on the list are hit.** Everyone can see exactly which tiles are at risk and pay to protect them.
+
+### 9.4 The seven disasters
+
+#### 🌊 Flood (defense: Sea Wall · Thrives: Mariners · Fears: Deepminers)
+- **Targets:** coastal land tiles (not the Volcano). **Cracked** tiles come first, then a random order from the seed.
+- **Effect:** the first **E** tiles **sink** and become Shallows. Their buildings are **destroyed** (Mariners' become Stilt Villages).
+- **Silt:** any Fields tile next to a newly sunk tile produces **double** next round.
+
+#### 🌋 Volcano (defense: Lava Channels · Thrives: Ashborn · Fears: Healers)
+- **Targets:** a lava path from the Volcano outward, ordered by the seed.
+- **Effect:** the first **E** tiles turn **Molten** and their buildings are **destroyed** (Ashborn: see their Thrive). Next round they become **Obsidian Fields** with no owner, which anyone can claim.
+- **Still flowing:** in the **next** round's Strike, lava spreads to **1 more** tile on the list, unless Lava Channels are at level 1 or higher. This doesn't add Collapse.
+
+#### 🌀 Cyclone (defense: Storm Shelters · Thrives: Stormcallers · Fears: Mariners)
+- **Path:** a straight hex line from a random sea edge, shown at Forecast. Stormcallers may steer it before Negotiate.
+- **Effect:** the first **2 × E** land tiles on the path are hit. Each building there is **downgraded** one level.
+- **Trade lock:** players with any building on the shown path **can't trade** (with players or the Market) this round.
+
+#### 🔥 Wildfire (defense: Firebreaks · Thrives: Ashborn · Fears: Stormcallers)
+- **Targets:** a starting Forest, then spreading to connected Forests, then to next-door Fields (order set by the seed).
+- **Effect:** the first **E** tiles burn. Buildings are **downgraded** one level, and the tiles **smolder** (produce nothing next round). Burned **Forests become Ashland** permanently.
+
+#### 🦠 Plague (defense: Hospital · Thrives: Healers · Fears: none)
+- **Effect:** **E** players become **Infected**, starting with whoever made the **most trades in the last 2 rounds** (ties broken by the seed). Healers are skipped.
+- **Infected:** your production is **−2 per round** (min 0).
+- **Spreading:** any trade between an infected and a healthy player **infects the healthy one.** Infection is **public**.
+- **Ending it:** use a 💊 Cure in Act, pay 3 Food if the Hospital is level 1 or higher, or wait for the **end of the era**, which clears every infection.
+
+#### 🏜️ Drought (defense: Granary · Thrives: none · Fears: Ashborn)
+- **Effect:** for the next **E rounds**, everyone's **Grain and Fish production is halved** (round down, per player).
+
+#### ⚡ Earthquake (defense: Deep Foundations · Thrives: Deepminers · Fears: none)
+- **Targets:** random land tiles chosen by the seed.
+- **Effect:** the first **E** tiles quake. Buildings are **downgraded** one level. Coastal tiles that quake become **Cracked**.
+
+### 9.5 Chain reactions (checked at the Strike)
+| If… | then… |
+|---|---|
+| the **previous** round had an **Earthquake** and this round is a **Flood** | E **+1** |
+| the **previous** round had an **Earthquake** and this round is a **Volcano** | E **+1** |
+| a **Drought is active** and this round is a **Wildfire** | the fire burns **twice as many** tiles (Collapse is still +E) |
+| the **previous** round had a **Wildfire** and this round is a **Cyclone** | every **Forest** on the cyclone path also **burns** |
+| the **previous** round had a **Flood** and this round is the **Plague** | E **+1** |
+
+### 9.6 Expected pressure (for the simulator)
+With **no defenses**, Collapse would rise by roughly **30** over a game. The players must remove roughly **18 or more** of that through defenses and Restoration to survive (limit 11–13).
+
+---
+
+## 10. Setup
+
+| Step | What happens | Timer |
+|---|---|---|
+| 1 | **Lobby:** 3–5 seats. Empty seats become bots. Solo play (1 human + bots) is allowed. | — |
+| 2 | The island is generated from the match seed | — |
+| 3 | **Faction draft:** random order, each player picks one of the remaining factions | 20 s each |
+| 4 | **Secret objective:** you're dealt 2 and keep 1 | 20 s, all at once |
+| 5 | **Loyalty cards** are dealt secretly | — |
+| 6 | **Placement:** in snake order (1→N, then N→1). First round: place a **Settlement** on any land tile (not the Volcano) **at least 2 tiles away** from other players. Second round: an **Outpost** next to your Settlement. | 20 s each |
+| 7 | **Starting resources:** 2 🪵, 2 🪨, 2 🌾, 1 🐟, 1 ⛏️, plus your faction bonus | — |
+
+Collapse starts at **0**.
+
+---
+
+## 11. The round, step by step
+
+```
+1 FORECAST ─► 2 PRODUCE ─► 3 NEGOTIATE ─► 4 ACT ─► 5 STRIKE ─► 6 UPKEEP
+```
+
+### 1. 🔭 Forecast (10 s, plus 15 s if a Cyclone needs steering)
+- This round's disaster card is revealed: its **type, Severity and target list or path** (none in rounds 1–2).
+- Ominous status is **not** shown, except to the Observatory owner.
+- The **Observatory** owner privately sees the next 2 cards.
+- **Stormcallers** steer any Cyclone, and can use **Gust**.
+
+### 2. 🌾 Produce (automatic)
+In this order:
+1. Each tile with a building produces according to its level and terrain.
+2. Faction and silt bonuses are added.
+3. **Drought** halves Grain and Fish (round down).
+4. **Plague** takes −2 from the total (min 0).
+
+### 3. 🤝 Negotiate (75 s; ends early when everyone presses **Ready**)
+- **Trading between players:** propose, counter, accept. You can trade basic resources, Obsidian, Cures and forecast sales. Gifts are allowed.
+- **Every completed trade is announced publicly with its contents.** Only the chat whispers before it stay private.
+- You can use the **Market** (section 4.5).
+- **Chat:** a public channel plus private whispers.
+- **Accusations** (section 8.4).
+- Cyclone **trade locks** and **Quarantine** apply.
+
+### 4. 🏗️ Act (60 s, simultaneous and hidden)
+Each player **secretly queues** actions. You can't trade during Act, so your hand can't change mid-phase. Queued actions are checked against what you hold.
+- Build, upgrade, or build an improvement or the Observatory
+- Contribute to projects
+- Rite of Restoration
+- Use a Cure, or Brew (Healers)
+- Faction active abilities
+- Salvager secret actions
+
+**Order of resolution** when Act ends:
+1. Cures are used.
+2. Contributions and Restoration (pledges revealed together).
+3. Builds and upgrades. If several players claim the same tile, the player with **lower Legacy** gets it (ties broken by the seed), and the others get a full refund.
+4. Faction abilities.
+
+### 5. 💥 Strike (animation of about 10 s)
+1. E is calculated (Ominous cards, Omen, combos, defenses, any Rotten Pledge).
+2. Tile and player effects are applied.
+3. Thrive and Fear effects.
+4. Scavenge.
+5. **Collapse +E**.
+6. Lava from last round's eruption flows on, if it's still flowing.
+7. **Tide Rise** (rounds 9–12).
+
+The game checks for collapse **after every Collapse increase.**
+
+### 6. 🧹 Upkeep (automatic, with a short choice timer)
+- Tiles that were Smoldering or Molten move to their next state.
+- **Storage limit:** discard down to 12 (or 18).
+- **At the end of each era (after rounds 3, 8 and 12):**
+  - **Feeding:** pay 1 Food per Settlement and 2 per Citadel. Each building you can't feed is downgraded one level.
+  - All **Plague infections clear.**
+- **After round 12:** final scoring.
+
+### Timer presets
+| Preset | Negotiate | Act | About a round | About a match |
+|---|---|---|---|---|
+| Quick | 60 s | 45 s | 2 min 10 s | 27 min |
+| **Standard** | **75 s** | **60 s** | **2 min 40 s** | **35 min** |
+| Relaxed | 120 s | 90 s | 4 min | 50 min |
+
+---
+
+## 12. Scoring
+
+### If the island survives: Legacy points
+| Source | Legacy |
+|---|---|
+| Each Outpost / Settlement / Citadel (Mariners' Stilt Villages count at their level) | 1 / 2 / 4 |
+| Owning the Observatory | 2 |
+| Honor | **1 per 2 Honor** (round down) |
+| Faction goal met | 3 |
+| Secret objective met | 4 |
+
+The **Islander** with the most Legacy wins. The Salvager is revealed and can't win.
+
+### If the island collapses
+An unexposed Salvager wins. Otherwise the player with the **most Honor** wins.
+
+### End-of-match reveal screen
+- Every loyalty card
+- Which Omens were the Salvager's and which were natural, plus any Rotten Pledge
+- Each player's secret objective
+- Stats: trades made, Honor earned, buildings lost, the turning point of the match
+
+### Secret objectives (12 cards; you're dealt 2 and keep 1)
+| # | Objective | Condition at the end of the game unless stated |
+|---|---|---|
+| 1 | Coastal Baron | Own 4 or more coastal tiles |
+| 2 | Highlander | Own 3 or more tiles next to the Volcano |
+| 3 | Merchant Prince | Complete 8 or more trades with players during the game |
+| 4 | Hoarder | Hold 10 or more basic resources |
+| 5 | Master Builder | Own 3 or more Settlements or Citadels |
+| 6 | Patron | Top contributor to 2 or more completed project levels |
+| 7 | Untouched | None of your buildings destroyed by a disaster during the game |
+| 8 | Rebuilder | Build on 3 or more Ruined, Ashland or Obsidian tiles during the game |
+| 9 | Diversified | Own tiles of all 5 basic terrains |
+| 10 | Stargazer | Own the Observatory |
+| 11 | Clean Bill | Never infected |
+| 12 | Opportunist | Trigger your faction's Thrive bonus 3 or more times |
+
+---
+
+## 13. Edge cases and clarifications
+
+| Situation | Ruling |
+|---|---|
+| A player loses every building | **Refugee rule:** at their next Act, they place **a free Outpost** on any empty land tile. |
+| A target list has fewer valid tiles than E | Effects stop when the list runs out. **Collapse still increases by the full E.** |
+| An infected player trades with a Healer | The Healer is immune and doesn't spread it. |
+| An infected player is Quarantined | They can't trade at all, so nothing spreads. |
+| Contributions overpay a level | The extra is refunded to the contributors, most recent first. |
+| Collapse reaches the limit partway through a Strike | The game ends **immediately.** Remaining effects don't happen. |
+| An exposed Salvager | Keeps playing with their faction, has no secret powers, and can't win. |
+| A player disconnects | A bot takes over after 30 s with no connection, or after 2 missed timers in a row. The player can **rejoin** at any time. |
+| A player hasn't queued Act actions when time runs out | Their queued actions are submitted, or **pass** if there are none. |
+| Two Stormcallers | Impossible: factions are unique. |
+| The Ashborn own a tile on a Flood list | It sinks as normal (Ashborn are immune only to fire and lava). |
+| Obsidian when contributing | It's worth 2 Honor, but only projects that list ⬛ accept it. |
+| Who brewed a Cure | The game tracks each Cure's origin for the Healers' goal. Players don't see it. |
+
+---
+
+## 14. Balance targets
+
+The **simulator** plays 10,000 or more games between bots for each change and checks these numbers.
+
+| Metric | Target |
+|---|---|
+| Win rate per faction | 17–23% each in 5-player games (fair is 20%) |
+| Island collapse rate | **25–35%** of games |
+| Salvager win rate, when one exists | 30–40% |
+| How often the Honor win decides a game (collapse with no unexposed Salvager) | 10–20% |
+| Match length in rounds | Always 12 if the island survives. Collapses mostly in rounds 9–12, rarely before round 7. |
+| Winning Legacy score | about 28–38 |
+| Rich-get-richer check | The leader after round 6 should win less than 45% of games |
+
+**What to adjust first:** collapse limits → project costs → Restoration cost → disaster piles → faction numbers.
+
+---
+
+## 15. Game modes, retention and monetization
+
+### Modes
+| Mode | Description | When |
+|---|---|---|
+| **Private room** | Join with a room code, 3–5 seats, bots fill any gaps | M2 |
+| **Solo vs bots** | Includes the tutorial | M1 |
+| **Quick match** | Public matchmaking | M5 |
+| **Ranked** | Rating based on Elo, with seasons | M5 |
+| **Asynchronous** | Each phase lasts hours; matches run over 1–2 days, with push notifications | M5 |
+| **Storm of the Day** | A solo puzzle with a fixed daily seed and a leaderboard | M5 |
+
+### Retention
+- **Seasons every 6–8 weeks:** a new faction and disaster each time (for example the **Frostborn** and the **Blizzard**).
+- **Faction mastery:** cosmetic rewards for playing each faction.
+- **Replays and clips:** matches are seeded, so the best betrayals can become short videos that players share.
+
+### Monetization (cosmetics only, never pay-to-win)
+- **Cosmetics:** faction skins, island themes (Goa, a pirate cove, a frozen north), disaster effects, emotes.
+- **Season pass:** ₹99–149.
+- **Rewarded ads** (optional, e.g. a free cosmetic spin). **No forced ads.**
+
+---
+
+## 16. Technical plan (Flutter)
+
+### 16.1 What the technology has to support
+| Requirement | Technical answer |
+|---|---|
+| Hidden info (loyalty, secret objectives, whispers, forecasts, hand types) | **The server decides everything.** Each phone gets only its own view. |
+| Simultaneous Act | The server collects actions until the deadline, then resolves them in the order in section 11 |
+| Matches don't need every player | **Bots** take empty or dropped seats; players can rejoin |
+| Replays and clips | **Seeded random numbers plus an action log** |
+| Seasonal content | Factions, disasters and objectives are **data plus rule hooks** |
+
+### 16.2 Architecture
+```
+┌──────────────────────────────┐        WebSocket (JSON)        ┌──────────────────────────────┐
+│ Flutter app (Android/Web/iOS)│  ◄──────────────────────────►  │ Dart game server             │
+│  • Flame: board and effects  │   actions ↑   per-player       │  • rooms, lobbies, timers    │
+│  • Flutter UI: menus, trades │            ↓   view            │  • bots for empty seats      │
+│  • Riverpod: app state       │                                │  • game_core (in charge)     │
+│  • game_core (previews only) │                                │                              │
+└──────────────┬───────────────┘                                └──────────────┬───────────────┘
+               ▼                                                               ▼
+        Firebase Auth (free)                                    Firestore (profiles, results, replays)
+```
+
+### 16.3 The shared `game_core` package (pure Dart)
+```dart
+GameState apply(GameState state, GameAction action);   // pure; seeded random numbers live inside the state
+PlayerView viewFor(GameState state, PlayerId who);     // hides other players' secrets
+List<GameAction> legalActions(GameState s, PlayerId p); // used by the app, the server and bots
+```
+- A match is stored as its **seed plus its list of actions**, a few KB.
+- **Content lives in data:** `factions.dart`, `disasters.dart`, `projects.dart` and `objectives.dart` hold every number in this document, so it can be tuned without changing the rules code.
+
+### 16.4 Technology
+| Area | Choice |
+|---|---|
+| App | **Flutter 3.x** (Android and the web first) |
+| Board | **Flame** (hex tiles, lava, flood and cyclone effects) |
+| App state | **Riverpod** |
+| Networking | `web_socket_channel` in the app; `shelf` plus `shelf_web_socket` on the server |
+| Server | **Dart**, packaged with Docker |
+| Login | **Firebase Auth** (anonymous and Google sign-in) |
+| Data | **Firestore** (profiles, results, replays, leaderboards) |
+| Push notifications | Firebase Cloud Messaging (asynchronous mode) |
+| Payments and ads | `in_app_purchase`, `google_mobile_ads` (rewarded ads only) |
+| Tests | `package:test` (rules), a simulator, `flutter_test` (screens) |
+
+### 16.5 Messages
+```
+app → server:   join · ready · action{type, payload} · chat{to?, text} · vote{yes|no} · rejoin
+server → app:   view{state for this player} · phase{name, deadline} · event{trade|strike|reveal…} · end{result}
+```
+
+### 16.6 Bots (rule-based to start)
+- **Priorities:** fund the defense against the disaster just forecast if E would hit its tiles → expand toward missing resource types → upgrade → perform Restoration if Collapse is within 3 of the limit.
+- **A bot playing the Salvager:** contributes slightly less, uses Omen during the Great Tide, and uses Rotten Pledge on the Sea Wall.
+- **Difficulty levels** control how often a bot makes the best move rather than a random legal one.
+
+### 16.7 Repository layout: everything in one place
+```
+/
+├─ packages/game_core/      # rules, state, content data, bots, scoring, tests
+├─ apps/client/             # Flutter app
+├─ apps/server/             # Dart WebSocket server and Dockerfile
+├─ tools/simulator/         # bot-only balance runs
+└─ docs/GAME_DESIGN_DOCUMENT.md   # this file
+```
+
+### 16.8 Hosting and costs
+| Item | Cost |
+|---|---|
+| Flutter, Flame, Dart, Firebase free tier | ₹0 |
+| Game server: **Oracle Cloud Always Free VM** (or Cloud Run / your own PC with Cloudflare Tunnel while testing) | ₹0. Free tiers change, so check before relying on one. |
+| Google Play developer account | **$25 once**, needed only at M4 |
+| Apple developer program | $99/year, so **put off iOS** |
+
+### 16.9 Screens
+1. Home: Play, Solo, Settings
+2. Lobby: room code, seats, bots, timer preset
+3. Draft: faction, secret objective, loyalty reveal
+4. **Board:** the map, Collapse Track, era and round, the disaster card, the target overlay
+5. Trade panel and public trade log
+6. Act panel: build, contribute, restore, abilities
+7. Projects panel: pledged progress for all 7 projects
+8. Chat (public and whispers) and the accusation vote dialog
+9. Strike animation and summary
+10. End-of-match reveal and stats
+11. Tutorial (solo, scripted seed)
+
+---
+
+## 17. Roadmap
+
+| Milestone | Contents | Done when |
+|---|---|---|
+| **M0: Rules engine** | `game_core` with the map, production, building, Collapse Track, Flood and Earthquake, plus tests | A full bot-only game runs in the terminal |
+| **M1: Offline prototype** | Flutter app with a simple Flame board, solo vs bots and pass-and-play | You two can play against bots |
+| **M2: Online** | Server, room codes, simultaneous Act, reconnecting with bots stepping in | 3–5 phones play one match |
+| **M3: All content** | All 5 factions, all 7 disasters, combos, Observatory, hidden Salvager, accusations, objectives | Play-tests with 10–20 friends |
+| **M4: Polish** | Art, sound, tutorial, login, match history, balance passes with the simulator | Internal test on the Play Store |
+| **M5: Live** | Ranked, asynchronous mode, Storm of the Day, cosmetics, season system | Public launch |
+
+---
+
+## 18. Glossary
+| Term | Meaning |
+|---|---|
+| **Collapse Track** | Shared damage to the island. Reaching the limit ends the game. |
+| **S / E** | Printed Severity / Effective Severity after defenses |
+| **Era** | Calm (rounds 1–3), Unrest (4–8), Great Tide (9–12) |
+| **Honor** | Score for helping the island. Decides a collapse with no Salvager. |
+| **Legacy** | Final score if the island survives |
+| **Ominous** | A hidden +1 Severity on a disaster card |
+| **Pledged** | Project progress as displayed, which may include a Rotten Pledge |
+| **Target list** | The ordered tiles a disaster will hit. The first E are hit. |
+| **Thrive / Fear** | A faction's favourite and most damaging disaster |
+| **Tide Rise** | +1 Collapse in each Great Tide round unless the Sea Wall is at level 2 |
+
+---
+
+## 19. Open decisions
+- [ ] **Game name** (deferred)
+- [ ] Art style: flat and minimal, or painterly? This affects how much time art takes.
+- [ ] The free hosting provider to use once M2 begins
+- [ ] Whether to add voice chat in private rooms (probably after launch)
