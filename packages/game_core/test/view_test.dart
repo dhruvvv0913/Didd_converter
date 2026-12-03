@@ -45,6 +45,13 @@ void main() {
     expect(v.state.schedule.values.every((c) => !c.ominous), isTrue);
   });
 
+  test('Observatory forecasts include the Ominous flag for whoever saw them', () {
+    real.schedule[2] = const DisasterCard(DisasterType.flood, 2, ominous: true);
+    real.players[1].knownForecastRounds.add(2);
+    expect(PlayerView.of(real, 1).state.schedule[2]!.ominous, isTrue);
+    expect(PlayerView.of(real, 0).state.schedule[2], isNull);
+  });
+
   test('only the Salvager sees the true project levels', () {
     expect(PlayerView.of(real, 0).state.projects[ProjectType.seaWall]!.trueLevel, 1);
     expect(PlayerView.of(real, 2).state.projects[ProjectType.seaWall]!.trueLevel, 0);

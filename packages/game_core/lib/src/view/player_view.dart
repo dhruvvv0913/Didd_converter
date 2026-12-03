@@ -1,6 +1,5 @@
 import '../content/enums.dart';
 import '../core/resources.dart';
-import '../engine/queries.dart';
 import '../model/actions.dart';
 import '../model/game_state.dart';
 
@@ -41,16 +40,18 @@ class PlayerView {
         ..brewedCuresUsed = p.faction == Faction.healers ? p.brewedCuresUsed : 0;
     }
 
-    // Disaster deck: only the current card and cards this viewer was shown.
-    final known = <int>{s.round, ...me.knownForecastRounds};
-    if (s.observatoryOwner == viewer) known.addAll(upcomingCards(real).keys);
+    // Disaster deck: only the current card and cards this viewer was shown. A forecast from
+    // the Observatory (seen, bought or proclaimed) includes the hidden Ominous flag.
+    final forecast = me.knownForecastRounds;
+    final known = <int>{s.round, ...forecast};
     s.schedule = {
       for (final e in real.schedule.entries)
-        if (known.contains(e.key)) e.key: e.value.withoutOminous(),
+        if (known.contains(e.key)) e.key: forecast.contains(e.key) ? e.value : e.value.withoutOminous(),
     };
     final cur = s.current;
     if (cur != null) {
-      s.current = ActiveDisaster(cur.card.withoutOminous(), List.of(cur.targets))
+      final card = forecast.contains(s.round) ? cur.card : cur.card.withoutOminous();
+      s.current = ActiveDisaster(card, List.of(cur.targets))
         ..cycloneDirection = cur.cycloneDirection
         ..cycloneLane = cur.cycloneLane
         ..omen = isSalvager && cur.omen;

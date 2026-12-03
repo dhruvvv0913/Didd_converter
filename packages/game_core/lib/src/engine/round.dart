@@ -33,6 +33,7 @@ void _sendPrivateForecasts(_Ctx c) {
   if (upcoming.isEmpty) return;
   final owner = s.observatoryOwner;
   if (owner != null) {
+    s.players[owner].knownForecastRounds.addAll(upcoming.keys);
     c.log('observatory',
         'Observatory forecast: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.',
         to: {owner});
