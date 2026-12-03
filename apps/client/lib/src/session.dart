@@ -49,4 +49,14 @@ abstract class MatchSession extends ChangeNotifier {
 
   /// Who sits where, for online sessions (names, bots, connection status).
   List<SeatInfo> get seatInfo => const [];
+
+  /// A guided first game: the screen shows walkthrough lessons as situations come up.
+  bool get tutorial => false;
+
+  /// Walkthrough lessons already dismissed in this match.
+  final Set<String> lessonsSeen = {};
+
+  void dismissLesson(String id) {
+    if (lessonsSeen.add(id)) notifyListeners();
+  }
 }

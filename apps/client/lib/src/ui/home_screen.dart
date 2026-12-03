@@ -134,6 +134,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GameScreen(
+                        setup: MatchSetup.tutorial(name: nameField.text.trim().isEmpty ? 'You' : nameField.text.trim()),
+                        botDelay: const Duration(milliseconds: 450),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.school),
+                  label: const Text('First game? Guided tutorial'),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
                   onPressed: () => showDialog<void>(context: context, builder: (_) => const RulesDialog()),
                   icon: const Icon(Icons.menu_book),
                   label: const Text('How to play'),

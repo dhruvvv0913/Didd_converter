@@ -16,6 +16,7 @@ import 'rules_dialog.dart';
 import 'setup_panel.dart';
 import 'style.dart';
 import 'trade_panel.dart';
+import 'tutorial.dart';
 
 /// One match on screen: the board, the panels and the viewer's unsent choices.
 ///
@@ -241,8 +242,12 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   Widget _actionsPanel(PlayerView view) {
     final panel = _phasePanel(view);
-    if (view.state.phase.index < Phase.forecast.index) return panel;
-    return Column(children: [CoachCard(view: view), Expanded(child: panel)]);
+    final lesson = c.tutorial && lessonFor(view, c.lessonsSeen) != null;
+    return Column(children: [
+      if (lesson) TutorialCard(session: c, view: view)
+      else if (view.state.phase.index >= Phase.forecast.index) CoachCard(view: view),
+      Expanded(child: panel),
+    ]);
   }
 
   /// Fills the draft with what the heuristic bot would order in this seat.

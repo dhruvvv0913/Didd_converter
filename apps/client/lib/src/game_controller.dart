@@ -8,8 +8,19 @@ enum SeatKind { human, bot }
 
 /// Who sits where in a local match.
 class MatchSetup {
-  MatchSetup({required this.seed, required this.names, required this.seats})
+  MatchSetup({required this.seed, required this.names, required this.seats, this.tutorial = false})
       : assert(names.length == seats.length);
+
+  /// The guided first game: 3 players on an island picked for learning (you are an Islander,
+  /// one bot is the Salvager), with walkthrough lessons.
+  factory MatchSetup.tutorial({String name = 'You'}) => MatchSetup(
+        seed: tutorialSeed,
+        names: [name, _botNames[0], _botNames[1]],
+        seats: const [SeatKind.human, SeatKind.bot, SeatKind.bot],
+        tutorial: true,
+      );
+
+  static const int tutorialSeed = 7;
 
   /// One human against bots.
   factory MatchSetup.solo({required int players, required int seed, String name = 'You'}) => MatchSetup(
@@ -32,6 +43,7 @@ class MatchSetup {
   final int seed;
   final List<String> names;
   final List<SeatKind> seats;
+  final bool tutorial;
 }
 
 /// The local host for an offline match: wraps a [MatchHost], paces the bots and decides
@@ -75,6 +87,9 @@ class GameController extends MatchSession {
   bool isHuman(int seat) => host.isHuman(seat);
   @override
   bool get busy => _pumping;
+
+  @override
+  bool get tutorial => setup.tutorial;
 
   @override
   MatchSetup get rematch => MatchSetup(

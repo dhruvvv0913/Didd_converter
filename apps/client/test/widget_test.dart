@@ -6,6 +6,7 @@ import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
 import 'package:stormbound_client/src/ui/coach.dart';
 import 'package:stormbound_client/src/ui/game_screen.dart';
+import 'package:stormbound_client/src/ui/tutorial.dart';
 
 
 Future<void> setSize(WidgetTester tester, Size size) async {
@@ -127,6 +128,36 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Advisor for suggested'), findsNothing);
     Prefs.showTips.value = true;
+  });
+
+  testWidgets('the tutorial walks through each phase and its island makes you an Islander', (tester) async {
+    await setSize(tester, const Size(412, 915));
+    final c = GameController(MatchSetup.tutorial(), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    expect(c.tutorial, isTrue);
+    await tester.pumpWidget(MaterialApp(home: GameScreen(session: c)));
+    await tester.pump();
+    expect(find.text('Welcome! First, pick a faction'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pump();
+    expect(find.text('Welcome! First, pick a faction'), findsNothing);
+    expect(c.lessonsSeen, {'draft'});
+
+    // Play on, dismissing every lesson as it shows up, until the first disaster.
+    final shown = <String>['draft'];
+    for (var guard = 0; guard < 3000 && !(c.state.round >= 3 && c.state.phase == Phase.act); guard++) {
+      final lesson = lessonFor(c.view, c.lessonsSeen);
+      if (lesson != null) {
+        shown.add(lesson.id);
+        c.dismissLesson(lesson.id);
+        continue;
+      }
+      autoPlayHumans(c, 1);
+    }
+    expect(shown, containsAllInOrder(['draft', 'objectives', 'placement', 'loyalty', 'calm', 'negotiate', 'act', 'disaster']));
+    expect(c.state.players[0].loyalty, Loyalty.islander);
+    expect(c.state.players.where((p) => p.loyalty == Loyalty.salvager), hasLength(1));
+    await tester.pump();
   });
 
   testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {
