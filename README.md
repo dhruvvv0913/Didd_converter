@@ -56,6 +56,26 @@ lobby). Allow port 8080 through the Windows firewall if other devices can't conn
 Every finished online match is saved as a replay in `apps/server/matches/` (turn this off
 with `--no-save`), so balance can be checked against real games.
 
+### Play with friends over the internet (free options)
+
+Nothing here has been set up yet: each option makes your server reachable by anyone who has
+the address, so decide before you run one. Free tiers change often; check each provider's
+pricing page first. (Notes checked December 2026.)
+
+- **Cloudflare quick tunnel (₹0, no account, best for a play-test evening).** Run the server
+  as above, then in another terminal:
+  `cloudflared tunnel --url http://localhost:8080`. It prints a random
+  `https://….trycloudflare.com` address; send that to your friends. The app connects back
+  over `wss://` by itself. The address changes every time, there is no uptime guarantee,
+  and Cloudflare says quick tunnels are for testing only. They allow up to 200 requests in
+  flight, which is plenty for a few tables. Your PC must stay on for the whole match.
+- **Render free web service (Docker, always the same address).** Point it at
+  `apps/server/Dockerfile` (still untested: Docker isn't installed on the dev machine). Free
+  services sleep after about 15 minutes without traffic. The first visitor then waits for it
+  to wake, and a sleep or redeploy drops rooms in progress (they live in memory). Free
+  bandwidth is small, but one player uses about 1.6 MB per match, so it covers many matches.
+- **Fly.io** no longer has a free tier for new accounts, and **Koyeb** now asks for a card hold.
+
 While developing on the web, `?play=4&seed=7&round=5&phase=act` opens a solo match that the
 bots have already played up to round 5's Act phase.
 
@@ -77,4 +97,13 @@ bots have already played up to round 5's Act phase.
   secret orders, accusations and votes), round reports and a full end-of-game reveal.
 - **M2, online play: done.** Server with room codes, phase timers, bots in empty or dropped
   seats, automatic reconnection and join links; the app's "Play online" mode.
-- **M3, play-testing:** next (chat, tutorial, balance from real games, free hosting).
+- **M3, play-testing: in progress.** Done so far:
+  - table chat and whispers;
+  - coach tips and an Advisor that suggests orders;
+  - a guided tutorial match;
+  - public evidence on player cards, in the Accuse dialog and in the vote prompt;
+  - online updates that send only new log lines;
+  - saved replays of real matches, summarized by `simulator --real`;
+  - free-hosting notes (above).
+
+  Next: real play-tests with friends.

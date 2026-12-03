@@ -791,7 +791,11 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 ## 19. Open decisions
 - [ ] **Game name** (deferred)
 - [ ] Art style: flat and minimal, or painterly? This affects how much time art takes.
-- [ ] The free hosting provider for the M2 server (Oracle Cloud Always Free, Fly.io or a home PC behind Cloudflare Tunnel). Until then, run it on one PC and join from phones on the same Wi-Fi.
+- [ ] The free hosting provider for the M2 server. Until then, run it on one PC and join from phones on the same Wi-Fi. As checked in December 2026 (details in the README):
+  - **Cloudflare quick tunnel** from a home PC: ₹0, no account; a new address each time; for testing only. Best for M3 play-test evenings.
+  - **Render free web service:** a fixed address, but it sleeps after about 15 idle minutes and drops live rooms.
+  - **Oracle Cloud Always Free VM** and **Cloud Run** are still unchecked.
+  - **Fly.io** has no free tier for new accounts any more.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
 - [ ] **Snowballing:** the round-6 Legacy leader wins about 50% of 3–4 player games (target < 45%). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
 - [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target). Simulator experiments, 1,000 three-player games each, not adopted:
