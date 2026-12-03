@@ -14,6 +14,18 @@ import '../model/game_state.dart';
 class PlayerView {
   PlayerView._(this.viewer, this.state, this.handSizes, this.cureCounts);
 
+  factory PlayerView.fromJson(Map<String, dynamic> j) {
+    Map<int, int> ints(Object? o) => {
+          for (final e in (o as Map).cast<String, dynamic>().entries) int.parse(e.key): e.value as int,
+        };
+    return PlayerView._(
+      j['viewer'] as int,
+      GameState.fromJson((j['state'] as Map).cast<String, dynamic>()),
+      ints(j['handSizes']),
+      ints(j['cureCounts']),
+    );
+  }
+
   /// Redacts [real] for [viewer]. Bots pass [includeLog] false: they never read it.
   factory PlayerView.of(GameState real, int viewer, {bool includeLog = true}) {
     final s = real.copy();

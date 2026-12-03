@@ -33,61 +33,53 @@ class MatchSetup {
   final List<SeatKind> seats;
 }
 
-/// The local host for an offline match: owns the real state, runs the bots, and decides
+/// The local host for an offline match: wraps a [MatchHost], paces the bots and decides
 /// which human is looking at the device. The UI only ever reads [view].
 class GameController extends ChangeNotifier {
   GameController(this.setup, {this.botDelay = const Duration(milliseconds: 300)})
-      : _state = Engine.newGame(GameConfig(seed: setup.seed, playerNames: setup.names)) {
-    _bots = [
-      for (var i = 0; i < setup.seats.length; i++)
-        setup.seats[i] == SeatKind.bot ? BotKind.heuristic.create(i, setup.seed) : null,
-    ];
-    humans = [
-      for (var i = 0; i < setup.seats.length; i++)
-        if (setup.seats[i] == SeatKind.human) i,
-    ];
+      : host = MatchHost(
+          GameConfig(seed: setup.seed, playerNames: setup.names),
+          [
+            for (var i = 0; i < setup.seats.length; i++)
+              setup.seats[i] == SeatKind.bot ? BotKind.heuristic.create(i, setup.seed) : null,
+          ],
+        ) {
+    humans = host.humans;
     _viewer = _pendingHuman() ?? humans.first;
   }
 
   final MatchSetup setup;
+  final MatchHost host;
 
   /// Pause before each visible bot action, so people can follow along.
   Duration botDelay;
 
-  GameState _state;
-  late final List<Bot?> _bots;
   late final List<int> humans;
   late int _viewer;
-  final List<GameAction> actions = [];
 
   bool _pumping = false;
   bool _disposed = false;
-  String _phaseKey = '';
-  final Map<int, int> _budget = {};
-  final Set<int> _forecastDone = {};
-  int _forecastRound = -1;
 
   /// Pass-and-play: the device must be handed to [viewer] before showing their screen.
   bool handoffPending = false;
 
-  GameState get state => _state;
+  GameState get state => host.state;
+  List<GameAction> get actions => host.actions;
   int get viewer => _viewer;
   bool get isPassAndPlay => humans.length > 1;
-  PlayerView get view => PlayerView.of(_state, _viewer);
-  bool isHuman(int seat) => _bots[seat] == null;
+  PlayerView get view => host.viewFor(_viewer);
+  bool isHuman(int seat) => host.isHuman(seat);
   bool get busy => _pumping;
 
   /// True if the current viewer still has something to do in this phase.
-  bool get viewerMustAct => _needsInput(_viewer);
+  bool get viewerMustAct => host.needsInput(_viewer);
 
   void start() => unawaited(_pump());
 
   /// A human action from the UI. Returns an error message, or null on success.
   String? perform(GameAction action) {
-    if (action is PlayerAction && action.player != _viewer) return 'It is not your seat.';
-    final error = Engine.validate(_state, action);
+    final error = host.submit(_viewer, action);
     if (error != null) return error;
-    _apply(action);
     _refreshViewer();
     notifyListeners();
     unawaited(_pump());
@@ -96,14 +88,13 @@ class GameController extends ChangeNotifier {
 
   /// The viewer is finished with the Forecast phase.
   void finishForecast() {
-    if (_state.phase != Phase.forecast) return;
-    _forecastDone.add(_viewer);
+    if (!host.finishForecast(_viewer)) return;
     _refreshViewer();
     notifyListeners();
     unawaited(_pump());
   }
 
-  bool forecastFinished(int seat) => _forecastRound == _state.round && _forecastDone.contains(seat);
+  bool forecastFinished(int seat) => host.forecastFinished(seat);
 
   void acknowledgeHandoff() {
     handoffPending = false;
@@ -116,29 +107,20 @@ class GameController extends ChangeNotifier {
     super.dispose();
   }
 
-  void _apply(GameAction action) {
-    _state = Engine.apply(_state, action);
-    actions.add(action);
-    if (_state.phase == Phase.forecast && _forecastRound != _state.round) {
-      _forecastRound = _state.round;
-      _forecastDone.clear();
-    }
-  }
-
   Future<void> _pump() async {
     if (_pumping || _disposed) return;
     _pumping = true;
     notifyListeners();
     try {
-      while (!_state.isOver && !_disposed) {
-        final action = _nextBotAction() ?? (_shouldEndPhase() ? const EndPhase() : null);
+      while (!_disposed) {
+        final action = host.nextAutomatic();
         if (action == null) break;
         if (botDelay > Duration.zero && _isWorthWatching(action)) {
           await Future<void>.delayed(botDelay);
           if (_disposed) return;
-          if (Engine.validate(_state, action) != null) continue; // a human acted meanwhile
+          if (Engine.validate(host.state, action) != null) continue; // a human acted meanwhile
         }
-        _apply(action);
+        host.apply(action);
         _refreshViewer();
         notifyListeners();
       }
@@ -161,77 +143,19 @@ class GameController extends ChangeNotifier {
       a is Quarantine ||
       a is Proclaim;
 
-  GameAction? _nextBotAction() {
-    final s = _state;
-    final key = '${s.round}:${s.phase.name}:${s.draftIndex}:${s.placementIndex}';
-    if (key != _phaseKey) {
-      _phaseKey = key;
-      _budget.clear();
-    }
-    final n = s.playerCount;
-    for (var i = 0; i < n; i++) {
-      final seat = (s.round + i) % n;
-      final bot = _bots[seat];
-      if (bot == null || (_budget[seat] ?? 0) >= 30) continue;
-      final action = bot.decide(PlayerView.of(s, seat, includeLog: false));
-      if (action == null) continue;
-      _budget[seat] = (_budget[seat] ?? 0) + 1;
-      final error = action is PlayerAction && action.player != seat ? 'wrong seat' : Engine.validate(s, action);
-      if (error != null) {
-        bot.rejected(action, error);
-        continue;
-      }
-      return action;
-    }
-    return null;
-  }
-
-  /// Nobody (bot) wants to act: should the host move the game on?
-  bool _shouldEndPhase() {
-    final s = _state;
-    return switch (s.phase) {
-      Phase.factionDraft => !isHuman(s.draftOrder[s.draftIndex]),
-      Phase.placement => !isHuman(s.placementOrder[s.placementIndex].player),
-      Phase.objectives => humans.every((h) => s.players[h].objective != null),
-      Phase.forecast => humans.every(forecastFinished),
-      Phase.negotiate => humans.every((h) => s.players[h].ready) &&
-          (s.vote == null || humans.every((h) => !s.vote!.voters.contains(h) || s.vote!.votes.containsKey(h))),
-      Phase.act => humans.every(s.submittedActs.containsKey),
-      Phase.gameOver => false,
-    };
-  }
-
-  bool _needsInput(int seat) {
-    final s = _state;
-    final p = s.players[seat];
-    return switch (s.phase) {
-      Phase.factionDraft => s.draftOrder[s.draftIndex] == seat,
-      Phase.placement => s.placementOrder[s.placementIndex].player == seat,
-      Phase.objectives => p.objective == null,
-      Phase.forecast => !forecastFinished(seat),
-      Phase.negotiate =>
-        (s.vote != null && s.vote!.voters.contains(seat) && !s.vote!.votes.containsKey(seat)) || !p.ready,
-      Phase.act => !s.submittedActs.containsKey(seat),
-      Phase.gameOver => false,
-    };
-  }
-
   int? _pendingHuman() {
-    final s = _state;
-    if (s.phase == Phase.negotiate && s.vote != null) {
-      for (final h in humans) {
-        if (s.vote!.voters.contains(h) && !s.vote!.votes.containsKey(h)) return h;
-      }
+    for (final h in humans) {
+      if (host.mustVote(h)) return h;
     }
     for (final h in humans) {
-      if (_needsInput(h)) return h;
+      if (host.needsInput(h)) return h;
     }
     return null;
   }
 
   void _refreshViewer() {
     if (!isPassAndPlay) return;
-    if (_needsInput(_viewer) && !(_state.phase == Phase.negotiate && _state.vote != null)) return;
+    if (host.needsInput(_viewer) && !(host.state.phase == Phase.negotiate && host.state.vote != null)) return;
     final next = _pendingHuman();
     if (next != null && next != _viewer) {
       _viewer = next;

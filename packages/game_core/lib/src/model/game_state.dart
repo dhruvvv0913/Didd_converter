@@ -4,6 +4,12 @@ import '../core/hex.dart';
 import '../core/resources.dart';
 import 'actions.dart';
 
+Map<String, dynamic> _map(Object? o) => (o as Map).cast<String, dynamic>();
+ResourceBag _bag(Object? o) => ResourceBag.fromJson(_map(o));
+Map<int, int> _intMap(Object? o) => {for (final e in _map(o).entries) int.parse(e.key): e.value as int};
+List<int> _ints(Object? o) => [for (final x in o as List<dynamic>) x as int];
+Hex? _hex(Object? o) => o == null ? null : Hex.fromJson(o as List<dynamic>);
+
 /// Settings fixed at the start of a match.
 class GameConfig {
   GameConfig({required this.seed, required this.playerNames});
@@ -23,6 +29,17 @@ class GameConfig {
 
 class Tile {
   Tile(this.hex, this.terrain);
+
+  factory Tile.fromJson(Map<String, dynamic> j) =>
+      Tile(Hex.fromJson(j['hex'] as List<dynamic>), Terrain.values.byName(j['terrain'] as String))
+        ..owner = j['owner'] as int?
+        ..level = j['level'] as int? ?? 0
+        ..stilt = j['stilt'] as bool? ?? false
+        ..cracked = j['cracked'] as bool? ?? false
+        ..ruined = j['ruined'] as bool? ?? false
+        ..fireproof = j['fireproof'] as bool? ?? false
+        ..smolderRound = j['smolderRound'] as int? ?? -1
+        ..siltRound = j['siltRound'] as int? ?? -1;
 
   final Hex hex;
   Terrain terrain;
@@ -80,6 +97,48 @@ class Tile {
 
 class Player {
   Player(this.id, this.name);
+
+  factory Player.fromJson(Map<String, dynamic> j) {
+    final faction = j['faction'] as String?;
+    final objective = j['objective'] as String?;
+    return Player(j['id'] as int, j['name'] as String)
+      ..faction = faction == null ? null : Faction.values.byName(faction)
+      ..loyalty = Loyalty.values.byName(j['loyalty'] as String)
+      ..exposed = j['exposed'] as bool
+      ..cleared = j['cleared'] as bool? ?? false
+      ..dealtObjectives = [for (final o in j['dealtObjectives'] as List<dynamic>) Objective.values.byName(o as String)]
+      ..objective = objective == null ? null : Objective.values.byName(objective)
+      ..res = _bag(j['res'])
+      ..cures = _ints(j['cures'])
+      ..honor = j['honor'] as int
+      ..infected = j['infected'] as bool
+      ..everInfected = j['everInfected'] as bool
+      ..improvements = {
+        for (final e in _map(j['improvements']).entries)
+          Improvement.values.byName(e.key): Hex.fromJson(e.value as List<dynamic>),
+      }
+      ..abilityEra = j['abilityEra'] as int
+      ..omenEra = j['omenEra'] as int
+      ..rottenPledgeUsed = j['rottenPledgeUsed'] as bool
+      ..hasAccused = j['hasAccused'] as bool
+      ..ready = j['ready'] as bool
+      ..restoredRound = j['restoredRound'] as int
+      ..aidHonorRound = j['aidHonorRound'] as int? ?? -1
+      ..aidHonorThisRound = j['aidHonorThisRound'] as int? ?? 0
+      ..steeredRound = j['steeredRound'] as int? ?? -1
+      ..hitRound = j['hitRound'] as int
+      ..knownForecastRounds = _ints(j['knownForecastRounds']).toSet()
+      ..tradesByRound = j['tradesByRound'] == null ? {} : _intMap(j['tradesByRound'])
+      ..tradesCompleted = j['tradesCompleted'] as int
+      ..topContributorCount = j['topContributorCount'] as int
+      ..lostBuildingToDisaster = j['lostBuildingToDisaster'] as bool
+      ..rebuiltCount = j['rebuiltCount'] as int
+      ..thriveCount = j['thriveCount'] as int
+      ..cycloneDamageToOthers = j['cycloneDamageToOthers'] as int
+      ..brewedCuresUsed = j['brewedCuresUsed'] as int
+      ..honorEarned = j['honorEarned'] as int
+      ..buildingsLost = j['buildingsLost'] as int;
+  }
 
   final int id;
   final String name;
@@ -193,8 +252,12 @@ class Player {
         'hasAccused': hasAccused,
         'ready': ready,
         'restoredRound': restoredRound,
+        'aidHonorRound': aidHonorRound,
+        'aidHonorThisRound': aidHonorThisRound,
+        'steeredRound': steeredRound,
         'hitRound': hitRound,
         'knownForecastRounds': (knownForecastRounds.toList()..sort()),
+        'tradesByRound': {for (final e in tradesByRound.entries) '${e.key}': e.value},
         'tradesCompleted': tradesCompleted,
         'topContributorCount': topContributorCount,
         'lostBuildingToDisaster': lostBuildingToDisaster,
@@ -210,6 +273,12 @@ class Player {
 /// One card of the disaster deck.
 class DisasterCard {
   const DisasterCard(this.type, this.severity, {this.ominous = false});
+
+  factory DisasterCard.fromJson(Map<String, dynamic> j) => DisasterCard(
+        DisasterType.values.byName(j['type'] as String),
+        j['severity'] as int,
+        ominous: j['ominous'] as bool? ?? false,
+      );
 
   final DisasterType type;
   final int severity;
@@ -237,6 +306,14 @@ class DisasterCard {
 class ActiveDisaster {
   ActiveDisaster(this.card, this.targets);
 
+  factory ActiveDisaster.fromJson(Map<String, dynamic> j) => ActiveDisaster(
+        DisasterCard.fromJson(_map(j['card'])),
+        [for (final h in j['targets'] as List<dynamic>) Hex.fromJson(h as List<dynamic>)],
+      )
+        ..cycloneDirection = j['cycloneDirection'] as int? ?? 0
+        ..cycloneLane = j['cycloneLane'] as int? ?? 0
+        ..omen = j['omen'] as bool? ?? false;
+
   final DisasterCard card;
 
   /// Ordered target tiles; the first E (or 2E for cyclones) are hit.
@@ -255,8 +332,8 @@ class ActiveDisaster {
   Map<String, Object?> toJson() => {
         'card': card.toJson(),
         'targets': [for (final h in targets) h.toJson()],
-        if (card.type == DisasterType.cyclone) 'cycloneDirection': cycloneDirection,
-        if (card.type == DisasterType.cyclone) 'cycloneLane': cycloneLane,
+        if (cycloneDirection != 0) 'cycloneDirection': cycloneDirection,
+        if (cycloneLane != 0) 'cycloneLane': cycloneLane,
         if (omen) 'omen': true,
       };
 }
@@ -264,6 +341,15 @@ class ActiveDisaster {
 /// A shared defense. "Pledged" is what everyone sees; "true" is what actually protects.
 class Project {
   Project(this.type);
+
+  factory Project.fromJson(Map<String, dynamic> j) => Project(ProjectType.values.byName(j['type'] as String))
+    ..trueLevel = j['trueLevel'] as int
+    ..trueProgress = _bag(j['trueProgress'])
+    ..pledgedLevel = j['pledgedLevel'] as int
+    ..pledgedProgress = _bag(j['pledgedProgress'])
+    ..contributors = _intMap(j['contributors'])
+    ..pledgedBy = _intMap(j['pledgedBy'])
+    ..crumbled = j['crumbled'] as bool? ?? false;
 
   final ProjectType type;
   int trueLevel = 0;
@@ -319,6 +405,18 @@ class TradeOffer {
     this.forecast = false,
   });
 
+  factory TradeOffer.fromJson(Map<String, dynamic> j) => TradeOffer(
+        id: j['id'] as int,
+        from: j['from'] as int,
+        to: j['to'] as int,
+        give: _bag(j['give']),
+        get: _bag(j['get']),
+        giveCures: j['giveCures'] as int? ?? 0,
+        getCures: j['getCures'] as int? ?? 0,
+        smuggle: j['smuggle'] as bool? ?? false,
+        forecast: j['forecast'] as bool? ?? false,
+      );
+
   final int id;
   final int from;
   final int to;
@@ -360,6 +458,10 @@ class TradeOffer {
 class Vote {
   Vote({required this.accuser, required this.accused, required this.voters});
 
+  factory Vote.fromJson(Map<String, dynamic> j) =>
+      Vote(accuser: j['accuser'] as int, accused: j['accused'] as int, voters: _ints(j['voters']))
+        ..votes = {for (final e in _map(j['votes']).entries) int.parse(e.key): e.value as bool};
+
   final int accuser;
   final int accused;
   final List<int> voters;
@@ -378,6 +480,13 @@ class Vote {
 /// A line in the match log. [visibleTo] null means everyone can see it.
 class GameEvent {
   const GameEvent(this.round, this.kind, this.text, {this.visibleTo});
+
+  factory GameEvent.fromJson(Map<String, dynamic> j) => GameEvent(
+        j['round'] as int,
+        j['kind'] as String,
+        j['text'] as String,
+        visibleTo: j['to'] == null ? null : _ints(j['to']).toSet(),
+      );
 
   final int round;
   final String kind;
@@ -406,6 +515,14 @@ class ScoreBreakdown {
     required this.objective,
   });
 
+  factory ScoreBreakdown.fromJson(Map<String, dynamic> j) => ScoreBreakdown(
+        buildings: j['buildings'] as int,
+        observatory: j['observatory'] as int,
+        honorLegacy: j['honorLegacy'] as int,
+        factionGoal: j['factionGoal'] as int,
+        objective: j['objective'] as int,
+      );
+
   final int buildings;
   final int observatory;
   final int honorLegacy;
@@ -426,6 +543,15 @@ class ScoreBreakdown {
 
 class GameResult {
   GameResult({required this.collapsed, required this.winners, required this.reason, required this.scores});
+
+  factory GameResult.fromJson(Map<String, dynamic> j) => GameResult(
+        collapsed: j['collapsed'] as bool,
+        winners: _ints(j['winners']),
+        reason: j['reason'] as String,
+        scores: {
+          for (final e in _map(j['scores']).entries) int.parse(e.key): ScoreBreakdown.fromJson(_map(e.value)),
+        },
+      );
 
   /// True if the island collapsed (otherwise it survived the Great Tide).
   final bool collapsed;
@@ -449,6 +575,50 @@ typedef PlacementStep = ({int player, bool settlement});
 /// [Engine.apply] works on a [copy].
 class GameState {
   GameState({required this.config, required this.tiles, required this.players, required this.collapseLimit});
+
+  /// Rebuilds a state from [toJson]. `GameState.fromJson(s.toJson())` behaves exactly like `s`.
+  factory GameState.fromJson(Map<String, dynamic> j) {
+    final tiles = [for (final t in j['tiles'] as List<dynamic>) Tile.fromJson(_map(t))];
+    final projects = [for (final p in j['projects'] as List<dynamic>) Project.fromJson(_map(p))];
+    final previous = j['previousStrike'] as String?;
+    return GameState(
+      config: GameConfig.fromJson(_map(j['config'])),
+      tiles: {for (final t in tiles) t.hex: t},
+      players: [for (final p in j['players'] as List<dynamic>) Player.fromJson(_map(p))],
+      collapseLimit: j['collapseLimit'] as int,
+    )
+      ..phase = Phase.values.byName(j['phase'] as String)
+      ..round = j['round'] as int
+      ..collapse = j['collapse'] as int
+      ..draftOrder = _ints(j['draftOrder'])
+      ..draftIndex = j['draftIndex'] as int
+      ..placementOrder = [
+        for (final p in j['placementOrder'] as List<dynamic>)
+          (player: _map(p)['player'] as int, settlement: _map(p)['settlement'] as bool),
+      ]
+      ..placementIndex = j['placementIndex'] as int
+      ..schedule = {
+        for (final e in _map(j['schedule']).entries) int.parse(e.key): DisasterCard.fromJson(_map(e.value)),
+      }
+      ..current = j['current'] == null ? null : ActiveDisaster.fromJson(_map(j['current']))
+      ..previousStrike = previous == null ? null : DisasterType.values.byName(previous)
+      ..droughtRemaining = j['droughtRemaining'] as int
+      ..pendingLava = _hex(j['pendingLava'])
+      ..projects = {for (final p in projects) p.type: p}
+      ..observatory = _hex(j['observatory'])
+      ..offers = [for (final o in j['offers'] as List<dynamic>) TradeOffer.fromJson(_map(o))]
+      ..nextOfferId = j['nextOfferId'] as int
+      ..vote = j['vote'] == null ? null : Vote.fromJson(_map(j['vote']))
+      ..accusationThisRound = j['accusationThisRound'] as bool
+      ..quarantined = j['quarantined'] as int?
+      ..submittedActs = {
+        for (final e in _map(j['submittedActs']).entries)
+          int.parse(e.key): [for (final o in e.value as List<dynamic>) ActOrder.fromJson(_map(o))],
+      }
+      ..log = [for (final e in j['log'] as List<dynamic>) GameEvent.fromJson(_map(e))]
+      ..rngState = j['rngState'] as int
+      ..result = j['result'] == null ? null : GameResult.fromJson(_map(j['result']));
+  }
 
   final GameConfig config;
   final Map<Hex, Tile> tiles;
