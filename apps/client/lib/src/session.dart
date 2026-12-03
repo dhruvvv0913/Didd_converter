@@ -39,4 +39,14 @@ abstract class MatchSession extends ChangeNotifier {
 
   /// Give up the seat (online, a bot takes over).
   void leave() {}
+
+  /// Online chat. Offline sessions have none (everyone is at the same table).
+  bool get hasChat => false;
+  List<ChatLine> get chat => const [];
+  int get unreadChat => 0;
+  void markChatRead() {}
+  void sendChat(String text, {int? to}) {}
+
+  /// Who sits where, for online sessions (names, bots, connection status).
+  List<SeatInfo> get seatInfo => const [];
 }

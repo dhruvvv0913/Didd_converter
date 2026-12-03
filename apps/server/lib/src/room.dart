@@ -22,6 +22,9 @@ class Member {
   /// Gave the seat up for good.
   bool left = false;
 
+  /// When this member's recent chat lines were sent (for the rate limit).
+  final List<DateTime> recentChat = [];
+
   bool get connected => link != null;
 }
 
@@ -62,6 +65,11 @@ class Room {
 
   MatchHost? host;
   int hostSeat = 0;
+  final List<ChatLine> chatLog = [];
+
+  static const chatHistoryLimit = 200;
+  static const chatBurst = 5;
+  static const chatBurstWindow = Duration(seconds: 10);
   DateTime? deadline;
   DateTime lastActivity;
   String _stageKey = '';
@@ -85,6 +93,7 @@ class Room {
     if (members.length == 1) hostSeat = seat;
     _touch();
     link.send({'type': 'joined', 'code': code, 'seat': seat, 'token': member.token});
+    _sendHistory(member);
     _broadcast();
     return member;
   }
@@ -102,6 +111,7 @@ class Room {
     }
     _touch();
     link.send({'type': 'joined', 'code': code, 'seat': member.seat, 'token': member.token});
+    _sendHistory(member);
     _afterChange();
     return member;
   }
@@ -153,6 +163,46 @@ class Room {
     );
     _touch();
     _afterChange();
+  }
+
+  // ---- Chat ---------------------------------------------------------------------------------
+
+  /// Says [text] to everyone, or whispers it to seat [to].
+  void chat(Member member, String text, {int? to}) {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    if (clean.length > ChatLine.maxLength) throw RoomException('Messages are limited to ${ChatLine.maxLength} characters.');
+    if (to != null) {
+      if (to < 0 || to >= size || to == member.seat) throw RoomException('Choose another player to whisper to.');
+      final target = _seats[to];
+      if (target == null || target.left) throw RoomException('Bots do not read whispers.');
+    }
+    final now = _now();
+    member.recentChat.removeWhere((t) => now.difference(t) > chatBurstWindow);
+    if (member.recentChat.length >= chatBurst) throw RoomException('Slow down a little.');
+    member.recentChat.add(now);
+    final h = host;
+    final line = ChatLine(
+      from: member.seat,
+      name: h == null ? member.name : h.state.players[member.seat].name,
+      text: clean,
+      at: now,
+      to: to,
+    );
+    chatLog.add(line);
+    if (chatLog.length > chatHistoryLimit) chatLog.removeAt(0);
+    final json = line.toJson();
+    for (final m in members) {
+      if (line.visibleFor(m.seat)) m.link?.send({'type': 'chat', 'line': json});
+    }
+    _touch();
+  }
+
+  void _sendHistory(Member member) {
+    member.link?.send({
+      'type': 'chatHistory',
+      'lines': [for (final l in chatLog) if (l.visibleFor(member.seat)) l.toJson()],
+    });
   }
 
   // ---- Match --------------------------------------------------------------------------------

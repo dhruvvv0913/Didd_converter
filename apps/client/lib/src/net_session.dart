@@ -48,6 +48,35 @@ class NetSession extends MatchSession {
   /// The first problem joining (bad code, room full...). Cleared on success.
   String? joinError;
 
+  final List<ChatLine> _chat = [];
+  int _unread = 0;
+
+  @override
+  bool get hasChat => true;
+
+  @override
+  List<ChatLine> get chat => _chat;
+
+  @override
+  int get unreadChat => _unread;
+
+  @override
+  List<SeatInfo> get seatInfo => seats;
+
+  @override
+  void markChatRead() {
+    if (_unread == 0) return;
+    _unread = 0;
+    notifyListeners();
+  }
+
+  @override
+  void sendChat(String text, {int? to}) {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    _send({'type': 'chat', 'text': clean, 'to': ?to});
+  }
+
   bool get inLobby => code != null && _view == null;
   bool get inMatch => _view != null;
   bool get isHost => seat != null && seat == hostSeat;
@@ -198,6 +227,16 @@ class NetSession extends MatchSession {
         _deadline = d == null ? null : DateTime.fromMillisecondsSinceEpoch(d);
         botPlaying = msg['botPlaying'] as bool? ?? false;
         _waiting = false;
+      case 'chat':
+        final line = ChatLine.fromJson((msg['line'] as Map).cast<String, dynamic>());
+        _chat.add(line);
+        if (line.from != seat) _unread++;
+      case 'chatHistory':
+        _chat
+          ..clear()
+          ..addAll([
+            for (final l in msg['lines'] as List<dynamic>) ChatLine.fromJson((l as Map).cast<String, dynamic>()),
+          ]);
       case 'error':
         final message = msg['message'] as String;
         _waiting = false;

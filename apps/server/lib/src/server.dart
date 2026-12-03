@@ -134,6 +134,8 @@ class Connection implements ClientLink {
         r.action(m, (msg['action'] as Map).cast<String, dynamic>());
       case 'finishForecast':
         r.finishForecast(m);
+      case 'chat':
+        r.chat(m, msg['text'] as String? ?? '', to: msg['to'] as int?);
       case 'leave':
         r.leave(m);
         room = null;

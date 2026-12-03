@@ -6,6 +6,7 @@ import 'dart:async';
 import '../game_controller.dart';
 import '../session.dart';
 import 'act_panel.dart';
+import 'chat_panel.dart';
 import 'common.dart';
 import 'game_over_screen.dart';
 import 'hex_board.dart';
@@ -38,13 +39,19 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
   late final MatchSession c = widget.session ?? (GameController(widget.setup!, botDelay: widget.botDelay)..start());
   StreamSubscription<String>? _errors;
-  late final TabController tabs = TabController(length: 5, vsync: this);
+  late final TabController tabs = TabController(length: c.hasChat ? 6 : 5, vsync: this)..addListener(_onTab);
 
   Hex? selected;
   final List<ActOrder> draft = [];
   bool gustMode = false;
   Hex? gustFrom;
   String _stageKey = '';
+
+  static const _chatTab = 5;
+
+  void _onTab() {
+    if (tabs.index == _chatTab) c.markChatRead();
+  }
 
   @override
   void initState() {
@@ -78,7 +85,9 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     gustMode = false;
     gustFrom = null;
     if (viewerChanged || s.phase != Phase.act) selected = null;
-    if (tabs.index != 0) WidgetsBinding.instance.addPostFrameCallback((_) => tabs.animateTo(0));
+    if (tabs.index != 0 && tabs.index != _chatTab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => tabs.animateTo(0));
+    }
   }
 
   void _onTap(PlayerView view, Hex h) {
@@ -159,7 +168,12 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           view: view,
           onAccuse: (target) => _confirmAccuse(view, target),
           onVote: (yes) => showError(context, perform(CastVote(view.viewer, yes: yes))),
+          chat: c.hasChat ? ChatPanel(session: c, me: view.viewer) : null,
+          unreadChat: c.unreadChat,
         );
+        if (tabs.index == _chatTab && c.unreadChat > 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => c.markChatRead());
+        }
         return Scaffold(
           body: SafeArea(
             child: Column(children: [
@@ -283,7 +297,18 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 }
 
 class _Panels extends StatelessWidget {
-  const _Panels({required this.tabs, required this.actions, required this.view, required this.onAccuse, required this.onVote});
+  const _Panels({
+    required this.tabs,
+    required this.actions,
+    required this.view,
+    required this.onAccuse,
+    required this.onVote,
+    this.chat,
+    this.unreadChat = 0,
+  });
+
+  final Widget? chat;
+  final int unreadChat;
 
   final TabController tabs;
   final Widget actions;
@@ -318,6 +343,14 @@ class _Panels extends StatelessWidget {
             ]),
           ),
           const Tab(text: 'Log'),
+          if (chat != null)
+            Tab(
+              child: Badge(
+                isLabelVisible: unreadChat > 0,
+                label: Text('$unreadChat'),
+                child: const Padding(padding: EdgeInsets.only(right: 4), child: Text('Chat')),
+              ),
+            ),
         ],
       ),
       Expanded(
@@ -327,6 +360,7 @@ class _Panels extends StatelessWidget {
           IslandPanel(view: view),
           PlayersPanel(view: view, handSizes: view.handSizes, onAccuse: onAccuse, onVote: onVote),
           LogPanel(view: view),
+          ?chat,
         ]),
       ),
     ]);

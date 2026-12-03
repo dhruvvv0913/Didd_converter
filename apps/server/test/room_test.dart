@@ -207,4 +207,41 @@ void main() {
     await host.sink.close();
     await guest.sink.close();
   });
+
+  test('chat: everyone, whispers, history on rejoin, limits', () {
+    final room = lobby.create(players: 4, seed: 3);
+    final a = FakeLink();
+    final b = FakeLink();
+    final c = FakeLink();
+    final ma = room.join('A', a);
+    final mb = room.join('B', b);
+    room.join('C', c);
+    room.chat(ma, '  hello all  ');
+    room.chat(ma, 'psst B', to: 1);
+    List<String> texts(FakeLink l) => [
+          for (final m in l.messages)
+            if (m['type'] == 'chat') (m['line'] as Map)['text'] as String,
+        ];
+    expect(texts(a), ['hello all', 'psst B']);
+    expect(texts(b), ['hello all', 'psst B']);
+    expect(texts(c), ['hello all']);
+    expect(() => room.chat(ma, 'x', to: 0), throwsA(isA<RoomException>()));
+    expect(() => room.chat(ma, 'x', to: 3), throwsA(isA<RoomException>())); // open seat / bot
+    expect(() => room.chat(ma, 'x' * 300), throwsA(isA<RoomException>()));
+    for (var i = 0; i < 3; i++) {
+      room.chat(ma, 'spam $i');
+    }
+    expect(() => room.chat(ma, 'one too many'), throwsA(isA<RoomException>()));
+    clock.advance(const Duration(seconds: 11));
+    room.chat(ma, 'calm again');
+
+    room.start(ma);
+    room.disconnect(mb, b);
+    final b2 = FakeLink();
+    room.rejoin(mb.token, b2);
+    final history = b2.last('chatHistory')!['lines'] as List;
+    expect(history.map((l) => (l as Map)['text']), contains('psst B'));
+    final c2 = c.messages.where((m) => m['type'] == 'chat').length;
+    expect(c2, 5); // never saw the whisper
+  });
 }

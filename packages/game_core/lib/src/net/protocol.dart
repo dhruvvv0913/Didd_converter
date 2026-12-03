@@ -8,12 +8,15 @@
 ///   action {action}                          any player action (see GameAction.toJson)
 ///   finishForecast {}                        done looking at the forecast
 ///   leave {}                                 give up the seat (a bot takes it in a match)
+///   chat {text, to?}                         say something to everyone, or whisper to one seat
 ///   ping {}
 ///
 /// Server → client:
 ///   joined {code, seat, token}               your seat; keep the token to rejoin
 ///   lobby {code, host, players, seats}       the waiting room changed
 ///   view {view, seats, forecastDone, deadline?}   your PlayerView after every change
+///   chat {line}                              a new chat line you may see
+///   chatHistory {lines}                      everything you may see, sent when you (re)join
 ///   error {message}
 ///   pong {}
 abstract final class Protocol {
@@ -53,4 +56,32 @@ class SeatInfo {
   final bool connected;
 
   Map<String, Object?> toJson() => {'name': name, 'status': status.name, if (connected) 'connected': true};
+}
+
+/// A chat message. [to] is a seat for a whisper (only sender and receiver see it), or null.
+class ChatLine {
+  const ChatLine({required this.from, required this.name, required this.text, required this.at, this.to});
+
+  factory ChatLine.fromJson(Map<String, dynamic> j) => ChatLine(
+        from: j['from'] as int,
+        name: j['name'] as String,
+        text: j['text'] as String,
+        at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+        to: j['to'] as int?,
+      );
+
+  /// Longest message the server accepts.
+  static const int maxLength = 280;
+
+  final int from;
+  final String name;
+  final String text;
+  final DateTime at;
+  final int? to;
+
+  bool get isWhisper => to != null;
+  bool visibleFor(int seat) => to == null || to == seat || from == seat;
+
+  Map<String, Object?> toJson() =>
+      {'from': from, 'name': name, 'text': text, 'at': at.millisecondsSinceEpoch, 'to': ?to};
 }

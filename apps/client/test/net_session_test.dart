@@ -116,6 +116,29 @@ void main() {
     expect(b.view.state.players[0].res, a.view.state.players[0].res);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('chat and whispers reach the right people, with unread counts', () async {
+    final a = NetSession(url);
+    final b = NetSession(url);
+    final c = NetSession(url);
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+    addTearDown(c.dispose);
+    a.create(name: 'A', players: 4);
+    await waitFor(() => a.inLobby);
+    b.join(code: a.code!, name: 'B');
+    c.join(code: a.code!, name: 'C');
+    await waitFor(() => b.inLobby && c.inLobby && a.seats.where((s) => s.status == SeatStatus.human).length == 3);
+    a.sendChat('hello table');
+    a.sendChat('B, trade me stone?', to: 1);
+    await waitFor(() => b.chat.length == 2 && c.chat.length == 1 && a.chat.length == 2);
+    expect(b.unreadChat, 2);
+    expect(a.unreadChat, 0);
+    expect(c.chat.single.text, 'hello table');
+    b.markChatRead();
+    expect(b.unreadChat, 0);
+    expect(b.chat.last.isWhisper, isTrue);
+  });
+
   test('joining a missing room reports an error', () async {
     final s = NetSession(url);
     addTearDown(s.dispose);

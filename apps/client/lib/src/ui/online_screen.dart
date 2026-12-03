@@ -4,6 +4,7 @@ import 'package:game_core/game_core.dart';
 
 import '../net_session.dart';
 import 'common.dart';
+import 'chat_panel.dart';
 import 'game_screen.dart';
 import 'style.dart';
 
@@ -263,6 +264,11 @@ class _OnlineScreenState extends State<OnlineScreen> {
               )
             else
               const Text('Waiting for the host to start…', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 260,
+              child: Card(child: ChatPanel(session: s, me: s.seat ?? 0)),
+            ),
           ]),
         ),
       ),
