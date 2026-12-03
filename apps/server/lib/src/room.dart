@@ -45,12 +45,17 @@ class Room {
     required this.timers,
     required DateTime Function() now,
     math.Random? random,
+    this.onFinished,
   })  : _now = now,
         _random = random ?? math.Random.secure(),
         _seats = List.filled(size, null),
         lastActivity = now();
 
   static const botNames = ['Kai (bot)', 'Mira (bot)', 'Tavi (bot)', 'Rua (bot)', 'Ivo (bot)'];
+
+  /// Called once when the match ends, with its full replay (seed + every action).
+  final void Function(Room room, Replay replay)? onFinished;
+  bool _reported = false;
 
   final String code;
   final int size;
@@ -165,6 +170,19 @@ class Room {
     _afterChange();
   }
 
+  /// The match so far as a replay, with who was human and how it ended.
+  Replay replay() {
+    final h = host!;
+    final r = h.state.result;
+    return Replay(h.state.config, List.of(h.actions), meta: {
+      'source': 'online',
+      'room': code,
+      'humans': [for (final m in members) m.seat],
+      'savedAt': _now().toIso8601String(),
+      if (r != null) 'result': {'reason': r.reason, 'winners': r.winners, 'collapsed': r.collapsed},
+    });
+  }
+
   // ---- Chat ---------------------------------------------------------------------------------
 
   /// Says [text] to everyone, or whispers it to seat [to].
@@ -271,6 +289,10 @@ class Room {
       if (key != _stageKey) {
         _stageKey = key;
         deadline = s.isOver ? null : _now().add(Duration(seconds: _secondsFor(s.phase)));
+      }
+      if (s.isOver && !_reported) {
+        _reported = true;
+        onFinished?.call(this, replay());
       }
     }
     _broadcast();

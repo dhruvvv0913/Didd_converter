@@ -3,6 +3,7 @@
 //   dart run simulator --games 1000 --players all --bot heuristic
 //   dart run simulator --games 1 --players 4 --seed 42 --watch
 //   dart run simulator --replay sim_out/failure_123.json
+//   dart run simulator --real ../../apps/server/matches
 //
 // Prints balance statistics against the targets in docs/GAME_DESIGN_DOCUMENT.md (section 14)
 // and writes a replay file for every match that crashed or broke an invariant.
@@ -19,6 +20,7 @@ Options:
   --watch           print the full public log of the first match
   --out DIR         where failure replays go (default sim_out)
   --replay FILE     re-run a saved replay and print its log
+  --real DIR        summarize real matches the server saved (replays of online games)
   --no-invariants   skip invariant checks (faster)
 ''';
 
@@ -30,6 +32,10 @@ void main(List<String> argv) {
   }
   if (args['replay'] != null) {
     _runReplay(args['replay']!);
+    return;
+  }
+  if (args['real'] != null) {
+    _summarizeReal(args['real']!);
     return;
   }
   final games = int.parse(args['games'] ?? '200');
@@ -102,7 +108,7 @@ Map<String, String?> _parse(List<String> argv) {
     final a = argv[i];
     if (!a.startsWith('--')) continue;
     final key = a.substring(2);
-    final takesValue = const {'games', 'players', 'seed', 'bot', 'out', 'replay'}.contains(key);
+    final takesValue = const {'games', 'players', 'seed', 'bot', 'out', 'replay', 'real'}.contains(key);
     out[key] = takesValue && i + 1 < argv.length ? argv[++i] : null;
   }
   return out;
@@ -118,6 +124,62 @@ void _runReplay(String path) {
   for (final e in s.log) {
     stdout.writeln(e);
   }
+}
+
+/// Re-runs every saved real match in [dir] and prints how they went.
+void _summarizeReal(String dir) {
+  final files = Directory(dir).existsSync()
+      ? (Directory(dir).listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
+        ..sort((a, b) => a.path.compareTo(b.path)))
+      : <File>[];
+  if (files.isEmpty) {
+    stdout.writeln('No saved matches in $dir.');
+    return;
+  }
+  var finished = 0, collapsed = 0, salvagerGames = 0, salvagerWins = 0, humanWins = 0, broken = 0;
+  final rounds = <int>[];
+  final factionWins = <Faction, int>{};
+  final factionSeats = <Faction, int>{};
+  final reasons = <String, int>{};
+  for (final f in files) {
+    final replay = Replay.decode(f.readAsStringSync());
+    final GameState s;
+    try {
+      s = replay.run();
+    } on Object catch (e) {
+      broken++;
+      stdout.writeln('  ${f.path}: does not replay ($e)');
+      continue;
+    }
+    final r = s.result;
+    if (r == null) continue;
+    finished++;
+    rounds.add(s.round);
+    if (r.collapsed) collapsed++;
+    reasons[r.reason] = (reasons[r.reason] ?? 0) + 1;
+    if (s.salvager != null) {
+      salvagerGames++;
+      if (r.salvagerWon) salvagerWins++;
+    }
+    final humans = [for (final h in replay.meta['humans'] as List<dynamic>? ?? const []) h as int];
+    if (r.winners.any(humans.contains)) humanWins++;
+    for (final p in s.players) {
+      final fa = p.faction;
+      if (fa == null) continue;
+      factionSeats[fa] = (factionSeats[fa] ?? 0) + 1;
+      if (r.winners.contains(p.id)) factionWins[fa] = (factionWins[fa] ?? 0) + 1;
+    }
+  }
+  String pct(int a, int b) => b == 0 ? '-' : '${(100 * a / b).toStringAsFixed(0)}%';
+  stdout
+    ..writeln('Real matches in $dir: ${files.length} saved, $finished finished${broken > 0 ? ', $broken broken' : ''}.')
+    ..writeln('  Island collapsed: ${pct(collapsed, finished)}  (average last round ${rounds.isEmpty ? '-' : (rounds.reduce((a, b) => a + b) / rounds.length).toStringAsFixed(1)})')
+    ..writeln('  Salvager present: $salvagerGames, won ${pct(salvagerWins, salvagerGames)}')
+    ..writeln('  A human won: ${pct(humanWins, finished)}')
+    ..writeln('  Win reasons: ${reasons.entries.map((e) => '${e.key} ${e.value}').join(', ')}')
+    ..writeln('  Faction win rate: ${[
+      for (final f in Faction.values) '${f.label} ${pct(factionWins[f] ?? 0, factionSeats[f] ?? 0)}',
+    ].join(', ')}');
 }
 
 /// Watches a match as it is played (for statistics that need mid-game snapshots).

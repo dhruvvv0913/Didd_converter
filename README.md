@@ -34,6 +34,7 @@ cd tools/simulator
 dart run simulator --games 1000 --players all # balance stats vs the design targets
 dart run simulator --games 1 --players 4 --seed 42 --watch   # print one match's log
 dart run simulator --replay sim_out/<file>.json              # re-run a saved failure
+dart run simulator --real ../../apps/server/matches          # summarize real online matches
 
 cd apps/client
 flutter run -d chrome                         # play in the browser (solo vs bots or pass & play)
@@ -52,6 +53,8 @@ cd ../server && dart run bin/server.dart --web ../client/build/web
 Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, choose
 **Play online**, create a room and share the 4-letter code (or the join link shown in the
 lobby). Allow port 8080 through the Windows firewall if other devices can't connect.
+Every finished online match is saved as a replay in `apps/server/matches/` (turn this off
+with `--no-save`), so balance can be checked against real games.
 
 While developing on the web, `?play=4&seed=7&round=5&phase=act` opens a solo match that the
 bots have already played up to round 5's Act phase.

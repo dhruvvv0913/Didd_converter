@@ -14,9 +14,12 @@ import 'room.dart';
 
 /// All rooms on this server.
 class Lobby {
-  Lobby({DateTime Function()? now, math.Random? random, this.maxRooms = 500})
+  Lobby({DateTime Function()? now, math.Random? random, this.maxRooms = 500, this.onMatchFinished})
       : now = now ?? DateTime.now,
         _random = random ?? math.Random.secure();
+
+  /// Called when any match ends (the server saves the replay).
+  final void Function(Room room, Replay replay)? onMatchFinished;
 
   final DateTime Function() now;
   final math.Random _random;
@@ -45,6 +48,7 @@ class Lobby {
       timers: preset,
       now: now,
       random: _random,
+      onFinished: onMatchFinished,
     );
     rooms[code] = room;
     return room;
@@ -201,3 +205,14 @@ Future<HttpServer> serveLobby(
 }
 
 Middleware _logRequests() => logRequests();
+
+/// Saves each finished match as `<dir>/<date>_<room>.json`, a replay the simulator can re-run.
+void Function(Room, Replay) saveReplaysTo(String dir) => (room, replay) {
+      try {
+        final folder = Directory(dir)..createSync(recursive: true);
+        final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(RegExp('[:.]'), '-');
+        File('${folder.path}/${stamp}_${room.code}.json').writeAsStringSync(replay.encode());
+      } on Object catch (e) {
+        stderr.writeln('Could not save the replay of room ${room.code}: $e');
+      }
+    };

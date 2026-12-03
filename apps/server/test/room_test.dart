@@ -141,7 +141,9 @@ void main() {
     expect(mb.connected, isTrue);
   });
 
-  test('phase timers keep a match moving when everyone is idle', () {
+  test('phase timers keep a match moving when everyone is idle, and the replay is reported', () {
+    final saved = <Replay>[];
+    lobby = Lobby(now: clock.now, random: math.Random(1), onMatchFinished: (_, r) => saved.add(r));
     final room = lobby.create(players: 4, seed: 9, timers: 'fast');
     final a = FakeLink();
     room.start(room.join('Idle', a));
@@ -152,6 +154,10 @@ void main() {
     }
     expect(room.finished, isTrue);
     expect(a.view.state.isOver, isTrue);
+    expect(saved, hasLength(1));
+    final again = Replay.decode(saved.single.encode());
+    expect(again.meta['humans'], [0]);
+    expect(again.run().toJson(), room.host!.state.toJson());
   });
 
   test('bad input is answered with errors, not crashes', () {
