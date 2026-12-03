@@ -162,7 +162,30 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         }
         _syncStage(view.state);
         final wide = MediaQuery.sizeOf(context).width >= 900;
-        final board = HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h));
+        final sel = selected;
+        final board = Stack(children: [
+          Positioned.fill(child: HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h))),
+          if (sel != null && view.state.tiles[sel] != null)
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              child: Center(
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(
+                      tileDescription(view.state, sel) +
+                          (likelyHits(view.state).contains(sel) ? " · in the path of this round's disaster" : ''),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]);
         final panel = _Panels(
           tabs: tabs,
           actions: _actionsPanel(view),
