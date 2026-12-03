@@ -1,0 +1,292 @@
+import 'dart:math' as math;
+
+import 'package:game_core/game_core.dart';
+
+/// Something that can receive server messages: a WebSocket in production, a list in tests.
+abstract interface class ClientLink {
+  void send(Map<String, Object?> message);
+}
+
+/// A person holding a seat (or who held it before a bot took over).
+class Member {
+  Member({required this.seat, required this.name, required this.token, this.link});
+
+  final int seat;
+  final String name;
+  final String token;
+  ClientLink? link;
+
+  /// When the link dropped; null while connected.
+  DateTime? disconnectedAt;
+
+  /// Gave the seat up for good.
+  bool left = false;
+
+  bool get connected => link != null;
+}
+
+class RoomException implements Exception {
+  RoomException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// One lobby, then one match. Has no sockets or timers of its own: the server feeds it
+/// messages and calls [tick] about once a second, so tests can drive it with a fake clock.
+class Room {
+  Room({
+    required this.code,
+    required this.size,
+    required this.seed,
+    required this.timers,
+    required DateTime Function() now,
+    math.Random? random,
+  })  : _now = now,
+        _random = random ?? math.Random.secure(),
+        _seats = List.filled(size, null),
+        lastActivity = now();
+
+  static const botNames = ['Kai (bot)', 'Mira (bot)', 'Tavi (bot)', 'Rua (bot)', 'Ivo (bot)'];
+
+  final String code;
+  final int size;
+  final int seed;
+
+  /// Seconds per phase group: setup, forecast, negotiate, act.
+  final Map<String, int> timers;
+  final DateTime Function() _now;
+  final math.Random _random;
+  final List<Member?> _seats;
+  final List<String> _names = [];
+
+  MatchHost? host;
+  int hostSeat = 0;
+  DateTime? deadline;
+  DateTime lastActivity;
+  String _stageKey = '';
+
+  bool get started => host != null;
+  bool get finished => host?.state.isOver ?? false;
+  Iterable<Member> get members => _seats.whereType<Member>();
+  int get openSeats => _seats.where((m) => m == null).length;
+
+  /// Nobody is connected any more: the server can forget this room.
+  bool get abandoned => members.every((m) => !m.connected || m.left);
+
+  // ---- Lobby ------------------------------------------------------------------------------
+
+  Member join(String name, ClientLink link) {
+    if (started) throw RoomException('That match has already started.');
+    final seat = _seats.indexOf(null);
+    if (seat < 0) throw RoomException('That room is full.');
+    final member = Member(seat: seat, name: _uniqueName(name), token: _token(), link: link);
+    _seats[seat] = member;
+    if (members.length == 1) hostSeat = seat;
+    _touch();
+    link.send({'type': 'joined', 'code': code, 'seat': seat, 'token': member.token});
+    _broadcast();
+    return member;
+  }
+
+  /// A known player reconnects. Returns null if the token is unknown.
+  Member? rejoin(String token, ClientLink link) {
+    final member = members.where((m) => m.token == token && !m.left).firstOrNull;
+    if (member == null) return null;
+    member
+      ..link = link
+      ..disconnectedAt = null;
+    final h = host;
+    if (h != null && !h.isHuman(member.seat)) {
+      h.setBot(member.seat, null);
+    }
+    _touch();
+    link.send({'type': 'joined', 'code': code, 'seat': member.seat, 'token': member.token});
+    _afterChange();
+    return member;
+  }
+
+  void disconnect(Member member, ClientLink link) {
+    if (member.link != link) return; // an older socket closing after a rejoin
+    member
+      ..link = null
+      ..disconnectedAt = _now();
+    if (!started) {
+      _removeFromLobby(member);
+    }
+    _broadcast();
+  }
+
+  void leave(Member member) {
+    member
+      ..left = true
+      ..link = null;
+    if (!started) {
+      _removeFromLobby(member);
+    } else {
+      host!.setBot(member.seat, BotKind.heuristic.create(member.seat, seed + member.seat));
+      _afterChange();
+    }
+    _broadcast();
+  }
+
+  void _removeFromLobby(Member member) {
+    _seats[member.seat] = null;
+    _names.remove(member.name);
+    if (hostSeat == member.seat) {
+      final next = members.firstOrNull;
+      if (next != null) hostSeat = next.seat;
+    }
+  }
+
+  /// The host starts the match; bots take every open seat.
+  void start(Member member) {
+    if (started) throw RoomException('The match has already started.');
+    if (member.seat != hostSeat) throw RoomException('Only the host can start the match.');
+    var botIndex = 0;
+    final names = [
+      for (final m in _seats) m?.name ?? botNames[botIndex++ % botNames.length],
+    ];
+    host = MatchHost(
+      GameConfig(seed: seed, playerNames: names),
+      [for (var i = 0; i < size; i++) _seats[i] == null ? BotKind.heuristic.create(i, seed + i) : null],
+    );
+    _touch();
+    _afterChange();
+  }
+
+  // ---- Match --------------------------------------------------------------------------------
+
+  void action(Member member, Map<String, dynamic> json) {
+    final h = _match();
+    final GameAction action;
+    try {
+      action = GameAction.fromJson(json);
+    } on Object {
+      throw RoomException('Unknown action.');
+    }
+    final error = h.submit(member.seat, action);
+    if (error != null) throw RoomException(error);
+    _touch();
+    _afterChange();
+  }
+
+  void finishForecast(Member member) {
+    if (_match().finishForecast(member.seat)) {
+      _touch();
+      _afterChange();
+    }
+  }
+
+  MatchHost _match() {
+    final h = host;
+    if (h == null) throw RoomException('The match has not started yet.');
+    if (h.state.isOver) throw RoomException('The match is over.');
+    return h;
+  }
+
+  /// Timers: phase deadlines and the reconnect grace period.
+  void tick() {
+    final h = host;
+    if (h == null || h.state.isOver) return;
+    final now = _now();
+    var changed = false;
+    for (final m in members) {
+      final since = m.disconnectedAt;
+      if (!m.left && since != null && h.isHuman(m.seat) && now.difference(since) >= Protocol.reconnectGrace) {
+        h.setBot(m.seat, BotKind.heuristic.create(m.seat, seed + m.seat));
+        changed = true;
+      }
+    }
+    final d = deadline;
+    if (d != null && !now.isBefore(d)) {
+      if (h.state.phase == Phase.forecast) {
+        for (final seat in h.humans) {
+          h.finishForecast(seat);
+        }
+      } else {
+        h.forceEndPhase();
+      }
+      changed = true;
+    }
+    if (changed) _afterChange();
+  }
+
+  void _afterChange() {
+    final h = host;
+    if (h != null) {
+      h.runAutomatic();
+      final s = h.state;
+      final key = '${s.round}:${s.phase.name}:${s.draftIndex}:${s.placementIndex}';
+      if (key != _stageKey) {
+        _stageKey = key;
+        deadline = s.isOver ? null : _now().add(Duration(seconds: _secondsFor(s.phase)));
+      }
+    }
+    _broadcast();
+  }
+
+  int _secondsFor(Phase p) => switch (p) {
+        Phase.factionDraft || Phase.objectives || Phase.placement => timers['setup'] ?? 40,
+        Phase.forecast => timers['forecast'] ?? 30,
+        Phase.negotiate => timers['negotiate'] ?? 150,
+        Phase.act => timers['act'] ?? 90,
+        Phase.gameOver => 0,
+      };
+
+  List<SeatInfo> seatInfo() {
+    final h = host;
+    return [
+      for (var i = 0; i < size; i++)
+        if (h != null)
+          SeatInfo(
+            name: h.state.players[i].name,
+            status: _seats[i] == null ? SeatStatus.bot : SeatStatus.human,
+            connected: _seats[i]?.connected ?? false,
+          )
+        else if (_seats[i] case final m?)
+          SeatInfo(name: m.name, status: SeatStatus.human, connected: m.connected)
+        else
+          const SeatInfo(name: 'Open seat', status: SeatStatus.open),
+    ];
+  }
+
+  void _broadcast() {
+    final seats = [for (final s in seatInfo()) s.toJson()];
+    final h = host;
+    if (h == null) {
+      final msg = {'type': 'lobby', 'code': code, 'host': hostSeat, 'players': size, 'seats': seats};
+      for (final m in members) {
+        m.link?.send(msg);
+      }
+      return;
+    }
+    final done = [for (var i = 0; i < size; i++) if (h.forecastFinished(i)) i];
+    for (final m in members) {
+      m.link?.send({
+        'type': 'view',
+        'view': h.viewFor(m.seat).toJson(),
+        'seats': seats,
+        'forecastDone': done,
+        'deadline': deadline?.millisecondsSinceEpoch,
+        'botPlaying': !h.isHuman(m.seat),
+      });
+    }
+  }
+
+  void _touch() => lastActivity = _now();
+
+  String _uniqueName(String raw) {
+    var base = raw.trim();
+    if (base.isEmpty) base = 'Player';
+    if (base.length > 16) base = base.substring(0, 16);
+    var name = base;
+    for (var n = 2; _names.contains(name) || botNames.contains(name); n++) {
+      name = '$base $n';
+    }
+    _names.add(name);
+    return name;
+  }
+
+  String _token() => [for (var i = 0; i < 16; i++) _random.nextInt(16).toRadixString(16)].join();
+}

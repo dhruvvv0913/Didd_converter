@@ -695,11 +695,20 @@ GameState Replay(config, actions).run();                    // rebuilds any matc
 - **Previews never lie:** every button checks its order with `Engine.validate` on the viewer's redacted state, and costs come from `Engine.orderCost`, so the UI cannot drift from the rules.
 - **Dev launch:** `?play=4&seed=7&round=5&phase=act` (web) opens a solo match the bots have already played up to that point. It is used for screenshots and for testing one phase.
 
-### 16.5 Messages
+### 16.5 Messages (as built in M2)
+One JSON object per WebSocket text frame, defined in `packages/game_core/lib/src/net/protocol.dart`:
 ```
-app → server:   join · ready · action{type, payload} · chat{to?, text} · vote{yes|no} · rejoin
-server → app:   view{state for this player} · phase{name, deadline} · event{trade|strike|reveal…} · end{result}
+app → server:   create{name, players, timers, seed?} · join{code, name} · rejoin{code, token}
+                start · action{GameAction} · finishForecast · leave · ping
+server → app:   joined{code, seat, token} · lobby{code, host, players, seats}
+                view{PlayerView, seats, forecastDone, deadline, botPlaying} · error{message} · pong
 ```
+- **The server is in charge.** It validates every action with the same `Engine` and sends each player only their own `PlayerView` after every change. Votes and Ready are ordinary actions; chat comes in M3.
+- **Rooms:** 4-letter codes (no I, L or O). The host starts the match, and bots take the open seats.
+- **Timers** per phase (`relaxed` / `normal` / `fast`). When time runs out the host loop ends the phase: unsent orders count as a pass, and setup picks are made automatically.
+- **Dropped players** get a 20-second grace period. After that a bot plays their seat until they rejoin with their token, which happens automatically with backoff. Rooms nobody is connected to are forgotten after 10 minutes.
+- **Join links:** `http://<server>/?join=ABCD` opens the app straight into that room.
+- **One process:** `dart run bin/server.dart --web ../client/build/web` serves the web app, the socket (`/ws`) and `/health` together. The Dockerfile in `apps/server` builds the server alone; it is untested so far because Docker isn't installed on the dev machine.
 
 ### 16.6 Bots (rule-based to start)
 Bots see only their own `PlayerView`, exactly like a human's phone.
@@ -748,7 +757,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 |---|---|---|
 | **M0: Rules engine** ✅ | `game_core` with **all** content (5 factions, 7 disasters, combos, Observatory, Salvager, accusations, objectives), player views, bots, simulator, replays, tests | A full bot-only game runs in the terminal. *Done: 84 tests, 6,000+ simulated matches with no crashes or broken invariants.* |
 | **M1: Offline prototype** ✅ | Flutter app with a simple board, solo vs bots and pass-and-play | You two can play against bots. *Done: every phase playable on web and Android builds; the app runs the same engine and bots as the simulator; widget tests play full matches through the UI on phone and desktop sizes.* |
-| **M2: Online** | Server, room codes, simultaneous Act, reconnecting with bots stepping in | 3–5 phones play one match |
+| **M2: Online** ✅ | Server, room codes, simultaneous Act, reconnecting with bots stepping in | 3–5 phones play one match. *Done: the Dart server in `apps/server` and the app's "Play online" mode. Tests play whole matches over real WebSockets, including a dropped and restored connection. Next: host it for free and try it on real phones.* |
 | **M3: Play-testing** | Chat, accusation UI polish, tutorial, balance from real games | Play-tests with 10–20 friends |
 | **M4: Polish** | Art, sound, tutorial, login, match history, balance passes with the simulator | Internal test on the Play Store |
 | **M5: Live** | Ranked, asynchronous mode, Storm of the Day, cosmetics, season system | Public launch |
@@ -774,7 +783,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 ## 19. Open decisions
 - [ ] **Game name** (deferred)
 - [ ] Art style: flat and minimal, or painterly? This affects how much time art takes.
-- [ ] The free hosting provider to use once M2 begins
+- [ ] The free hosting provider for the M2 server (Oracle Cloud Always Free, Fly.io or a home PC behind Cloudflare Tunnel). Until then, run it on one PC and join from phones on the same Wi-Fi.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
 - [ ] **Snowballing:** the round-6 Legacy leader wins about 50% of 3–4 player games (target < 45%). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
 - [ ] **3-player Salvager is strong** (wins about 45% when present vs a 30–40% target): with only 2 voters, both must agree to expose. Option: in 3-player games a vote passes with 1 Yes plus the accuser.

@@ -15,6 +15,7 @@ export 'src/engine/map_gen.dart';
 export 'src/engine/queries.dart';
 export 'src/model/actions.dart';
 export 'src/model/game_state.dart';
+export 'src/net/protocol.dart';
 export 'src/sim/match_host.dart';
 export 'src/sim/match_runner.dart';
 export 'src/sim/replay.dart';

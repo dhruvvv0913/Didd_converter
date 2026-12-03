@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import 'dart:async';
+
 import '../game_controller.dart';
+import '../session.dart';
 import 'act_panel.dart';
 import 'common.dart';
 import 'game_over_screen.dart';
@@ -12,27 +15,29 @@ import 'setup_panel.dart';
 import 'style.dart';
 import 'trade_panel.dart';
 
-/// One local match: owns the controller and the viewer's unsent choices.
+/// One match on screen: the board, the panels and the viewer's unsent choices.
+///
+/// Give it a [setup] to start an offline match (it owns that controller), or a running
+/// [session] (offline or online) that the caller owns and disposes.
 class GameScreen extends StatefulWidget {
   const GameScreen({
     super.key,
-    required this.setup,
+    this.setup,
     this.botDelay = const Duration(milliseconds: 350),
-    this.controller,
-  });
+    this.session,
+  }) : assert(setup != null || session != null);
 
-  final MatchSetup setup;
+  final MatchSetup? setup;
   final Duration botDelay;
-
-  /// An already started controller to show instead of creating one (tests). The caller disposes it.
-  final GameController? controller;
+  final MatchSession? session;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
-  late final GameController c = widget.controller ?? (GameController(widget.setup, botDelay: widget.botDelay)..start());
+  late final MatchSession c = widget.session ?? (GameController(widget.setup!, botDelay: widget.botDelay)..start());
+  StreamSubscription<String>? _errors;
   late final TabController tabs = TabController(length: 5, vsync: this);
 
   Hex? selected;
@@ -42,8 +47,17 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   String _stageKey = '';
 
   @override
+  void initState() {
+    super.initState();
+    _errors = c.errors.listen((e) {
+      if (mounted) showError(context, e);
+    });
+  }
+
+  @override
   void dispose() {
-    if (widget.controller == null) c.dispose();
+    unawaited(_errors?.cancel());
+    if (widget.session == null) c.dispose();
     tabs.dispose();
     super.dispose();
   }
@@ -55,15 +69,15 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   }
 
   /// Clears per-phase choices whenever the round, phase or viewer changes.
-  void _syncStage() {
-    final key = '${c.state.round}:${c.state.phase.name}:${c.viewer}';
+  void _syncStage(GameState s) {
+    final key = '${s.round}:${s.phase.name}:${c.viewer}';
     if (key == _stageKey) return;
     final viewerChanged = !_stageKey.endsWith(':${c.viewer}');
     _stageKey = key;
     draft.clear();
     gustMode = false;
     gustFrom = null;
-    if (viewerChanged || c.state.phase != Phase.act) selected = null;
+    if (viewerChanged || s.phase != Phase.act) selected = null;
     if (tabs.index != 0) WidgetsBinding.instance.addPostFrameCallback((_) => tabs.animateTo(0));
   }
 
@@ -129,14 +143,14 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
-        if (c.state.isOver) {
-          return GameOverScreen(state: c.state, viewer: c.viewer, setup: widget.setup);
+        final view = c.view;
+        if (view.state.isOver) {
+          return GameOverScreen(state: view.state, viewer: c.viewer, rematch: c.rematch);
         }
         if (c.handoffPending) {
-          return HandoffScreen(name: c.state.players[c.viewer].name, onReady: c.acknowledgeHandoff);
+          return HandoffScreen(name: view.state.players[c.viewer].name, onReady: c.acknowledgeHandoff);
         }
-        _syncStage();
-        final view = c.view;
+        _syncStage(view.state);
         final wide = MediaQuery.sizeOf(context).width >= 900;
         final board = HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h));
         final panel = _Panels(
@@ -149,7 +163,13 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         return Scaffold(
           body: SafeArea(
             child: Column(children: [
-              StatusStrip(view: view, busy: c.busy, onMenu: () => _menu(context)),
+              StatusStrip(view: view, busy: c.busy, deadline: c.deadline, onMenu: () => _menu(context)),
+              if (c.banner case final banner?)
+                MaterialBanner(
+                  content: Text(banner),
+                  leading: const Icon(Icons.wifi_off),
+                  actions: const [SizedBox.shrink()],
+                ),
               Expanded(
                 child: wide
                     ? Row(children: [
@@ -244,9 +264,13 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
           SimpleDialogOption(
             onPressed: () {
               Navigator.pop(dialogContext);
-              Navigator.of(context).pop();
+              c.leave();
+              goHome(context);
             },
-            child: const ListTile(leading: Icon(Icons.logout), title: Text('Leave the match')),
+            child: ListTile(
+              leading: const Icon(Icons.logout),
+              title: Text(c.isOnline ? 'Leave the match (a bot takes your seat)' : 'Leave the match'),
+            ),
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(dialogContext),
@@ -311,11 +335,12 @@ class _Panels extends StatelessWidget {
 
 /// Round, era, phase and the Collapse meter.
 class StatusStrip extends StatelessWidget {
-  const StatusStrip({super.key, required this.view, required this.busy, required this.onMenu});
+  const StatusStrip({super.key, required this.view, required this.busy, required this.onMenu, this.deadline});
 
   final PlayerView view;
   final bool busy;
   final VoidCallback onMenu;
+  final DateTime? deadline;
 
   @override
   Widget build(BuildContext context) {
@@ -356,6 +381,7 @@ class StatusStrip extends StatelessWidget {
               ]),
             ),
           ),
+          if (deadline case final d?) Countdown(deadline: d),
           SizedBox(
             width: 28,
             child: busy ? const Padding(padding: EdgeInsets.all(6), child: CircularProgressIndicator(strokeWidth: 2)) : null,
@@ -363,6 +389,49 @@ class StatusStrip extends StatelessWidget {
           IconButton(onPressed: onMenu, icon: const Icon(Icons.menu), tooltip: 'Menu'),
         ]),
       ),
+    );
+  }
+}
+
+/// Seconds left in an online phase.
+class Countdown extends StatefulWidget {
+  const Countdown({super.key, required this.deadline});
+
+  final DateTime deadline;
+
+  @override
+  State<Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<Countdown> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.deadline.difference(DateTime.now()).inSeconds.clamp(0, 9999);
+    final urgent = left <= 10;
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.timer, size: 16, color: urgent ? Colors.redAccent : Colors.white70),
+        const SizedBox(width: 2),
+        Text(
+          '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+          style: TextStyle(fontFeatures: const [FontFeature.tabularFigures()], color: urgent ? Colors.redAccent : null),
+        ),
+      ]),
     );
   }
 }
@@ -379,7 +448,7 @@ class PhaseBar extends StatelessWidget {
   });
 
   final PlayerView view;
-  final GameController controller;
+  final MatchSession controller;
   final List<ActOrder> draft;
   final VoidCallback onSubmit;
   final ValueChanged<GameAction> perform;

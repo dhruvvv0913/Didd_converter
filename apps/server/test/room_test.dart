@@ -1,0 +1,210 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:game_core/game_core.dart';
+import 'package:shelf/shelf_io.dart' as io;
+import 'package:stormbound_server/server.dart';
+import 'package:test/test.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+/// Collects what the server sends, through real JSON text like the network would.
+class FakeLink implements ClientLink {
+  final List<Map<String, dynamic>> messages = [];
+
+  @override
+  void send(Map<String, Object?> message) => messages.add(jsonDecode(jsonEncode(message)) as Map<String, dynamic>);
+
+  Map<String, dynamic>? last(String type) => messages.lastWhere((m) => m['type'] == type, orElse: () => {});
+
+  PlayerView get view => PlayerView.fromJson((last('view')!['view'] as Map).cast<String, dynamic>());
+}
+
+class Clock {
+  DateTime t = DateTime(2026);
+  DateTime now() => t;
+  void advance(Duration d) => t = t.add(d);
+}
+
+/// Plays one seat the way a client app would: only from the decoded view it was sent.
+bool playStep(Room room, Member m, FakeLink link, Bot bot) {
+  final last = link.last('view');
+  if (last == null || last.isEmpty) return false;
+  final view = link.view;
+  if (view.state.isOver) return false;
+  final done = (last['forecastDone'] as List).contains(m.seat);
+  if (view.state.phase == Phase.forecast) {
+    final a = bot.decide(view);
+    if (a == null) {
+      if (done) return false;
+      room.finishForecast(m);
+      return true;
+    }
+    return _try(room, m, bot, a);
+  }
+  final a = bot.decide(view);
+  if (a == null) return false;
+  return _try(room, m, bot, a);
+}
+
+bool _try(Room room, Member m, Bot bot, GameAction a) {
+  try {
+    room.action(m, a.toJson().cast<String, dynamic>());
+    return true;
+  } on RoomException catch (e) {
+    bot.rejected(a, e.message);
+    return false;
+  }
+}
+
+void main() {
+  late Clock clock;
+  late Lobby lobby;
+
+  setUp(() {
+    clock = Clock();
+    lobby = Lobby(now: clock.now, random: math.Random(1));
+  });
+
+  test('lobby: join, unique names, host start, bots fill open seats', () {
+    final room = lobby.create(players: 4, seed: 77);
+    final a = FakeLink();
+    final b = FakeLink();
+    final ma = room.join('Asha', a);
+    final mb = room.join('Asha', b);
+    expect(mb.name, 'Asha 2');
+    expect(a.last('joined')!['seat'], 0);
+    expect(b.last('lobby')!['seats'], hasLength(4));
+    expect(() => room.start(mb), throwsA(isA<RoomException>()));
+    room.start(ma);
+    expect(room.started, isTrue);
+    expect(room.host!.humans, [0, 1]);
+    expect(room.host!.state.players[2].name, contains('(bot)'));
+    final view = a.view;
+    expect(view.viewer, 0);
+    expect(view.state.players[1].res.isEmpty, isTrue);
+    expect(() => room.join('Late', FakeLink()), throwsA(isA<RoomException>()));
+  });
+
+  for (final players in [3, 5]) {
+    test('a full $players-player match with 2 humans playing only from their JSON views', () {
+      final room = lobby.create(players: players, seed: 300 + players);
+      final links = [FakeLink(), FakeLink()];
+      final members = [room.join('A', links[0]), room.join('B', links[1])];
+      final bots = [BotKind.heuristic.create(0, 1), BotKind.heuristic.create(1, 2)];
+      room.start(members[0]);
+      var guard = 0;
+      while (!room.finished && guard++ < 5000) {
+        var progressed = false;
+        for (var i = 0; i < 2; i++) {
+          progressed = playStep(room, members[i], links[i], bots[i]) || progressed;
+        }
+        if (!progressed) {
+          clock.advance(const Duration(seconds: 300)); // let a timer move things on
+          room.tick();
+        }
+      }
+      expect(room.finished, isTrue);
+      expect(checkInvariants(room.host!.state), isEmpty);
+      for (final l in links) {
+        final v = l.view;
+        expect(v.state.isOver, isTrue);
+        expect(v.state.result!.winners, isNotEmpty);
+      }
+    });
+  }
+
+  test('a dropped player gets a grace period, then a bot plays until they rejoin', () {
+    final room = lobby.create(players: 3, seed: 5);
+    final a = FakeLink();
+    final b = FakeLink();
+    final ma = room.join('A', a);
+    final mb = room.join('B', b);
+    room.start(ma);
+    room.disconnect(mb, b);
+    expect(room.host!.isHuman(1), isTrue);
+    clock.advance(const Duration(seconds: 5));
+    room.tick();
+    expect(room.host!.isHuman(1), isTrue);
+    clock.advance(Protocol.reconnectGrace);
+    room.tick();
+    expect(room.host!.isHuman(1), isFalse);
+    expect(((a.last('view')!['seats'] as List)[1] as Map)['connected'], isNot(true));
+
+    final b2 = FakeLink();
+    expect(room.rejoin('wrong', b2), isNull);
+    final back = room.rejoin(mb.token, b2)!;
+    expect(back.seat, 1);
+    expect(room.host!.isHuman(1), isTrue);
+    expect(b2.view.viewer, 1);
+    room.disconnect(mb, b); // the old socket closing late must not knock the new one out
+    expect(mb.connected, isTrue);
+  });
+
+  test('phase timers keep a match moving when everyone is idle', () {
+    final room = lobby.create(players: 4, seed: 9, timers: 'fast');
+    final a = FakeLink();
+    room.start(room.join('Idle', a));
+    var guard = 0;
+    while (!room.finished && guard++ < 400) {
+      clock.advance(const Duration(seconds: 151));
+      room.tick();
+    }
+    expect(room.finished, isTrue);
+    expect(a.view.state.isOver, isTrue);
+  });
+
+  test('bad input is answered with errors, not crashes', () {
+    final room = lobby.create(players: 3);
+    final a = FakeLink();
+    final m = room.join('A', a);
+    expect(() => room.action(m, {'type': 'ready', 'player': 0}), throwsA(isA<RoomException>()));
+    room.start(m);
+    expect(() => room.action(m, {'type': 'nonsense'}), throwsA(isA<RoomException>()));
+    expect(() => room.action(m, const Ready(2).toJson().cast()), throwsA(isA<RoomException>()));
+    expect(() => lobby.create(players: 6), throwsA(isA<RoomException>()));
+
+    final sent = <String>[];
+    final conn = Connection(lobby, sent.add)..onText('not json');
+    conn.onText(jsonEncode({'type': 'start'}));
+    conn.onText(jsonEncode({'type': 'join', 'code': 'ZZZZ', 'name': 'x'}));
+    expect(sent.map((t) => (jsonDecode(t) as Map)['type']).toSet(), {'error'});
+  });
+
+  test('abandoned rooms are cleaned up after a while', () {
+    final room = lobby.create(players: 3);
+    final a = FakeLink();
+    final m = room.join('A', a);
+    room.start(m);
+    room.disconnect(m, a);
+    lobby.tick();
+    expect(lobby.rooms, contains(room.code));
+    clock.advance(const Duration(minutes: 11));
+    lobby.tick();
+    expect(lobby.rooms, isEmpty);
+  });
+
+  test('over a real WebSocket: create, join, start and receive views', () async {
+    final server = await io.serve(createHandler(Lobby()), InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final url = Uri.parse('ws://localhost:${server.port}/ws');
+    final host = WebSocketChannel.connect(url);
+    final guest = WebSocketChannel.connect(url);
+    final hostMsgs = host.stream.map((e) => jsonDecode(e as String) as Map<String, dynamic>).asBroadcastStream();
+    final guestMsgs = guest.stream.map((e) => jsonDecode(e as String) as Map<String, dynamic>).asBroadcastStream();
+
+    host.sink.add(jsonEncode({'type': 'create', 'name': 'Host', 'players': 3, 'seed': 4}));
+    final joined = await hostMsgs.firstWhere((m) => m['type'] == 'joined');
+    guest.sink.add(jsonEncode({'type': 'join', 'code': joined['code'], 'name': 'Guest'}));
+    expect((await guestMsgs.firstWhere((m) => m['type'] == 'joined'))['seat'], 1);
+    host.sink.add(jsonEncode({'type': 'start'}));
+    final view = await guestMsgs.firstWhere((m) => m['type'] == 'view');
+    final pv = PlayerView.fromJson((view['view'] as Map).cast<String, dynamic>());
+    expect(pv.viewer, 1);
+    expect(pv.state.players, hasLength(3));
+    guest.sink.add(jsonEncode({'type': 'ping'}));
+    expect((await guestMsgs.firstWhere((m) => m['type'] == 'pong'))['type'], 'pong');
+    await host.sink.close();
+    await guest.sink.close();
+  });
+}

@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:game_core/game_core.dart';
+
+import 'session.dart';
 
 enum SeatKind { human, bot }
 
@@ -35,7 +36,7 @@ class MatchSetup {
 
 /// The local host for an offline match: wraps a [MatchHost], paces the bots and decides
 /// which human is looking at the device. The UI only ever reads [view].
-class GameController extends ChangeNotifier {
+class GameController extends MatchSession {
   GameController(this.setup, {this.botDelay = const Duration(milliseconds: 300)})
       : host = MatchHost(
           GameConfig(seed: setup.seed, playerNames: setup.names),
@@ -61,15 +62,26 @@ class GameController extends ChangeNotifier {
   bool _disposed = false;
 
   /// Pass-and-play: the device must be handed to [viewer] before showing their screen.
+  @override
   bool handoffPending = false;
 
   GameState get state => host.state;
   List<GameAction> get actions => host.actions;
+  @override
   int get viewer => _viewer;
   bool get isPassAndPlay => humans.length > 1;
+  @override
   PlayerView get view => host.viewFor(_viewer);
   bool isHuman(int seat) => host.isHuman(seat);
+  @override
   bool get busy => _pumping;
+
+  @override
+  MatchSetup get rematch => MatchSetup(
+        seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+        names: setup.names,
+        seats: setup.seats,
+      );
 
   /// True if the current viewer still has something to do in this phase.
   bool get viewerMustAct => host.needsInput(_viewer);
@@ -77,6 +89,7 @@ class GameController extends ChangeNotifier {
   void start() => unawaited(_pump());
 
   /// A human action from the UI. Returns an error message, or null on success.
+  @override
   String? perform(GameAction action) {
     final error = host.submit(_viewer, action);
     if (error != null) return error;
@@ -87,6 +100,7 @@ class GameController extends ChangeNotifier {
   }
 
   /// The viewer is finished with the Forecast phase.
+  @override
   void finishForecast() {
     if (!host.finishForecast(_viewer)) return;
     _refreshViewer();
@@ -94,8 +108,10 @@ class GameController extends ChangeNotifier {
     unawaited(_pump());
   }
 
+  @override
   bool forecastFinished(int seat) => host.forecastFinished(seat);
 
+  @override
   void acknowledgeHandoff() {
     handoffPending = false;
     notifyListeners();

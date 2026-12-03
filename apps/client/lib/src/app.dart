@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import 'dev_launch.dart';
 import 'ui/game_screen.dart';
 import 'ui/home_screen.dart';
+import 'ui/online_screen.dart';
 
 class StormboundApp extends StatelessWidget {
-  const StormboundApp({super.key, this.launch});
+  const StormboundApp({super.key, this.launch, this.joinCode, this.name});
 
   /// Opens straight into a prepared match instead of the home screen.
   final DevLaunch? launch;
+
+  /// Opened from a join link (`?join=ABCD&name=...`).
+  final String? joinCode;
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +28,11 @@ class StormboundApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF0A1A24),
         cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 4)),
       ),
-      home: launch == null ? const HomeScreen() : _Launched(launch: launch),
+      home: launch != null
+          ? _Launched(launch: launch)
+          : joinCode != null
+              ? OnlineScreen(joinCode: joinCode, name: name ?? 'Player')
+              : const HomeScreen(),
     );
   }
 }
@@ -47,5 +56,5 @@ class _LaunchedState extends State<_Launched> {
   }
 
   @override
-  Widget build(BuildContext context) => GameScreen(setup: controller.setup, controller: controller);
+  Widget build(BuildContext context) => GameScreen(session: controller);
 }

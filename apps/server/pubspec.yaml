@@ -1,0 +1,21 @@
+name: stormbound_server
+description: Online game server for Stormbound Isles (rooms, timers, bots, WebSocket).
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+
+resolution: workspace
+
+dependencies:
+  game_core:
+    path: ../../packages/game_core
+  shelf: ^1.4.2
+  shelf_static: ^1.1.3
+  shelf_web_socket: ^3.0.0
+  web_socket_channel: ^3.0.3
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.31.0

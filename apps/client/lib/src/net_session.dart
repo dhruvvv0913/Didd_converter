@@ -1,0 +1,291 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:game_core/game_core.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import 'session.dart';
+
+enum NetStatus { connecting, connected, reconnecting, closed }
+
+typedef Connector = WebSocketChannel Function(Uri url);
+
+/// An online seat: talks to the game server over a WebSocket and mirrors what it sends.
+class NetSession extends MatchSession {
+  NetSession(this.url, {Connector? connector, this.reconnectDelays = _defaultDelays})
+      : _connector = connector ?? WebSocketChannel.connect;
+
+  static const _defaultDelays = [1, 2, 3, 5, 8, 13, 20];
+
+  final Uri url;
+  final Connector _connector;
+
+  /// Seconds to wait before each reconnect attempt; after the last one we give up.
+  final List<int> reconnectDelays;
+
+  WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _sub;
+  final _errors = StreamController<String>.broadcast();
+
+  NetStatus status = NetStatus.closed;
+  String? code;
+  int? seat;
+  String? _token;
+  int hostSeat = 0;
+  int players = 0;
+  List<SeatInfo> seats = const [];
+  PlayerView? _view;
+  Set<int> _forecastDone = {};
+  DateTime? _deadline;
+  bool botPlaying = false;
+  bool _waiting = false;
+  bool _left = false;
+  int _attempt = 0;
+  Timer? _retry;
+  Timer? _ping;
+
+  /// The first problem joining (bad code, room full...). Cleared on success.
+  String? joinError;
+
+  bool get inLobby => code != null && _view == null;
+  bool get inMatch => _view != null;
+  bool get isHost => seat != null && seat == hostSeat;
+
+  @override
+  bool get isOnline => true;
+
+  @override
+  PlayerView get view => _view!;
+
+  @override
+  int get viewer => seat ?? 0;
+
+  @override
+  bool get busy => _waiting || status != NetStatus.connected;
+
+  @override
+  DateTime? get deadline => _deadline;
+
+  @override
+  Stream<String> get errors => _errors.stream;
+
+  @override
+  String? get banner => switch (status) {
+        NetStatus.connecting || NetStatus.reconnecting => 'Connection lost. Reconnecting…'
+            '${botPlaying ? ' A bot is covering your seat.' : ''}',
+        NetStatus.closed when code != null && !_left => 'Disconnected from the server.',
+        _ => botPlaying ? 'A bot played your seat while you were away.' : null,
+      };
+
+  // ---- Joining -------------------------------------------------------------------------------
+
+  void create({required String name, required int players, String timers = 'normal', int? seed}) =>
+      _open({'type': 'create', 'name': name, 'players': players, 'timers': timers, 'seed': ?seed});
+
+  void join({required String code, required String name}) =>
+      _open({'type': 'join', 'code': code.trim().toUpperCase(), 'name': name});
+
+  void start() => _send({'type': 'start'});
+
+  void _open(Map<String, Object?> hello) {
+    joinError = null;
+    _left = false;
+    _connect(hello);
+  }
+
+  void _connect(Map<String, Object?> hello) {
+    _sub?.cancel();
+    _channel?.sink.close();
+    status = _attempt == 0 ? NetStatus.connecting : NetStatus.reconnecting;
+    notifyListeners();
+    final WebSocketChannel channel;
+    try {
+      channel = _connector(url);
+    } on Object catch (e) {
+      _onClosed(error: '$e');
+      return;
+    }
+    _channel = channel;
+    _sub = channel.stream.listen(
+      (data) => _onMessage(data as String),
+      onDone: _onClosed,
+      onError: (Object e) => _onClosed(error: '$e'),
+      cancelOnError: true,
+    );
+    channel.ready.then((_) {
+      if (_channel != channel) return;
+      status = NetStatus.connected;
+      _attempt = 0;
+      channel.sink.add(jsonEncode(hello));
+      _ping?.cancel();
+      _ping = Timer.periodic(const Duration(seconds: 25), (_) => _send({'type': 'ping'}));
+      notifyListeners();
+    }, onError: (Object e) {
+      if (_channel == channel) _onClosed(error: '$e');
+    });
+  }
+
+  void _onClosed({String? error}) {
+    _ping?.cancel();
+    if (_left || status == NetStatus.closed && _token == null) {
+      status = NetStatus.closed;
+      notifyListeners();
+      return;
+    }
+    final token = _token;
+    final room = code;
+    if (token == null || room == null) {
+      status = NetStatus.closed;
+      joinError ??= 'Could not reach the server${error == null ? '' : ' ($error)'}.';
+      notifyListeners();
+      return;
+    }
+    if (_view?.state.isOver ?? false) {
+      status = NetStatus.closed;
+      notifyListeners();
+      return;
+    }
+    if (_attempt >= reconnectDelays.length) {
+      status = NetStatus.closed;
+      _errors.add('Could not reconnect to the server.');
+      notifyListeners();
+      return;
+    }
+    status = NetStatus.reconnecting;
+    notifyListeners();
+    final delay = Duration(seconds: reconnectDelays[_attempt++]);
+    _retry?.cancel();
+    _retry = Timer(delay, () => _connect({'type': 'rejoin', 'code': room, 'token': token}));
+  }
+
+  /// Drops the socket as if the network failed (tests).
+  @visibleForTesting
+  void debugDropConnection() => _channel?.sink.close();
+
+  /// Try to come back now (after the automatic attempts gave up).
+  void reconnect() {
+    final token = _token;
+    final room = code;
+    if (token == null || room == null) return;
+    _attempt = 0;
+    _connect({'type': 'rejoin', 'code': room, 'token': token});
+  }
+
+  void _onMessage(String text) {
+    final Map<String, dynamic> msg;
+    try {
+      msg = jsonDecode(text) as Map<String, dynamic>;
+    } on Object {
+      return;
+    }
+    switch (msg['type']) {
+      case 'joined':
+        code = msg['code'] as String;
+        seat = msg['seat'] as int;
+        _token = msg['token'] as String;
+        joinError = null;
+      case 'lobby':
+        hostSeat = msg['host'] as int;
+        players = msg['players'] as int;
+        seats = _seats(msg['seats']);
+      case 'view':
+        _view = PlayerView.fromJson((msg['view'] as Map).cast<String, dynamic>());
+        seats = _seats(msg['seats']);
+        players = seats.length;
+        _forecastDone = {for (final s in msg['forecastDone'] as List<dynamic>) s as int};
+        final d = msg['deadline'] as int?;
+        _deadline = d == null ? null : DateTime.fromMillisecondsSinceEpoch(d);
+        botPlaying = msg['botPlaying'] as bool? ?? false;
+        _waiting = false;
+      case 'error':
+        final message = msg['message'] as String;
+        _waiting = false;
+        if (code == null) {
+          joinError = message;
+          _left = true;
+          _channel?.sink.close();
+        } else if (message == 'That seat is no longer available.') {
+          _left = true;
+          _errors.add('Your seat was given away. You can watch the end from the main menu.');
+        } else {
+          _errors.add(message);
+        }
+      default:
+        return;
+    }
+    notifyListeners();
+  }
+
+  static List<SeatInfo> _seats(Object? raw) => [
+        for (final s in raw as List<dynamic>) SeatInfo.fromJson((s as Map).cast<String, dynamic>()),
+      ];
+
+  // ---- Playing -------------------------------------------------------------------------------
+
+  @override
+  String? perform(GameAction action) {
+    final v = _view;
+    if (v == null) return 'The match has not started.';
+    if (status != NetStatus.connected) return 'Not connected to the server.';
+    final error = v.validate(action);
+    if (error != null) return error;
+    _waiting = true;
+    _send({'type': 'action', 'action': action.toJson()});
+    notifyListeners();
+    return null;
+  }
+
+  @override
+  void finishForecast() {
+    final s = seat;
+    if (s == null || _view?.state.phase != Phase.forecast) return;
+    _forecastDone.add(s);
+    _send({'type': 'finishForecast'});
+    notifyListeners();
+  }
+
+  @override
+  bool forecastFinished(int seat) => _view?.state.phase == Phase.forecast && _forecastDone.contains(seat);
+
+  @override
+  void leave() {
+    _send({'type': 'leave'});
+    _left = true;
+    close();
+  }
+
+  void close() {
+    _left = true;
+    _retry?.cancel();
+    _ping?.cancel();
+    _sub?.cancel();
+    _channel?.sink.close();
+    status = NetStatus.closed;
+    notifyListeners();
+  }
+
+  void _send(Map<String, Object?> msg) {
+    if (status != NetStatus.connected) return;
+    _channel?.sink.add(jsonEncode(msg));
+  }
+
+  @override
+  void dispose() {
+    close();
+    unawaited(_errors.close());
+    super.dispose();
+  }
+
+  /// The server address to suggest: the page's own server on the web, localhost elsewhere.
+  static String defaultUrl() {
+    if (kIsWeb) {
+      final base = Uri.base;
+      if (base.scheme.startsWith('http') && base.host.isNotEmpty) {
+        final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+        return '$scheme://${base.host}${base.hasPort ? ':${base.port}' : ''}/ws';
+      }
+    }
+    return 'ws://localhost:8080/ws';
+  }
+}

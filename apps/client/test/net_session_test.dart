@@ -1,0 +1,135 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:game_core/game_core.dart';
+import 'package:stormbound_client/src/net_session.dart';
+import 'package:stormbound_server/server.dart';
+
+Future<void> waitFor(bool Function() ok, {Duration timeout = const Duration(seconds: 20)}) async {
+  final end = DateTime.now().add(timeout);
+  while (!ok()) {
+    if (DateTime.now().isAfter(end)) throw TimeoutException('condition not met');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+/// Plays one online seat the way the app would, from the views the server sends.
+class Player {
+  Player(this.session, int seed) : bot = BotKind.heuristic.create(0, seed) {
+    session.errors.listen((e) {
+      errors.add(e);
+      final last = lastAction;
+      if (last != null) bot.rejected(last, e);
+    });
+  }
+
+  final NetSession session;
+  Bot bot;
+  GameAction? lastAction;
+  final List<String> errors = [];
+
+  /// Makes one move if there is one to make. Returns true if it did.
+  bool step() {
+    final s = session;
+    if (!s.inMatch || s.busy || s.view.state.isOver) return false;
+    if (bot.seat != s.viewer) bot = BotKind.heuristic.create(s.viewer, s.viewer);
+    final view = s.view;
+    final action = bot.decide(view);
+    if (action == null) {
+      if (view.state.phase == Phase.forecast && !s.forecastFinished(s.viewer)) {
+        s.finishForecast();
+        return true;
+      }
+      return false;
+    }
+    lastAction = action;
+    final error = s.perform(action);
+    if (error != null) {
+      bot.rejected(action, error);
+      return false;
+    }
+    return true;
+  }
+}
+
+void main() {
+  late HttpServer server;
+  late Lobby lobby;
+  late Timer ticker;
+  late Uri url;
+
+  setUp(() async {
+    lobby = Lobby();
+    server = await serveLobby(lobby, port: 0, address: InternetAddress.loopbackIPv4);
+    ticker = startTicking(lobby);
+    url = Uri.parse('ws://localhost:${server.port}/ws');
+  });
+
+  tearDown(() async {
+    ticker.cancel();
+    await server.close(force: true);
+  });
+
+  test('two players create, join and finish a match over real WebSockets, surviving a dropped link', () async {
+    final a = NetSession(url);
+    final b = NetSession(url);
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+
+    a.create(name: 'Asha', players: 3, timers: 'fast', seed: 21);
+    await waitFor(() => a.inLobby);
+    expect(a.code, hasLength(Protocol.codeLength));
+    expect(a.isHost, isTrue);
+
+    b.join(code: a.code!.toLowerCase(), name: 'Ben');
+    await waitFor(() => b.inLobby && a.seats.where((s) => s.status == SeatStatus.human).length == 2);
+    expect(b.seat, 1);
+    expect(b.isHost, isFalse);
+
+    a.start();
+    await waitFor(() => a.inMatch && b.inMatch);
+    expect(a.view.viewer, 0);
+    expect(b.view.viewer, 1);
+    expect(a.view.state.players[2].name, contains('(bot)'));
+
+    final players = [Player(a, 1), Player(b, 2)];
+    var dropped = false;
+    final end = DateTime.now().add(const Duration(seconds: 150));
+    while (!(a.inMatch && a.view.state.isOver && b.view.state.isOver)) {
+      if (DateTime.now().isAfter(end)) fail('match did not finish: ${a.view.state.phase} round ${a.view.state.round}');
+      for (final p in players) {
+        p.step();
+      }
+      if (!dropped && a.view.state.round == 4) {
+        dropped = true;
+        b.debugDropConnection();
+        await waitFor(() => b.status == NetStatus.reconnecting);
+        await waitFor(() => b.status == NetStatus.connected && !b.busy, timeout: const Duration(seconds: 10));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    expect(dropped, isTrue);
+    expect(a.view.state.result, isNotNull);
+    expect(b.view.state.result!.winners, a.view.state.result!.winners);
+    // Each player only ever saw their own hand while it mattered; at the end all is revealed.
+    expect(b.view.state.players[0].res, a.view.state.players[0].res);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('joining a missing room reports an error', () async {
+    final s = NetSession(url);
+    addTearDown(s.dispose);
+    s.join(code: 'QQQQ', name: 'X');
+    await waitFor(() => s.joinError != null);
+    expect(s.joinError, contains('No room'));
+    expect(s.inLobby, isFalse);
+  });
+
+  test('an unreachable server reports an error instead of hanging', () async {
+    final s = NetSession(Uri.parse('ws://localhost:1/ws'));
+    addTearDown(s.dispose);
+    s.create(name: 'X', players: 3);
+    await waitFor(() => s.joinError != null);
+    expect(s.status, NetStatus.closed);
+  });
+}

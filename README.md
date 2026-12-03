@@ -12,7 +12,8 @@ The full rules, numbers and plans are in **[docs/GAME_DESIGN_DOCUMENT.md](docs/G
 ```
 packages/game_core/   Pure-Dart rules engine: state, rules, bots, player views, replays, tests
 tools/simulator/      Bot-only matches for balance and stress testing
-apps/client/          Flutter app (M1)
+apps/client/          Flutter app: solo, pass & play, online
+apps/server/          Dart game server: rooms, timers, bots, WebSocket
 docs/                 Game design document
 ```
 
@@ -41,6 +42,17 @@ flutter build web                             # static site in build/web
 flutter build apk                             # Android (needs the Android SDK licenses accepted)
 ```
 
+### Play online on your own network
+
+```sh
+cd apps/client && flutter clean && flutter build web    # clean build: incremental web builds can drop assets
+cd ../server && dart run bin/server.dart --web ../client/build/web
+```
+
+Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, choose
+**Play online**, create a room and share the 4-letter code (or the join link shown in the
+lobby). Allow port 8080 through the Windows firewall if other devices can't connect.
+
 While developing on the web, `?play=4&seed=7&round=5&phase=act` opens a solo match that the
 bots have already played up to round 5's Act phase.
 
@@ -60,4 +72,6 @@ bots have already played up to round 5's Act phase.
 - **M1, offline Flutter prototype: done.** Solo vs 2–4 bots and pass-and-play on one device;
   hex map with disaster targets, every phase (draft, objective, placement, forecast, trading,
   secret orders, accusations and votes), round reports and a full end-of-game reveal.
-- **M2, online play:** next.
+- **M2, online play: done.** Server with room codes, phase timers, bots in empty or dropped
+  seats, automatic reconnection and join links; the app's "Play online" mode.
+- **M3, play-testing:** next (chat, tutorial, balance from real games, free hosting).

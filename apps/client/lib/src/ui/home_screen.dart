@@ -3,6 +3,7 @@ import 'package:game_core/game_core.dart';
 
 import '../game_controller.dart';
 import 'game_screen.dart';
+import 'online_screen.dart';
 import 'rules_dialog.dart';
 import 'style.dart';
 
@@ -122,13 +123,23 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Start match')),
                 ),
                 const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => OnlineScreen(name: nameField.text.trim().isEmpty ? 'Player' : nameField.text.trim()),
+                    ),
+                  ),
+                  icon: const Icon(Icons.public),
+                  label: const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Play online (room code)')),
+                ),
+                const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => showDialog<void>(context: context, builder: (_) => const RulesDialog()),
                   icon: const Icon(Icons.menu_book),
                   label: const Text('How to play'),
                 ),
                 const SizedBox(height: 24),
-                const Text('v0.1 · offline prototype', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38)),
+                const Text('v0.2 · prototype', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38)),
               ]),
             ),
           ),

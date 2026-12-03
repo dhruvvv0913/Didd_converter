@@ -1,0 +1,42 @@
+import 'package:flutter/foundation.dart';
+import 'package:game_core/game_core.dart';
+
+import 'game_controller.dart';
+
+/// What the game screen needs from a match, offline ([GameController]) or online ([NetSession]).
+abstract class MatchSession extends ChangeNotifier {
+  /// What the person holding the device may see. Never the full state.
+  PlayerView get view;
+  int get viewer => view.viewer;
+
+  /// Bots or the server are working; the UI shows a small spinner.
+  bool get busy;
+
+  /// Pass-and-play only: hide the screen until the next person holds the device.
+  bool get handoffPending => false;
+  void acknowledgeHandoff() {}
+
+  /// Sends a player action. Returns an error right away if it is clearly illegal; online, the
+  /// server may still refuse it later through [errors].
+  String? perform(GameAction action);
+
+  void finishForecast();
+  bool forecastFinished(int seat);
+
+  /// When the current phase ends by itself (online timers), if it does.
+  DateTime? get deadline => null;
+
+  /// A notice to show above the game (connection trouble, a bot covering for you), or null.
+  String? get banner => null;
+
+  /// Problems reported after [perform] returned (server rejections, lost connection).
+  Stream<String> get errors => const Stream.empty();
+
+  /// The same table again with a new island, if this session can do that.
+  MatchSetup? get rematch => null;
+
+  bool get isOnline => false;
+
+  /// Give up the seat (online, a bot takes over).
+  void leave() {}
+}

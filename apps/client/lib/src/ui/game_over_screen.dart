@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
 import '../game_controller.dart';
+import 'common.dart';
 import 'game_screen.dart';
 import 'hex_board.dart';
 import 'panels.dart';
@@ -11,11 +12,12 @@ import 'style.dart';
 
 /// Winners, reveals and the full score breakdown.
 class GameOverScreen extends StatelessWidget {
-  const GameOverScreen({super.key, required this.state, required this.viewer, required this.setup});
+  const GameOverScreen({super.key, required this.state, required this.viewer, this.rematch});
 
   final GameState state;
   final int viewer;
-  final MatchSetup setup;
+  /// Offline: the table to play again with. Null online.
+  final MatchSetup? rematch;
 
   String _headline() {
     final r = state.result!;
@@ -49,25 +51,18 @@ class GameOverScreen extends StatelessWidget {
             spacing: 12,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
-                icon: const Icon(Icons.replay),
-                label: const Text('Play again'),
-                onPressed: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute<void>(
-                    builder: (_) => GameScreen(
-                      setup: MatchSetup(
-                        seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
-                        names: setup.names,
-                        seats: setup.seats,
-                      ),
-                    ),
+              if (rematch case final next?)
+                FilledButton.icon(
+                  icon: const Icon(Icons.replay),
+                  label: const Text('Play again'),
+                  onPressed: () => Navigator.of(context).pushReplacement(
+                    MaterialPageRoute<void>(builder: (_) => GameScreen(setup: next)),
                   ),
                 ),
-              ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.home),
                 label: const Text('Main menu'),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => goHome(context),
               ),
             ],
           ),

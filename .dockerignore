@@ -1,0 +1,5 @@
+**/.dart_tool
+**/build
+**/.idea
+.git
+tools/simulator/sim_out

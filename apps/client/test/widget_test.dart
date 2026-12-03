@@ -34,7 +34,7 @@ void main() {
       addTearDown(c.dispose);
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
-        home: GameScreen(setup: c.setup, controller: c),
+        home: GameScreen(session: c),
       ));
       final seen = <Phase>{};
       var tabsVisited = 0;
@@ -79,7 +79,7 @@ void main() {
     await setSize(tester, const Size(420, 860));
     final c = GameController(MatchSetup.passAndPlay(humans: 2, players: 3, seed: 8), botDelay: Duration.zero)..start();
     addTearDown(c.dispose);
-    await tester.pumpWidget(MaterialApp(home: GameScreen(setup: c.setup, controller: c)));
+    await tester.pumpWidget(MaterialApp(home: GameScreen(session: c)));
     var sawHandoff = false;
     var steps = 0;
     final helpers = {for (final h in c.humans) h: BotKind.heuristic.create(h, h)};

@@ -3,6 +3,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import 'home_screen.dart';
+
+/// Back to the main menu, even when this screen was opened directly from a link.
+void goHome(BuildContext context) {
+  final nav = Navigator.of(context);
+  if (nav.canPop()) {
+    nav.pop();
+  } else {
+    nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const HomeScreen()));
+  }
+}
+
 void showError(BuildContext context, String? error) {
   if (error == null) return;
   ScaffoldMessenger.of(context)
