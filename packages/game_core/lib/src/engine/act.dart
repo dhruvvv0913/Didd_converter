@@ -66,9 +66,7 @@ String? _validateOrder(GameState s, Player p, ActOrder o) {
     case BuildOutpost(:final hex):
       final t = tile(hex);
       if (t == null || !isBuildableEmpty(t)) return 'that tile is not free land';
-      if (!adjacentToOwned(s, p.id, hex) && !(p.faction == Faction.mariners && isCoastal(s, hex))) {
-        return 'it must be next to your land';
-      }
+      if (!canClaimOutpost(s, p.id, hex)) return 'it must be next to your land';
       return null;
     case RefugeeOutpost(:final hex):
       if (ownedTiles(s, p.id).isNotEmpty) return 'only players with no buildings get a free Outpost';
@@ -191,7 +189,9 @@ void _resolveAct(_Ctx c) {
     }
   }
 
-  // 2. Contributions and Restoration (revealed together).
+  // 2. Contributions and Restoration (revealed together). The island can be restored
+  // only once per round: the first player in resolution order performs the Rite.
+  var restored = false;
   for (final pid in order) {
     final p = s.players[pid];
     for (final o in ordersOf(pid)) {
@@ -203,7 +203,11 @@ void _resolveAct(_Ctx c) {
           _contribute(c, pid, project, bag, rotten: true);
         case Restore():
           final cost = Rules.restorationCost();
-          if (p.restoredRound != s.round && p.res.covers(cost)) {
+          if (restored) {
+            c.log('restore', 'Someone else already performed the Rite this round; you keep your resources.',
+                to: {pid});
+          } else if (p.restoredRound != s.round && p.res.covers(cost)) {
+            restored = true;
             p.res.subtract(cost);
             p.restoredRound = s.round;
             s.collapse = math.max(0, s.collapse - 1);
@@ -354,6 +358,7 @@ void _contribute(_Ctx c, int pid, ProjectType type, ResourceBag offered, {requir
   p.res.add(remaining);
   if (accepted.isEmpty) return;
   final honor = Rules.honorValue(accepted);
+  proj.pledgedBy[pid] = (proj.pledgedBy[pid] ?? 0) + honor;
   p.honor += honor;
   p.honorEarned += honor;
   c.log('pledge', '${p.name} pledged $accepted to the ${type.label} (+$honor Honor).');

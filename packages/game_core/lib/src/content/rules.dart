@@ -18,9 +18,9 @@ abstract final class Rules {
 
   // ---- Collapse ------------------------------------------------------
   static int collapseLimit(int players) => switch (players) {
-        3 => 13,
+        3 => 15,
         4 => 12,
-        5 => 11,
+        5 => 9,
         _ => throw ArgumentError.value(players, 'players'),
       };
 
@@ -118,7 +118,16 @@ abstract final class Rules {
   // ---- Factions -------------------------------------------------------------
   static ResourceBag brewCost() => ResourceBag.of(grain: 1, fish: 1);
   static const int brewMaxPerRound = 2;
-  static const int maxFishingGrounds = 3;
+  static const int maxFishingGrounds = 2;
+
+  /// Extra Stone each Deepminers building on Mountains produces.
+  static const int deepminersMountainStone = 1;
+
+  /// Mariners may build on coastal tiles this close to one of their buildings.
+  static const int marinersCoastalReach = 2;
+
+  /// Deepminers trade Coal at the Market at this rate instead of [marketRate].
+  static const int deepminersCoalRate = 2;
   static const int deepminersQuakeCoal = 2;
   static const int deepminersQuakeCoalMax = 6;
   static const int stormcallerSteerLanes = 1;
@@ -135,8 +144,15 @@ abstract final class Rules {
 
   // ---- Scoring ------------------------------------------------------------
   static const int factionGoalLegacy = 3;
+
+  /// Faction goals (GDD section 7), tuned with the simulator toward ~50% completion.
+  static const int deepminersGoalTiles = 3; // buildings on Mountains or Hills
+  static const int healersGoalCures = 2; // Cures you brewed that someone used
+  static const int marinersGoalTiles = 6; // coastal buildings or Stilt Villages
+  static const int stormcallersGoalHits = 2; // other players' buildings damaged by cyclones
+  static const int ashbornGoalTiles = 3; // buildings on Ashland or Obsidian Fields
   static const int objectiveLegacy = 4;
-  static const int honorPerLegacy = 2;
+  static const int honorPerLegacy = 3;
 
   // ---- Setup / map ------------------------------------------------------------
   static const int startMinDistance = 2;

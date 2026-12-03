@@ -1,0 +1,63 @@
+import 'package:game_core/game_core.dart';
+import 'package:test/test.dart';
+
+import 'helpers.dart';
+
+void main() {
+  late GameState real;
+
+  setUp(() {
+    real = pastSetup(seed: 5);
+    real.players[2].loyalty = Loyalty.salvager;
+    for (final p in real.players) {
+      if (p.id != 2) p.loyalty = Loyalty.islander;
+    }
+    real.projects[ProjectType.seaWall]!
+      ..pledgedLevel = 1
+      ..trueLevel = 0;
+    real.phase = Phase.negotiate;
+    real.offers.add(TradeOffer(id: 1, from: 2, to: 3, give: ResourceBag.of(timber: 1), get: ResourceBag()));
+    real.log.add(const GameEvent(1, 'secret', 'only for 3', visibleTo: {3}));
+  });
+
+  test('hides other hands but shows their sizes', () {
+    final v = PlayerView.of(real, 0);
+    expect(v.me.res, real.players[0].res);
+    expect(v.state.players[1].res.isEmpty, isTrue);
+    expect(v.handSizes[1], real.players[1].res.total);
+  });
+
+  test('hides loyalty, objectives and the random seed', () {
+    final v = PlayerView.of(real, 0);
+    expect(v.state.players[2].loyalty, Loyalty.islander);
+    expect(v.state.players[1].objective, isNull);
+    expect(v.state.players[1].dealtObjectives, isEmpty);
+    expect(v.me.objective, real.players[0].objective);
+    expect(v.state.rngState, 0);
+    real.players[2].exposed = true;
+    expect(PlayerView.of(real, 0).state.players[2].loyalty, Loyalty.salvager);
+  });
+
+  test('hides future disasters and ominous flags', () {
+    real.schedule[1] = const DisasterCard(DisasterType.flood, 2, ominous: true);
+    final v = PlayerView.of(real, 0);
+    expect(v.state.schedule.keys, everyElement(real.round));
+    expect(v.state.schedule.values.every((c) => !c.ominous), isTrue);
+  });
+
+  test('only the Salvager sees the true project levels', () {
+    expect(PlayerView.of(real, 0).state.projects[ProjectType.seaWall]!.trueLevel, 1);
+    expect(PlayerView.of(real, 2).state.projects[ProjectType.seaWall]!.trueLevel, 0);
+  });
+
+  test('offers and private log lines are filtered', () {
+    expect(PlayerView.of(real, 0).state.offers, isEmpty);
+    expect(PlayerView.of(real, 3).state.offers.single.id, 1);
+    expect(PlayerView.of(real, 0).state.log.any((e) => e.kind == 'secret'), isFalse);
+    expect(PlayerView.of(real, 3).state.log.any((e) => e.kind == 'secret'), isTrue);
+  });
+
+  test('a view serialises to JSON', () {
+    expect(PlayerView.of(real, 1).toJson()['viewer'], 1);
+  });
+}

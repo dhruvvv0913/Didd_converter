@@ -51,14 +51,26 @@ List<Hex> startSites(GameState s, int player, {required bool settlement}) {
   return adjacent.isNotEmpty ? adjacent : empty;
 }
 
-/// Legal targets for an ordinary BuildOutpost order.
-List<Hex> outpostSites(GameState s, int player) {
-  final mariners = s.players[player].faction == Faction.mariners;
-  return [
-    for (final t in s.tiles.values)
-      if (isBuildableEmpty(t) && (adjacentToOwned(s, player, t.hex) || (mariners && isCoastal(s, t.hex)))) t.hex,
-  ];
+/// Whether [player] may claim [h] with an ordinary BuildOutpost order (ignoring cost).
+bool canClaimOutpost(GameState s, int player, Hex h) {
+  final t = s.tiles[h];
+  if (t == null || !isBuildableEmpty(t)) return false;
+  if (adjacentToOwned(s, player, h)) return true;
+  if (s.players[player].faction != Faction.mariners || !isCoastal(s, h)) return false;
+  return ownedTiles(s, player).any((o) => o.hex.distanceTo(h) <= Rules.marinersCoastalReach);
 }
+
+/// Legal targets for an ordinary BuildOutpost order.
+List<Hex> outpostSites(GameState s, int player) => [
+      for (final t in s.tiles.values)
+        if (canClaimOutpost(s, player, t.hex)) t.hex,
+    ];
+
+/// How many of [give] [player] pays the Market for one resource.
+int marketRateFor(GameState s, int player, Resource give) =>
+    give == Resource.coal && s.players[player].faction == Faction.deepminers
+        ? Rules.deepminersCoalRate
+        : Rules.marketRate;
 
 ResourceBag outpostCostFor(GameState s, int player, Hex h) {
   final t = s.tiles[h];
@@ -71,6 +83,19 @@ ResourceBag outpostCostFor(GameState s, int player, Hex h) {
 }
 
 bool abilityAvailable(GameState s, int player) => s.players[player].abilityEra != s.era;
+
+/// Chain reaction: extra Severity when [type] strikes right after a related disaster.
+int chainBonus(GameState s, DisasterType type) {
+  final prev = s.previousStrike;
+  if (type == DisasterType.flood && prev == DisasterType.earthquake) return 1;
+  if (type == DisasterType.volcano && prev == DisasterType.earthquake) return 1;
+  if (type == DisasterType.plague && prev == DisasterType.flood) return 1;
+  return 0;
+}
+
+/// Food [player] must pay at the next end-of-era Feeding.
+int foodUpkeepFor(GameState s, int player) =>
+    ownedTiles(s, player).fold(0, (sum, t) => sum + Rules.foodUpkeep[t.level]);
 
 /// Hexes along a cyclone path, in travel order (land tiles and Stilt Villages only).
 List<Hex> cyclonePath(GameState s, int direction, int lane) {
@@ -118,8 +143,10 @@ ResourceBag productionFor(GameState s, int player) {
     if (r == null) continue;
     if (t.terrain == Terrain.shallows && !t.stilt) continue;
     var n = t.terrain == Terrain.obsidianField ? Rules.obsidianProduction[t.level] : Rules.production[t.level];
-    if (p.faction == Faction.deepminers && t.terrain == Terrain.mountains) n *= 2;
-    if (p.faction == Faction.ashborn && (t.terrain == Terrain.ashland || t.terrain == Terrain.obsidianField)) n += 1;
+    if (p.faction == Faction.deepminers && t.terrain == Terrain.mountains) {
+      out[Resource.stone] += Rules.deepminersMountainStone;
+    }
+    if (p.faction == Faction.ashborn && t.terrain == Terrain.obsidianField) n += 1;
     if (t.terrain == Terrain.fields && t.siltRound == s.round) n *= 2;
     out[r] += n;
   }
@@ -159,12 +186,15 @@ bool factionGoalMet(GameState s, int player) {
   final p = s.players[player];
   final owned = ownedTiles(s, player).toList();
   return switch (p.faction) {
-    Faction.deepminers => owned.where((t) => t.terrain == Terrain.mountains).length >= 3,
-    Faction.healers => p.brewedCuresUsed >= 4,
-    Faction.mariners => owned.where((t) => t.stilt || isCoastal(s, t.hex)).length >= 4,
-    Faction.stormcallers => p.cycloneDamageToOthers >= 3,
+    Faction.deepminers =>
+      owned.where((t) => t.terrain == Terrain.mountains || t.terrain == Terrain.hills).length >=
+          Rules.deepminersGoalTiles,
+    Faction.healers => p.brewedCuresUsed >= Rules.healersGoalCures,
+    Faction.mariners => owned.where((t) => t.stilt || isCoastal(s, t.hex)).length >= Rules.marinersGoalTiles,
+    Faction.stormcallers => p.cycloneDamageToOthers >= Rules.stormcallersGoalHits,
     Faction.ashborn =>
-      owned.where((t) => t.terrain == Terrain.ashland || t.terrain == Terrain.obsidianField).length >= 2,
+      owned.where((t) => t.terrain == Terrain.ashland || t.terrain == Terrain.obsidianField).length >=
+          Rules.ashbornGoalTiles,
     null => false,
   };
 }

@@ -107,14 +107,6 @@ ActiveDisaster _makeCyclone(_Ctx c, DisasterCard card) {
 
 // ---- Strike ---------------------------------------------------------------------------
 
-int _comboBonus(GameState s, DisasterType type) {
-  final prev = s.previousStrike;
-  if (type == DisasterType.flood && prev == DisasterType.earthquake) return 1;
-  if (type == DisasterType.volcano && prev == DisasterType.earthquake) return 1;
-  if (type == DisasterType.plague && prev == DisasterType.flood) return 1;
-  return 0;
-}
-
 int _fearExtra(GameState s, int owner, DisasterType type) => s.players[owner].faction?.fears == type ? 1 : 0;
 
 /// The strike step of a round (GDD section 11, step 5).
@@ -131,14 +123,18 @@ void _strike(_Ctx c) {
     if (cur.card.ominous) severity++;
     if (cur.omen) severity++;
     if (cur.card.ominous || cur.omen) c.log('omen', 'Dark omens strengthen the ${type.label}…');
-    final combo = _comboBonus(s, type);
+    final combo = chainBonus(s, type);
     if (combo > 0) {
       c.log('chain', 'Chain reaction! The last ${s.previousStrike!.label} makes this ${type.label} worse (+$combo).');
     }
     severity += combo;
     if (project.trueLevel < project.pledgedLevel) {
+      project.crumbled = true;
       c.log('crumble',
           'The ${project.type.label} crumbled: it was built with rotten materials! Its true level is ${project.trueLevel}.');
+      project
+        ..pledgedLevel = project.trueLevel
+        ..pledgedProgress = project.trueProgress.copy();
     }
     final e = math.max(0, severity - project.trueLevel);
     c.log('strike',

@@ -258,16 +258,18 @@ String? _validateMarket(GameState s, MarketTrade a) {
   if (s.phase != Phase.negotiate) return 'The Market is open during negotiation.';
   if (!a.give.isBasic || !a.get.isBasic) return 'The Market only trades basic resources.';
   if (a.give == a.get) return 'Pick two different resources.';
-  if (s.players[a.player].res[a.give] < Rules.marketRate) return 'You need ${Rules.marketRate} ${a.give.label}.';
+  final rate = marketRateFor(s, a.player, a.give);
+  if (s.players[a.player].res[a.give] < rate) return 'You need $rate ${a.give.label}.';
   if (isTradeBlocked(s, a.player)) return 'You cannot trade this round.';
   return null;
 }
 
 void _market(_Ctx c, MarketTrade a) {
   final p = c.s.players[a.player];
-  p.res[a.give] -= Rules.marketRate;
+  final rate = marketRateFor(c.s, a.player, a.give);
+  p.res[a.give] -= rate;
   p.res[a.get] += 1;
-  c.log('market', 'Market: ${Rules.marketRate} ${a.give.label} → 1 ${a.get.label}.', to: {a.player});
+  c.log('market', 'Market: $rate ${a.give.label} → 1 ${a.get.label}.', to: {a.player});
 }
 
 String? _validateSellObsidian(GameState s, SellObsidian a) {
@@ -353,6 +355,7 @@ void _resolveVote(_Ctx c) {
     c.log('vote', '$tally. ${accused.name} is EXPOSED as the Salvager! They can no longer win.');
   } else {
     accuser.honor = math.max(0, accuser.honor - Rules.wrongAccusationPenalty);
+    accused.cleared = true;
     accused.honor += Rules.wronglyAccusedBonus;
     accused.honorEarned += Rules.wronglyAccusedBonus;
     c.log('vote', '$tally. ${accused.name} is revealed as a loyal Islander. ${accuser.name} loses Honor.');

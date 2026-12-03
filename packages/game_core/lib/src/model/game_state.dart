@@ -86,6 +86,9 @@ class Player {
   Faction? faction;
   Loyalty loyalty = Loyalty.islander;
   bool exposed = false;
+
+  /// A failed-but-passed accusation proved this player is a loyal Islander (public).
+  bool cleared = false;
   List<Objective> dealtObjectives = [];
   Objective? objective;
   ResourceBag res = ResourceBag();
@@ -138,6 +141,7 @@ class Player {
     ..faction = faction
     ..loyalty = loyalty
     ..exposed = exposed
+    ..cleared = cleared
     ..dealtObjectives = List.of(dealtObjectives)
     ..objective = objective
     ..res = res.copy()
@@ -174,6 +178,7 @@ class Player {
         'faction': faction?.name,
         'loyalty': loyalty.name,
         'exposed': exposed,
+        if (cleared) 'cleared': true,
         'dealtObjectives': [for (final o in dealtObjectives) o.name],
         'objective': objective?.name,
         'res': res.toJson(),
@@ -269,6 +274,12 @@ class Project {
   /// Honor value contributed by each player toward the current pledged level.
   Map<int, int> contributors = {};
 
+  /// Honor value each player has ever pledged to this project (public: pledges are announced).
+  Map<int, int> pledgedBy = {};
+
+  /// A strike revealed that the true level is below the pledged level (public).
+  bool crumbled = false;
+
   /// What is still needed to complete the next pledged level (empty when maxed).
   ResourceBag get pledgedRemaining => pledgedLevel >= ProjectType.maxLevel
       ? ResourceBag()
@@ -279,7 +290,9 @@ class Project {
     ..trueProgress = trueProgress.copy()
     ..pledgedLevel = pledgedLevel
     ..pledgedProgress = pledgedProgress.copy()
-    ..contributors = Map.of(contributors);
+    ..contributors = Map.of(contributors)
+    ..pledgedBy = Map.of(pledgedBy)
+    ..crumbled = crumbled;
 
   Map<String, Object?> toJson() => {
         'type': type.name,
@@ -288,6 +301,8 @@ class Project {
         'pledgedLevel': pledgedLevel,
         'pledgedProgress': pledgedProgress.toJson(),
         'contributors': {for (final e in contributors.entries) '${e.key}': e.value},
+        'pledgedBy': {for (final e in pledgedBy.entries) '${e.key}': e.value},
+        if (crumbled) 'crumbled': true,
       };
 }
 

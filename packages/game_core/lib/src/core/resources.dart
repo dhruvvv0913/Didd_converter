@@ -66,6 +66,10 @@ class ResourceBag {
   ResourceBag minWith(ResourceBag o) =>
       ResourceBag._([for (var i = 0; i < _v.length; i++) _v[i] < o._v[i] ? _v[i] : o._v[i]]);
 
+  /// What this bag still lacks to cover [cost] (never negative).
+  ResourceBag lacking(ResourceBag cost) =>
+      ResourceBag._([for (var i = 0; i < _v.length; i++) cost._v[i] > _v[i] ? cost._v[i] - _v[i] : 0]);
+
   ResourceBag copy() => ResourceBag._(List.of(_v));
 
   /// Resources with a non-zero count.
