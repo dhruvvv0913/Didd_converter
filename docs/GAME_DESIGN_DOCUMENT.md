@@ -757,7 +757,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 2. Lobby: room code, seats, bots, timer preset
 3. Draft: faction, secret objective, loyalty reveal
 4. **Board:** the map, Collapse Track, era and round, the disaster card, the target overlay
-5. Trade panel and public trade log
+5. Trade panel and public trade log. **Suggest** shows what the advisor would do in your seat (fills the form, never sends). Incoming offers can be countered. A **Storehouses full** card appears when your hand is over the limit, with a one-tap Market trade that keeps Feeding Food. Your own open offers warn you once you no longer have what they give.
 6. Act panel: build, contribute, restore, abilities
 7. Projects panel: pledged progress for all 7 projects
 8. Chat (public and whispers) and the accusation vote dialog
