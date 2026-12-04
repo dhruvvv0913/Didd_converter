@@ -93,7 +93,7 @@ class GameOverScreen extends StatelessWidget {
       ),
       body: LayoutBuilder(
         builder: (context, box) {
-          final wide = box.maxWidth >= 900;
+          final wide = box.maxWidth >= 900 || (box.maxWidth >= 600 && box.maxWidth > box.maxHeight * 1.2);
           final summary = ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -139,7 +139,7 @@ class GameOverScreen extends StatelessWidget {
             return Row(
               children: [
                 Expanded(child: board),
-                SizedBox(width: 480, child: summary),
+                SizedBox(width: math.min(480, box.maxWidth * 0.55), child: summary),
               ],
             );
           }

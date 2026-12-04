@@ -52,6 +52,7 @@ void main() {
     ('phone', const Size(420, 860), 1.0),
     // A small phone with the system font size turned up.
     ('small phone with large text', const Size(360, 740), 1.3),
+    ('phone held sideways', const Size(844, 390), 1.0),
     ('desktop', const Size(1400, 900), 1.0),
   ]) {
     testWidgets('every phase of a solo match renders on $label', (tester) async {

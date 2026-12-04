@@ -285,7 +285,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           return HandoffScreen(name: view.state.players[c.viewer].name, onReady: c.acknowledgeHandoff);
         }
         _syncStage(view.state);
-        final wide = MediaQuery.sizeOf(context).width >= 900;
+        // Side by side on wide screens and on phones held sideways.
+        final screen = MediaQuery.sizeOf(context);
+        final wide = screen.width >= 900 || (screen.width >= 600 && screen.width > screen.height * 1.2);
+        final panelWidth = math.min(430.0, screen.width * 0.55);
         final sel = selected;
         final board = Stack(children: [
           Positioned.fill(
@@ -366,7 +369,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                     ? Row(children: [
                         Expanded(child: board),
                         const VerticalDivider(width: 1),
-                        SizedBox(width: 430, child: panel),
+                        SizedBox(width: panelWidth, child: panel),
                       ])
                     : Column(children: [
                         Expanded(flex: _bigPanel ? 2 : 5, child: board),
@@ -624,13 +627,13 @@ class _Panels extends StatelessWidget {
       Phase.act => 'Orders',
       Phase.gameOver => 'End',
     };
-    // Phones: tighter tabs so all six (Chat included) fit without scrolling.
-    final narrow = MediaQuery.sizeOf(context).width < 480;
+    // The panel is at most 430 px wide beside the map, and a phone's width below it: tight tabs
+    // so all six (Chat included) fit without scrolling.
     final tabBar = TabBar(
         controller: tabs,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
-        labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 8) : null,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
         tabs: [
           Tab(text: actionsLabel),
           const Tab(text: 'You'),
