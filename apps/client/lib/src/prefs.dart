@@ -24,6 +24,9 @@ abstract final class Prefs {
   /// to tell apart.
   static final boardLetters = ValueNotifier<bool>(false);
 
+  /// The online seat this device holds (SavedSeat.encode), '' if none.
+  static final onlineSeat = ValueNotifier<String>('');
+
   /// The guided tutorial was played to the end at least once.
   static final tutorialDone = ValueNotifier<bool>(false);
 
@@ -41,6 +44,7 @@ abstract final class Prefs {
       serverUrl.value = store.getString('serverUrl') ?? serverUrl.value;
       tutorialDone.value = store.getBool('tutorialDone') ?? tutorialDone.value;
       boardLetters.value = store.getBool('boardLetters') ?? boardLetters.value;
+      onlineSeat.value = store.getString('onlineSeat') ?? onlineSeat.value;
       savedMatch.value = store.getString('savedMatch') ?? savedMatch.value;
       savedMatchLabel.value = store.getString('savedMatchLabel') ?? savedMatchLabel.value;
       showTips.addListener(() => store.setBool('showTips', showTips.value));
@@ -49,6 +53,7 @@ abstract final class Prefs {
       serverUrl.addListener(() => store.setString('serverUrl', serverUrl.value));
       tutorialDone.addListener(() => store.setBool('tutorialDone', tutorialDone.value));
       boardLetters.addListener(() => store.setBool('boardLetters', boardLetters.value));
+      onlineSeat.addListener(() => store.setString('onlineSeat', onlineSeat.value));
       savedMatch.addListener(() => store.setString('savedMatch', savedMatch.value));
       savedMatchLabel.addListener(() => store.setString('savedMatchLabel', savedMatchLabel.value));
     } on Object catch (e) {

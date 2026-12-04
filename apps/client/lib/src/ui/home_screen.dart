@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
 import '../game_controller.dart';
+import '../net_session.dart';
 import '../prefs.dart';
 import 'game_screen.dart';
 import 'online_screen.dart';
@@ -111,6 +112,32 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white70),
                 ),
                 const SizedBox(height: 20),
+                ValueListenableBuilder<String>(
+                  valueListenable: Prefs.onlineSeat,
+                  builder: (context, text, _) {
+                    final seat = SavedSeat.tryParse(text);
+                    if (seat == null || !seat.fresh) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Card(
+                        color: const Color(0xFF1C3B36),
+                        child: ListTile(
+                          leading: const Icon(Icons.public, color: Colors.tealAccent),
+                          title: const Text('Back to your online match'),
+                          subtitle: Text('Room ${seat.code}'),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => OnlineScreen(name: _name(''), resume: seat)),
+                          ),
+                          trailing: IconButton(
+                            tooltip: 'Forget it',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Prefs.onlineSeat.value = '',
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
                 ValueListenableBuilder<String>(
                   valueListenable: Prefs.savedMatch,
                   builder: (context, saved, _) => saved.isEmpty

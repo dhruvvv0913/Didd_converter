@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dev_launch.dart';
+import 'net_session.dart';
 import 'prefs.dart';
 import 'ui/game_screen.dart';
 import 'ui/home_screen.dart';
@@ -20,6 +21,10 @@ class StormboundApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF00695C), brightness: Brightness.dark);
     final launch = this.launch;
+    // A reloaded join link (mobile browsers reload tabs left in the background): take back the
+    // seat this device already holds in that room instead of joining as somebody new.
+    final saved = SavedSeat.tryParse(Prefs.onlineSeat.value);
+    final resume = joinCode != null && saved != null && saved.fresh && saved.code == joinCode!.trim().toUpperCase() ? saved : null;
     return MaterialApp(
       title: 'Stormbound Isles',
       debugShowCheckedModeBanner: false,
@@ -35,6 +40,7 @@ class StormboundApp extends StatelessWidget {
           : joinCode != null
               ? OnlineScreen(
                   joinCode: joinCode,
+                  resume: resume,
                   name: name ?? Prefs.name.value.trim(),
                   // Join at once only if we know who this is; otherwise ask for a name first.
                   autoJoin: name != null || Prefs.name.value.trim().isNotEmpty,

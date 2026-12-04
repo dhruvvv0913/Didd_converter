@@ -452,6 +452,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   void _leave(BuildContext context) {
     _left = true;
     if (c is GameController) Prefs.savedMatch.value = '';
+    if (c.isOnline) Prefs.onlineSeat.value = '';
     c.leave();
     goHome(context);
   }

@@ -12,7 +12,10 @@ import 'style.dart';
 
 /// Create or join a room on a game server, wait in the lobby, then play.
 class OnlineScreen extends StatefulWidget {
-  const OnlineScreen({super.key, this.name = '', this.connector, this.joinCode, this.autoJoin = true});
+  const OnlineScreen({super.key, this.name = '', this.connector, this.joinCode, this.autoJoin = true, this.resume});
+
+  /// Take back this seat instead of joining or creating a room.
+  final SavedSeat? resume;
 
   final String name;
 
@@ -43,6 +46,14 @@ class _OnlineScreenState extends State<OnlineScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.resume case final seat?) {
+      creating = false;
+      codeField.text = seat.code;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _resume(seat);
+      });
+      return;
+    }
     if (widget.joinCode != null && widget.joinCode!.length == Protocol.codeLength) {
       creating = false;
       if (!widget.autoJoin) return;
@@ -54,6 +65,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
 
   @override
   void dispose() {
+    net?.removeListener(_remember);
     net?.dispose();
     urlField.dispose();
     nameField.dispose();
@@ -67,8 +79,6 @@ class _OnlineScreenState extends State<OnlineScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The server address starts with ws:// or wss://')));
       return;
     }
-    net?.dispose();
-    final session = NetSession(url, connector: widget.connector);
     final name = nameField.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Type your name first: the others see it.')));
@@ -76,12 +86,44 @@ class _OnlineScreenState extends State<OnlineScreen> {
     }
     Prefs.name.value = name;
     if (!kIsWeb) Prefs.serverUrl.value = url.toString();
+    final session = _newSession(url);
+    _resuming = null;
     if (creating) {
       session.create(name: name, players: players, timers: timers);
     } else {
       session.join(code: codeField.text, name: name);
     }
+  }
+
+  /// The room of the saved seat being taken back, if that is what this screen is doing.
+  String? _resuming;
+
+  void _resume(SavedSeat seat) {
+    _newSession(seat.url).resume(code: seat.code, token: seat.token);
+    _resuming = seat.code;
+  }
+
+  NetSession _newSession(Uri url) {
+    net?.removeListener(_remember);
+    net?.dispose();
+    final session = NetSession(url, connector: widget.connector)..addListener(_remember);
     setState(() => net = session);
+    return session;
+  }
+
+  /// Keeps the seat on the device while it is ours, so a reload can take it back.
+  void _remember() {
+    final s = net;
+    if (s == null) return;
+    final saved = SavedSeat.tryParse(Prefs.onlineSeat.value);
+    final code = s.code, token = s.token;
+    if (s.seatLost) {
+      // Left, refused or given away: forget the seat if it is the one this screen was about.
+      if (saved != null && saved.code == (code ?? _resuming)) Prefs.onlineSeat.value = '';
+      return;
+    }
+    if (code == null || token == null || (saved?.code == code && saved?.token == token)) return;
+    Prefs.onlineSeat.value = SavedSeat(url: s.url, code: code, token: token).encode();
   }
 
   @override

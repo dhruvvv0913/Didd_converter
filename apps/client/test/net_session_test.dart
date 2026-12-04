@@ -172,6 +172,37 @@ void main() {
     expect(s.seat, 0);
   });
 
+  test('a reloaded page takes its seat back from the saved token', () async {
+    final a = NetSession(url);
+    var b = NetSession(url);
+    addTearDown(a.dispose);
+    a.create(name: 'Asha', players: 3);
+    await waitFor(() => a.inLobby);
+    b.join(code: a.code!, name: 'Ben');
+    await waitFor(() => b.inLobby && b.token != null);
+    a.start();
+    await waitFor(() => a.inMatch && b.inMatch);
+
+    // What the app keeps on the device, then the tab is reloaded.
+    final saved = SavedSeat.tryParse(SavedSeat(url: url, code: b.code!, token: b.token!).encode())!;
+    expect(saved.fresh, isTrue);
+    b.dispose();
+
+    b = NetSession(saved.url)..resume(code: saved.code, token: saved.token);
+    addTearDown(b.dispose);
+    await waitFor(() => b.inMatch);
+    expect(b.seat, 1);
+    expect(b.view.viewer, 1);
+    expect(b.view.state.players[1].name, 'Ben');
+
+    // A seat that is no longer ours is refused cleanly, and the session says so.
+    final stale = NetSession(url)..resume(code: saved.code, token: 'nope');
+    addTearDown(stale.dispose);
+    await waitFor(() => stale.joinError != null);
+    expect(stale.seatLost, isTrue);
+    expect(stale.inMatch, isFalse);
+  });
+
   test('joining a missing room reports an error', () async {
     final s = NetSession(url);
     addTearDown(s.dispose);

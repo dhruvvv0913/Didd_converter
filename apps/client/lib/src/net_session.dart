@@ -131,6 +131,18 @@ class NetSession extends MatchSession {
   void join({required String code, required String name}) =>
       _open({'type': 'join', 'code': code.trim().toUpperCase(), 'name': name});
 
+  /// Takes back a seat after the app was closed or the page reloaded (see [SavedSeat]).
+  void resume({required String code, required String token}) {
+    _token = token;
+    _open({'type': 'rejoin', 'code': code, 'token': token});
+  }
+
+  /// What [resume] needs, once this session holds a seat.
+  String? get token => _token;
+
+  /// The seat is gone: the player left, or the server gave it away.
+  bool get seatLost => _left;
+
   void start() => _send({'type': 'start'});
 
   void _open(Map<String, Object?> hello) {
@@ -349,4 +361,35 @@ class NetSession extends MatchSession {
     }
     return 'ws://localhost:8080/ws';
   }
+}
+
+/// An online seat remembered on the device, so a reloaded page or a restarted app can take it
+/// back (mobile browsers often reload tabs that were in the background).
+class SavedSeat {
+  SavedSeat({required this.url, required this.code, required this.token, DateTime? at}) : at = at ?? DateTime.now();
+
+  static SavedSeat? tryParse(String text) {
+    if (text.isEmpty) return null;
+    try {
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      return SavedSeat(
+        url: Uri.parse(j['url'] as String),
+        code: j['code'] as String,
+        token: j['token'] as String,
+        at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  final Uri url;
+  final String code;
+  final String token;
+  final DateTime at;
+
+  /// Rooms do not outlive an evening; an old seat is not worth offering.
+  bool get fresh => DateTime.now().difference(at) < const Duration(hours: 3);
+
+  String encode() => jsonEncode({'url': '$url', 'code': code, 'token': token, 'at': at.millisecondsSinceEpoch});
 }
