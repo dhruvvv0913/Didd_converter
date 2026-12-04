@@ -53,6 +53,8 @@ cd ../server && dart run bin/server.dart --web ../client/build/web
 Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, choose
 **Play online**, create a room and share the 4-letter code (or the join link shown in the
 lobby). Allow port 8080 through the Windows firewall if other devices can't connect.
+The Wi-Fi doesn't need internet access: the app's engine and fonts load from your PC (about
+9 MB the first time; browsers then reuse their copy until you rebuild).
 Every finished online match is saved as a replay in `apps/server/matches/` (turn this off
 with `--no-save`), so balance can be checked against real games.
 
