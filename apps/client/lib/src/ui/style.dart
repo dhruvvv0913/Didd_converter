@@ -98,7 +98,7 @@ abstract final class Style {
 
   /// One-paragraph faction summaries for the draft and the "You" panel.
   static String factionSummary(Faction f) => switch (f) {
-        Faction.deepminers => 'Mountain buildings also dig +1 Stone; sell Coal 2:1. Immune to Earthquakes and gain '
+        Faction.deepminers => 'Mountain buildings also dig +1 Stone. Immune to Earthquakes and gain '
             'Coal from them. Fear Floods. Once per era: Tunnel onto any Mountain. '
             'Goal: 3 buildings on Mountains or Hills.',
         Faction.healers => 'Immune to the Plague; brew Cures (1 Grain + 1 Fish). Gain Cures when the Plague strikes. '

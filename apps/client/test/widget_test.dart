@@ -369,12 +369,25 @@ void main() {
     addTearDown(c.dispose);
     autoPlayHumans(c, 100000);
     final s = c.state;
-    final r = s.result!;
-    expect(r.reason, 'legacy');
-    final w = r.winners.single;
-    final rival = s.players.firstWhere((p) => p.id != w && p.loyalty != Loyalty.salvager && r.scores[p.id]!.total == r.scores[w]!.total);
+    // Make it a survival win tied on Legacy with a rival who has less Honor.
+    final w = s.players.firstWhere((p) => p.loyalty != Loyalty.salvager).id;
+    final rival = s.players.firstWhere((p) => p.id != w && p.loyalty != Loyalty.salvager);
+    s.players[w].honor = rival.honor + 2;
+    final scores = {
+      for (final p in s.players)
+        p.id: ScoreBreakdown(buildings: p.id == w || p.id == rival.id ? 20 : 5, observatory: 0, honorLegacy: 0, factionGoal: 0, objective: 0),
+    };
+    s.result = GameResult(collapsed: false, winners: [w], reason: 'legacy', scores: scores);
     await tester.pumpWidget(MaterialApp(home: GameOverScreen(state: s, viewer: 0)));
     expect(find.text('Tied with ${rival.name} on Legacy; ahead on Honor.'), findsOneWidget);
+
+    // A clear win says nothing extra.
+    s.result = GameResult(collapsed: false, winners: [w], reason: 'legacy', scores: {
+      for (final p in s.players)
+        p.id: ScoreBreakdown(buildings: p.id == w ? 20 : 5, observatory: 0, honorLegacy: 0, factionGoal: 0, objective: 0),
+    });
+    await tester.pumpWidget(MaterialApp(home: GameOverScreen(key: UniqueKey(), state: s, viewer: 0)));
+    expect(find.textContaining('Tied with'), findsNothing);
   });
 
   testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {

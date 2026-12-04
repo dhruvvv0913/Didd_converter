@@ -267,9 +267,9 @@ class PlayersPanel extends StatelessWidget {
               if (vote.voters.contains(me) && !vote.votes.containsKey(me))
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Row(children: [
+                  // Wraps onto two lines on a small phone with large text.
+                  child: Wrap(spacing: 8, runSpacing: 8, children: [
                     FilledButton(onPressed: () => onVote(true), child: const Text('Yes, expose them')),
-                    const SizedBox(width: 8),
                     OutlinedButton(onPressed: () => onVote(false), child: const Text('No')),
                   ]),
                 ),

@@ -143,7 +143,7 @@ The game ends **immediately**.
 ### 4.5 The Market (trading with the bank)
 | Trade | Rate |
 |---|---|
-| Any basic → any basic | **3 : 1** (Deepminers sell Coal **2 : 1**) |
+| Any basic → any basic | **3 : 1** |
 | Sell Obsidian | 1 Obsidian → **2** basic of your choice |
 | Buy Obsidian or Cures | **Not possible** |
 
@@ -260,7 +260,7 @@ When **your Feared disaster** strikes with an Effective Severity (E) of at least
 | | |
 |---|---|
 | **Starting bonus** | +2 ⛏️ |
-| **Passive: Rich Veins** | Each of your buildings on Mountains also produces **+1 🪨**. You sell **Coal at the Market 2 : 1**. |
+| **Passive: Rich Veins** | Each of your buildings on Mountains also produces **+1 🪨**. (Until December 2026 they also sold Coal at the Market 2 : 1; see section 19.) |
 | **Thrive: Earthquake** | Your buildings **aren't damaged** by quakes. Gain **+2 ⛏️ for each quaked tile** that you own or that's next to one you own (max +6 per quake). |
 | **Fear** | 🌊 Flood |
 | **Active: Tunnel** | Build an Outpost on **any Mountain tile**, even one not next to your land (normal cost) |
@@ -605,18 +605,20 @@ Since December 2026 the bots no longer waste their late-game surplus, and no lon
 | Metric | 3 players | 4 players | 5 players | Target |
 |---|---|---|---|---|
 | Crashes / broken invariants | 0 | 0 | 0 | 0 |
-| Island collapsed | 25.3% ✅ (28.5) | 20.3% ⚠️ (30.3) | 27.2% ✅ (33.3) | 25–35% |
-| Collapses before round 9 | 0 | 0.1% | 0.9% | rare |
-| Salvager won (when present) | 44.2% ⚠️ (47.5) | 26.1% ⚠️ (36.3) | 29.7% ⚠️ (36.9) | 30–40% |
-| Won by Honor | 3.8% | 1.7% | 2.3% | 3–8% |
-| Winning Legacy (mean) | 35.0 ✅ | 34.8 ✅ | 34.7 ✅ | 28–38 |
-| Round-6 leader won | 59.6% ⚠️ | 53.9% ⚠️ | 45.2% ≈ | < 45% |
-| Faction win rates (fair share) | 27–43% (33%) | 19–39% (25%) | **17–26% ⚠️** (20%) | 17–23% at 5p |
-| Faction goals met | 23–54% | 21–66% | 22–77% | ~50% |
-| Trades per player per match | 12.9 | 13.5 | 13.0 | |
-| Production lost to storage | 2.2% | 4.7% | 7.1% | |
+| Island collapsed | 27.8% ✅ (28.5) | 24.2% ≈ (30.3) | 32.8% ✅ (33.3) | 25–35% |
+| Collapses before round 9 | 0 | 0 | 1.3% | rare |
+| Salvager won (when present) | 47.3% ⚠️ (47.5) | 29.7% ≈ (36.3) | 36.3% ✅ (36.9) | 30–40% |
+| Won by Honor | 4.8% | 3.0% | 2.4% | 3–8% |
+| Winning Legacy (mean) | 34.7 ✅ | 34.4 ✅ | 34.3 ✅ | 28–38 |
+| Round-6 leader won | 57.3% ⚠️ | 52.2% ⚠️ | 43.8% ✅ | < 45% |
+| Faction win rates (fair share) | 28–42% (33%) | 19–29% (25%) | **18–22% ✅** (20%) | 17–23% at 5p |
+| Faction goals met | 23–54% | 20–61% | 23–76% | ~50% |
+| Trades per player per match | 13.0 | 13.7 | 13.1 | |
+| Production lost to storage | 1.6% | 3.5% | 5.6% | |
 
-The outliers are the **Deepminers** (42.9% / 38.8% / 25.8%): they trade Coal at 2-for-1, and Coal is the resource everyone has too much of late in a match. See the proposal in section 19.
+(Measured with Deepminers' Coal at 3-for-1, adopted the same day.)
+
+The outliers were the **Deepminers** (42.9% / 38.8% / 25.8%): they traded Coal at 2-for-1, and Coal is the resource everyone has too much of late in a match. **Adopted (December 2026):** Deepminers now trade Coal at the normal 3-for-1 (section 19).
 
 **Changes the simulator drove** (from the first draft): collapse limits 13/12/11 → **15/12/9**; Honor → Legacy **2:1 → 3:1**; Restoration **once per round for the whole island**; Deepminers +1 Stone on Mountains (instead of double Coal) and Coal at 2:1; Mariners coastal reach limited to 2 tiles and Fishing Grounds max 2; Ashborn +1 on Obsidian only; faction goals retuned (Deepminers 3 Mountains/Hills, Healers 2 Cures, Mariners 6 coastal, Stormcallers 2 hits, Ashborn 3 tiles).
 
@@ -820,7 +822,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   | 5 | 33.4% | 85% × 36.9% | 2.0% | 2.5% |
 
   Even at the edges of the other targets (collapse 35%, Salvager win 30%), 5-player Honor wins top out near 9.5%, below the 10–20% target. Options: lower the Honor target (about 3–8%); lower the Salvager chance with 4–5 players, so more collapses happen without one; or accept that Honor mostly matters as a tie-break and as Legacy. Honor already counts toward Legacy (+13 on average for survival winners), so it is not wasted in the other 95% of games.
-- [ ] **Deepminers' 2-for-1 Coal is too strong once players trade their surplus** (proposal, not adopted). With bots that sell their late-game overflow (section 14.1), Deepminers win 38.8% of 4-player games (fair 25%) and 25.8% of 5-player games (fair 20%; target 17–23%). The island also collapses less (20.3% at 4 players). Experiment: the same bots with Deepminers trading Coal at the normal 3-for-1 (1,000 matches per size, other seeds):
+- [x] **Deepminers' 2-for-1 Coal was too strong once players trade their surplus.** **Adopted on 4 December 2026: Coal at 3-for-1 like everyone else** (left to Claude by the user, to be revisited after real play-tests; it is one number, `Rules.deepminersCoalRate`). With bots that sell their late-game overflow (section 14.1), Deepminers win 38.8% of 4-player games (fair 25%) and 25.8% of 5-player games (fair 20%; target 17–23%). The island also collapses less (20.3% at 4 players). Experiment: the same bots with Deepminers trading Coal at the normal 3-for-1 (1,000 matches per size, other seeds):
 
   | Players | Collapse | Salvager win | Faction win rates (fair) |
   |---|---|---|---|

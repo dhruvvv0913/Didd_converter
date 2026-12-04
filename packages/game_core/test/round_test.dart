@@ -67,10 +67,12 @@ void main() {
       expect(Engine.validate(s, AcceptTrade(1, s.offers.single.id)), isNotNull);
     });
 
-    test('the Market trades 3 for 1, Deepminers sell Coal 2 for 1', () {
+    test('the Market trades 3 for 1; Deepminers sell Coal at their own rate (a setting)', () {
       var s = negotiating();
       s.players[0].faction = Faction.deepminers;
-      s.players[0].res[Resource.coal] = 2;
+      expect(marketRateFor(s, 0, Resource.coal), Rules.deepminersCoalRate);
+      expect(marketRateFor(s, 0, Resource.timber), Rules.marketRate);
+      s.players[0].res[Resource.coal] = Rules.deepminersCoalRate;
       s = Engine.apply(s, MarketTrade(0, give: Resource.coal, get: Resource.stone));
       expect(s.players[0].res[Resource.coal], 0);
       expect(s.players[0].res[Resource.stone], 4);

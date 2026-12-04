@@ -126,8 +126,10 @@ abstract final class Rules {
   /// Mariners may build on coastal tiles this close to one of their buildings.
   static const int marinersCoastalReach = 2;
 
-  /// Deepminers trade Coal at the Market at this rate instead of [marketRate].
-  static const int deepminersCoalRate = 2;
+  /// Deepminers trade Coal at the Market at this rate instead of [marketRate]. It was 2 (a
+  /// perk) until December 2026: once players sold their late-game surplus, Deepminers won far
+  /// too often (GDD section 19). Kept as a setting so play-tests can tune it again.
+  static const int deepminersCoalRate = 3;
   static const int deepminersQuakeCoal = 2;
   static const int deepminersQuakeCoalMax = 6;
   static const int stormcallerSteerLanes = 1;
