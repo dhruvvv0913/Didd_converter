@@ -47,10 +47,40 @@ class GameOverScreen extends StatelessWidget {
     };
   }
 
+  /// When the winner only won a tie-break, says with whom and on what (the engine's order).
+  String? _tieBreak() {
+    final r = state.result!;
+    if (r.reason == 'salvager') return null;
+    final w = r.winners.first;
+    int legacy(int id) => r.scores[id]?.total ?? 0;
+    int honor(int id) => state.players[id].honor;
+    final keys = <(String, int Function(int))>[
+      if (r.reason == 'honor') ...[('Honor', honor), ('Legacy', legacy)] else ...[('Legacy', legacy), ('Honor', honor)],
+      ('buildings', (id) => buildingCount(state, id)),
+      if (r.reason != 'honor') ('resources left', (id) => state.players[id].res.total),
+    ];
+    final first = keys.first;
+    final tied = [
+      for (final p in state.players)
+        if (!r.winners.contains(p.id) && p.loyalty != Loyalty.salvager && first.$2(p.id) == first.$2(w)) p,
+    ];
+    if (tied.isEmpty) return null;
+    // The first key on which the winner pulls ahead of everyone tied with them.
+    var pool = tied;
+    for (final (label, key) in keys.skip(1)) {
+      if (pool.every((p) => key(p.id) < key(w))) {
+        return 'Tied with ${tied.map((p) => p.name).join(' & ')} on ${first.$1}; ahead on $label.';
+      }
+      pool = [for (final p in pool) if (key(p.id) == key(w)) p];
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = state.result!;
     final salvager = state.salvager;
+    final tieBreak = _tieBreak();
     final order = [...state.players]
       ..sort((a, b) {
         final wa = r.winners.contains(a.id) ? 0 : 1;
@@ -104,6 +134,11 @@ class GameOverScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(_headline(), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+              if (tieBreak != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(tieBreak, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                ),
               const SizedBox(height: 8),
               Text(
                 salvager == null

@@ -87,6 +87,29 @@ String orderPurpose(PlayerView view, ActOrder o) {
   }
 }
 
+/// Scrolls its child into view once, when it first appears.
+class _ScrollIntoView extends StatefulWidget {
+  const _ScrollIntoView({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ScrollIntoView> createState() => _ScrollIntoViewState();
+}
+
+class _ScrollIntoViewState extends State<_ScrollIntoView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 250), alignment: 0.05);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The Act phase: build up a secret list of orders, then submit it.
 class ActPanel extends StatelessWidget {
   const ActPanel({
@@ -185,7 +208,8 @@ class ActPanel extends StatelessWidget {
           trailing: IconButton(icon: const Icon(Icons.close), tooltip: 'Remove', onPressed: () => onRemove(i)),
         ),
       if (h != null) ...[
-        SectionTitle('Tile $h'),
+        // A new tile tapped on the map: bring its orders on screen (they sit below the fold).
+        _ScrollIntoView(key: ValueKey(h), child: const SectionTitle('Selected tile')),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(tileDescription(s, h))),
         if (tileOrders.isEmpty)
           const Padding(

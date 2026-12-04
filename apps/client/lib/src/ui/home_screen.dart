@@ -262,11 +262,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: const Icon(Icons.public),
                   label: const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Text('Play online (room code)')),
                 ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _tutorial,
-                  icon: const Icon(Icons.school),
-                  label: const Text('First game? Guided tutorial'),
+                // Until it is done, the "New here?" card at the top offers the tutorial.
+                ValueListenableBuilder<bool>(
+                  valueListenable: Prefs.tutorialDone,
+                  builder: (context, done, _) => !done
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: OutlinedButton.icon(
+                            onPressed: _tutorial,
+                            icon: const Icon(Icons.school),
+                            label: const Text('Replay the guided tutorial'),
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(

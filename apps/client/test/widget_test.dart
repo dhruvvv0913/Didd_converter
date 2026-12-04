@@ -4,7 +4,9 @@ import 'package:game_core/game_core.dart';
 import 'package:stormbound_client/src/app.dart';
 import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
+import 'package:stormbound_client/src/ui/act_panel.dart';
 import 'package:stormbound_client/src/ui/coach.dart';
+import 'package:stormbound_client/src/ui/game_over_screen.dart';
 import 'package:stormbound_client/src/ui/game_screen.dart';
 import 'package:stormbound_client/src/ui/panels.dart';
 import 'package:stormbound_client/src/ui/trade_panel.dart';
@@ -322,6 +324,57 @@ void main() {
       expect(said, anyOf(startsWith('Suggested'), startsWith('Nothing more'), startsWith('The public evidence')));
     }
     printOnFailure(said);
+  });
+
+  testWidgets('on a narrow phone the phase is never cut off: the round moves to the second line', (tester) async {
+    final c = GameController(MatchSetup.solo(players: 4, seed: 21), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 7, untilPhase: Phase.negotiate);
+    await setSize(tester, const Size(360, 640));
+    await tester.pumpWidget(MaterialApp(home: GameScreen(session: c)));
+    await tester.pump();
+    expect(find.text('Negotiate'), findsOneWidget);
+    expect(find.textContaining('Round 7/12 · '), findsOneWidget);
+    expect(find.text('Round 7/12 · Negotiate'), findsNothing);
+    // Wide enough: all on the first line, as before.
+    await setSize(tester, const Size(800, 900));
+    await tester.pump();
+    expect(find.text('Round 7/12 · Negotiate'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('tapping a tile in Act brings its orders on screen', (tester) async {
+    await setSize(tester, const Size(390, 420));
+    final c = GameController(MatchSetup.solo(players: 4, seed: 21), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 7, untilPhase: Phase.act);
+    final view = c.view;
+    final hex = view.state.tiles.keys.first;
+    Widget panel(Hex? selected) => MaterialApp(
+          home: Scaffold(
+            body: ActPanel(view: view, draft: const [], selected: selected, onAdd: (_) {}, onRemove: (_) {}),
+          ),
+        );
+    await tester.pumpWidget(panel(null));
+    expect(find.text('SELECTED TILE'), findsNothing);
+    await tester.pumpWidget(panel(hex));
+    await tester.pumpAndSettle();
+    final top = tester.getTopLeft(find.text('SELECTED TILE')).dy;
+    expect(top, inInclusiveRange(0, 420 - 40));
+  });
+
+  testWidgets('a win on a tie-break says so', (tester) async {
+    await setSize(tester, const Size(1400, 1200));
+    final c = GameController(MatchSetup.solo(players: 5, seed: 9), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000);
+    final s = c.state;
+    final r = s.result!;
+    expect(r.reason, 'legacy');
+    final w = r.winners.single;
+    final rival = s.players.firstWhere((p) => p.id != w && p.loyalty != Loyalty.salvager && r.scores[p.id]!.total == r.scores[w]!.total);
+    await tester.pumpWidget(MaterialApp(home: GameOverScreen(state: s, viewer: 0)));
+    expect(find.text('Tied with ${rival.name} on Legacy; ahead on Honor.'), findsOneWidget);
   });
 
   testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {

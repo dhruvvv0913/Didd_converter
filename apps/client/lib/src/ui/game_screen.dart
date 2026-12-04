@@ -716,20 +716,31 @@ class StatusStrip extends StatelessWidget {
           const SizedBox(width: 6),
           // Phase first: it is what you need at a glance; who you are and the era come second.
           Expanded(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                s.round == 0 ? Style.phaseName(s.phase) : 'Round ${s.round}/${Rules.totalRounds} · ${Style.phaseName(s.phase)}',
+            child: LayoutBuilder(builder: (context, box) {
+              const titleStyle = TextStyle(fontWeight: FontWeight.w600);
+              final phase = Style.phaseName(s.phase);
+              final round = 'Round ${s.round}/${Rules.totalRounds}';
+              final full = s.round == 0 ? phase : '$round · $phase';
+              // On a narrow phone the round moves to the second line rather than cutting the phase.
+              final painter = TextPainter(
+                text: TextSpan(text: full, style: DefaultTextStyle.of(context).style.merge(titleStyle)),
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              Text(
-                s.round == 0 ? me.name : '${me.name} · ${Rules.eraNames[s.era]} era',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Colors.white60),
-              ),
-            ]),
+              )..layout();
+              final fits = painter.width <= box.maxWidth;
+              painter.dispose();
+              final who = s.round == 0 ? me.name : '${me.name} · ${Rules.eraNames[s.era]} era';
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(fits ? full : phase, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle),
+                Text(
+                  fits || s.round == 0 ? who : '$round · $who',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.white60),
+                ),
+              ]);
+            }),
           ),
           const SizedBox(width: 10),
           SizedBox(
