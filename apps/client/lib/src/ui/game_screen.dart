@@ -326,6 +326,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           trailing: wide
               ? null
               : IconButton(
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 34),
+                  padding: EdgeInsets.zero,
                   tooltip: _bigPanel ? 'Bigger map' : 'Bigger panel',
                   icon: Icon(_bigPanel ? Icons.unfold_less : Icons.unfold_more),
                   onPressed: () => setState(() => _bigPanel = !_bigPanel),
@@ -607,10 +610,13 @@ class _Panels extends StatelessWidget {
       Phase.act => 'Orders',
       Phase.gameOver => 'End',
     };
+    // Phones: tighter tabs so all six (Chat included) fit without scrolling.
+    final narrow = MediaQuery.sizeOf(context).width < 480;
     final tabBar = TabBar(
         controller: tabs,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
+        labelPadding: narrow ? const EdgeInsets.symmetric(horizontal: 8) : null,
         tabs: [
           Tab(text: actionsLabel),
           const Tab(text: 'You'),

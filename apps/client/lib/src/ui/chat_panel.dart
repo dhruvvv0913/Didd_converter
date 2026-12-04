@@ -32,6 +32,22 @@ class _ChatPanelState extends State<ChatPanel> {
     input.clear();
   }
 
+  /// One-tap messages: typing on a phone in the middle of a round is slow.
+  List<String> _quick() {
+    final s = widget.session.view.state;
+    return [
+      'Anyone trading?',
+      'Deal!',
+      'No thanks.',
+      'Thanks!',
+      if (s.current case final cur? when s.phase == Phase.negotiate || s.phase == Phase.act)
+        'Pledge to ${ProjectType.forDisaster(cur.card.type).label} this round!',
+      'Who is the Salvager?',
+      'Not me!',
+      'Good game!',
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final lines = widget.session.chat;
@@ -77,6 +93,24 @@ class _ChatPanelState extends State<ChatPanel> {
               ),
       ),
       const Divider(height: 1),
+      SizedBox(
+        height: 44,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          children: [
+            for (final q in _quick())
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ActionChip(
+                  label: Text(q),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => widget.session.sendChat(q, to: to),
+                ),
+              ),
+          ],
+        ),
+      ),
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         child: Row(children: [
