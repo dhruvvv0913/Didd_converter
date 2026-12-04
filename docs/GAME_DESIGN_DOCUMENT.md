@@ -806,3 +806,8 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   - Omen once per game **plus** a 3-player Collapse limit of 14: collapses 26.6% ✓, but the Salvager is back to 49.6%.
   - Takeaway: in 3-player games almost every collapse happens in a game with a Salvager, so the two targets pull against each other. Options: accept a stronger 3-player Salvager, lower the 3-player Salvager chance (today 50%) so collapses without one matter more, or lower the collapse target for 3 players.
 - [ ] Choices the engine makes automatically today (discards at the storage limit, Fear discards, Thrive and Scavenge picks): decide which deserve a "you choose" screen in the app.
+- [ ] **Accusations rarely find the Salvager** (simulator, 400 matches per size, December 2026). Per match there are 0.37 / 0.69 / 0.70 accusations with 3 / 4 / 5 players, and 59% / 77% / 77% of them hit a loyal Islander. Accusations come in about a quarter of matches, often several in a row once a project crumbles. The main clue, "pledged to a project that crumbled", points at every honest contributor as much as at the Salvager. Proposals (rule changes, not adopted):
+  - **A crumble names the round** the rotten materials went in, which narrows suspicion to that round's pledgers;
+  - or **pledges are shown per round** on the Island tab, so players can reason about it themselves.
+
+  The app's evidence board (section 8.4) would pick either up. Play-tests should show whether humans already do better than the bots.
