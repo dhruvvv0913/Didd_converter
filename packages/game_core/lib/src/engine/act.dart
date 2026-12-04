@@ -213,7 +213,7 @@ void _resolveAct(_Ctx c) {
             s.collapse = math.max(0, s.collapse - 1);
             p.honor += Rules.restorationHonor;
             p.honorEarned += Rules.restorationHonor;
-            c.log('restore', '${p.name} performs the Rite of Restoration: Collapse −1 → ${s.collapse}.');
+            c.log('restore', '${p.name} performs the Rite of Restoration: Collapse −1, now ${s.collapse}.');
           }
         default:
           break;

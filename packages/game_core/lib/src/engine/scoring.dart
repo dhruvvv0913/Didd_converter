@@ -47,7 +47,12 @@ void _endGame(_Ctx c, {required bool collapsed}) {
           'objective ${p.objective?.label} (${objectiveMet(s, p.id) ? 'met' : 'missed'}), Legacy ${scores[p.id]!.total}, Honor ${p.honor}.',
     );
   }
-  c.log('result', 'Winner${winners.length > 1 ? 's' : ''}: ${winners.map(c.name).join(', ')} (by $reason).');
+  final why = switch (reason) {
+    'salvager' => 'the island collapsed while the Salvager was still hidden',
+    'honor' => 'the most Honor when the island collapsed',
+    _ => 'the most Legacy on an island that survived',
+  };
+  c.log('result', '${winners.map(c.name).join(' & ')} win${winners.length > 1 ? '' : 's'}: $why.');
 }
 
 /// Narrows [ids] by each key in turn (highest wins); remaining ties share the win.

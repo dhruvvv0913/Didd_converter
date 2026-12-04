@@ -16,6 +16,7 @@ class GameOverScreen extends StatelessWidget {
     super.key,
     required this.state,
     required this.viewer,
+    this.markViewer = true,
     this.rematch,
     this.onRestart,
     this.note,
@@ -23,6 +24,9 @@ class GameOverScreen extends StatelessWidget {
 
   final GameState state;
   final int viewer;
+
+  /// Label the viewer's own score card "(you)".
+  final bool markViewer;
 
   /// Offline: the table to play again with. Null online.
   final MatchSetup? rematch;
@@ -119,6 +123,7 @@ class GameOverScreen extends StatelessWidget {
                   player: p,
                   score: r.scores[p.id] ?? scoreFor(state, p.id),
                   won: r.winners.contains(p.id),
+                  mine: markViewer && p.id == viewer,
                 ),
               _Highlights(state: state),
               const SizedBox(height: 8),
@@ -212,12 +217,15 @@ class _Highlights extends StatelessWidget {
 }
 
 class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({required this.state, required this.player, required this.score, required this.won});
+  const _ScoreCard({required this.state, required this.player, required this.score, required this.won, this.mine = false});
 
   final GameState state;
   final Player player;
   final ScoreBreakdown score;
   final bool won;
+
+  /// The card of the person holding the device.
+  final bool mine;
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +254,7 @@ class _ScoreCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${p.name} · ${p.faction?.label ?? '?'}',
+                    '${p.name}${mine ? ' (you)' : ''} · ${p.faction?.label ?? '?'}',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -274,7 +282,7 @@ class _ScoreCard extends StatelessWidget {
             ),
             if (p.objective != null)
               Text(
-                'Objective: ${p.objective!.label} (${p.objective!.description}) ${score.objective > 0 ? '✓' : '✗'}',
+                'Objective: ${p.objective!.label} (${p.objective!.description}) · ${score.objective > 0 ? 'done' : 'missed'}',
                 style: const TextStyle(fontSize: 12, color: Colors.white70),
               ),
             if (salvager && !won)

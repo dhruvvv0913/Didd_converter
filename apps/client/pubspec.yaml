@@ -29,3 +29,13 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sounds/
+  # Bundled (Apache 2.0, see assets/fonts/LICENSE-Roboto.txt) so the web app never has to
+  # fetch a font from the internet: LAN play works on Wi-Fi with no internet connection.
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700

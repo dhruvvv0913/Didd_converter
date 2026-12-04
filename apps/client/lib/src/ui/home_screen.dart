@@ -25,13 +25,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Pass & play: the people sharing the device.
   final humanFields = [for (var i = 0; i < Rules.maxPlayers; i++) TextEditingController()];
-  final nameField = TextEditingController(text: Prefs.nameOr('You'));
+  final nameField = TextEditingController(text: Prefs.name.value.trim());
 
   /// The typed name (remembered for next time), or [fallback].
   String _name(String fallback) {
     final typed = nameField.text.trim();
     if (typed.isEmpty) return fallback;
-    if (typed != 'You') Prefs.name.value = typed;
+    Prefs.name.value = typed;
     return typed;
   }
 
@@ -62,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _tutorial() => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => GameScreen(
-            setup: MatchSetup.tutorial(name: _name('You')),
+            setup: MatchSetup.tutorial(name: _name(defaultPlayerName)),
             botDelay: const Duration(milliseconds: 450),
           ),
         ),
@@ -71,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _start() {
     final typed = int.tryParse(seedField.text.trim());
     final seed = typed ?? DateTime.now().millisecondsSinceEpoch & 0x7fffffff;
-    final name = _name('You');
+    final name = _name(defaultPlayerName);
     final setup = mode == _Mode.solo
         ? MatchSetup.solo(players: players, seed: seed, name: name)
         : MatchSetup.passAndPlay(
@@ -176,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (mode == _Mode.solo)
                   TextField(
                     controller: nameField,
-                    decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(labelText: 'Your name', hintText: defaultPlayerName, border: OutlineInputBorder()),
                   )
                 else ...[
                   Text('Humans sharing this device (the rest are bots)', style: theme.textTheme.titleSmall),
@@ -228,8 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 FilledButton.tonalIcon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      // "You" is fine at your own table, not as the name others see.
-                      builder: (_) => OnlineScreen(name: _name('You') == 'You' ? '' : _name('You')),
+                      builder: (_) => OnlineScreen(name: _name('')),
                     ),
                   ),
                   icon: const Icon(Icons.public),

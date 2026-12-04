@@ -166,7 +166,7 @@ void _strike(_Ctx c) {
       _scavenge(c, hits);
       struck = type;
       s.collapse += e;
-      c.log('collapse', 'Collapse +$e → ${s.collapse}/${s.collapseLimit}.');
+      c.log('collapse', 'Collapse +$e, now ${s.collapse}/${s.collapseLimit}.');
       if (_checkCollapse(c)) return;
     }
   }
@@ -177,7 +177,7 @@ void _strike(_Ctx c) {
       c.log('tide', 'The Sea Wall holds back the Great Tide.');
     } else {
       s.collapse++;
-      c.log('tide', 'The Great Tide rises: Collapse +1 → ${s.collapse}/${s.collapseLimit}.');
+      c.log('tide', 'The Great Tide rises: Collapse +1, now ${s.collapse}/${s.collapseLimit}.');
       _checkCollapse(c);
     }
   }

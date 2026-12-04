@@ -5,6 +5,10 @@ import 'package:game_core/game_core.dart';
 
 import 'session.dart';
 
+/// The solo player's name when none is typed. Not "You": the match log reads names in the
+/// third person ("Captain has given their orders").
+const defaultPlayerName = 'Captain';
+
 enum SeatKind { human, bot }
 
 /// Who sits where in a local match.
@@ -14,7 +18,7 @@ class MatchSetup {
 
   /// The guided first game: 3 players on an island picked for learning (you are an Islander,
   /// one bot is the Salvager), with walkthrough lessons.
-  factory MatchSetup.tutorial({String name = 'You'}) => MatchSetup(
+  factory MatchSetup.tutorial({String name = defaultPlayerName}) => MatchSetup(
         seed: tutorialSeed,
         names: [name, _botNames[0], _botNames[1]],
         seats: const [SeatKind.human, SeatKind.bot, SeatKind.bot],
@@ -38,7 +42,7 @@ class MatchSetup {
       };
 
   /// One human against bots.
-  factory MatchSetup.solo({required int players, required int seed, String name = 'You'}) => MatchSetup(
+  factory MatchSetup.solo({required int players, required int seed, String name = defaultPlayerName}) => MatchSetup(
         seed: seed,
         names: [name, for (var i = 1; i < players; i++) _botNames[i - 1]],
         seats: [SeatKind.human, for (var i = 1; i < players; i++) SeatKind.bot],

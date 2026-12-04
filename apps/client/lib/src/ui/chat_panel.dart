@@ -62,7 +62,7 @@ class _ChatPanelState extends State<ChatPanel> {
                   final mine = l.from == widget.me;
                   final whisper = l.to == null
                       ? ''
-                      : (mine ? ' → ${name(l.to!)} (whisper)' : ' (whispers to you)');
+                      : (mine ? ' to ${name(l.to!)} (whisper)' : ' (whispers to you)');
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Text.rich(TextSpan(children: [
@@ -85,7 +85,7 @@ class _ChatPanelState extends State<ChatPanel> {
             underline: const SizedBox.shrink(),
             items: [
               const DropdownMenuItem(value: null, child: Text('All')),
-              for (final h in humans) DropdownMenuItem(value: h, child: Text('→ ${name(h)}')),
+              for (final h in humans) DropdownMenuItem(value: h, child: Text('To ${name(h)}')),
             ],
             onChanged: (v) => setState(() => to = v),
           ),

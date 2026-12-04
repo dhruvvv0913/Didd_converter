@@ -239,6 +239,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           return GameOverScreen(
             state: view.state,
             viewer: c.viewer,
+            // Pass & play: one screen for everyone, so no card is "you".
+            markViewer: !(c is GameController && (c as GameController).isPassAndPlay),
             rematch: c.rematch,
             onRestart: c.canRestart ? c.restart : null,
             note: !c.isOnline

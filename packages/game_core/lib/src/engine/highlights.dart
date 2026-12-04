@@ -14,14 +14,14 @@ class Highlight {
   String toString() => '$title: $text';
 }
 
-final _collapseLine = RegExp(r'^Collapse \+(\d+)');
+final _collapseRise = RegExp(r'Collapse \+(\d+)');
 
-/// Collapse added in each round, read from the public log.
+/// Collapse added in each round (disasters and the Great Tide), read from the public log.
 Map<int, int> collapseByRound(GameState s) {
   final out = <int, int>{};
   for (final e in s.log) {
-    if (e.kind != 'collapse' || e.visibleTo != null) continue;
-    final m = _collapseLine.firstMatch(e.text);
+    if ((e.kind != 'collapse' && e.kind != 'tide') || e.visibleTo != null) continue;
+    final m = _collapseRise.firstMatch(e.text);
     if (m != null) out[e.round] = (out[e.round] ?? 0) + int.parse(m.group(1)!);
   }
   return out;
@@ -56,8 +56,8 @@ List<Highlight> matchHighlights(GameState s) {
     out.add(Highlight(
       'Darkest hour',
       card == null
-          ? 'Round ${worst.key} added ${worst.value} Collapse.'
-          : 'Round ${worst.key}: the ${card.type.label} (severity ${card.severity}) added ${worst.value} Collapse.',
+          ? 'Round ${worst.key}: Collapse rose by ${worst.value}.'
+          : 'Round ${worst.key}, the ${card.type.label} (severity ${card.severity}): Collapse rose by ${worst.value}.',
     ));
   } else if (!(s.result?.collapsed ?? false)) {
     out.add(const Highlight('Untouched', 'No disaster ever added Collapse. The defenses held all game.'));

@@ -8,4 +8,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister()));
 }
 
-_flutter.loader.load();
+// Load the rendering engine from this server, not Google's CDN, so the game also starts on a
+// local network with no internet connection.
+_flutter.loader.load({config: {canvasKitBaseUrl: 'canvaskit/'}});

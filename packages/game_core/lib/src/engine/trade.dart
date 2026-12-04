@@ -89,7 +89,7 @@ void _proclaim(_Ctx c, int player) {
     p.knownForecastRounds.addAll(upcoming.keys);
   }
   c.log('proclaim',
-      '✅ Verified forecast from ${c.name(player)}\'s Observatory: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.');
+      'Verified forecast from ${c.name(player)}\'s Observatory: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.');
 }
 
 // ---- Trading ----------------------------------------------------------------------
@@ -269,7 +269,7 @@ void _market(_Ctx c, MarketTrade a) {
   final rate = marketRateFor(c.s, a.player, a.give);
   p.res[a.give] -= rate;
   p.res[a.get] += 1;
-  c.log('market', 'Market: $rate ${a.give.label} → 1 ${a.get.label}.', to: {a.player});
+  c.log('market', 'Market: $rate ${a.give.label} for 1 ${a.get.label}.', to: {a.player});
 }
 
 String? _validateSellObsidian(GameState s, SellObsidian a) {
@@ -286,7 +286,7 @@ void _sellObsidian(_Ctx c, SellObsidian a) {
   final p = c.s.players[a.player];
   p.res[Resource.obsidian] -= 1;
   p.res.add(a.get);
-  c.log('market', 'Market: 1 Obsidian → ${a.get}.', to: {a.player});
+  c.log('market', 'Market: 1 Obsidian for ${a.get}.', to: {a.player});
 }
 
 // ---- Accusations ---------------------------------------------------------------------

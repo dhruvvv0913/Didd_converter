@@ -250,7 +250,7 @@ class _PledgeRow extends StatelessWidget {
       tileColor: urgent ? const Color(0xFF3A2226) : null,
       shape: urgent ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)) : null,
       leading: Icon(Style.projectIcon(type), color: urgent ? Colors.orangeAccent : null),
-      title: Text('${type.label} (level ${p.pledgedLevel} → ${p.pledgedLevel + 1})'),
+      title: Text('${type.label} (level ${p.pledgedLevel}, next ${p.pledgedLevel + 1})'),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         BagView(p.pledgedRemaining, dense: true, size: 14),
         if (urgent)

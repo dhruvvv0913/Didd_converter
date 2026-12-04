@@ -24,6 +24,7 @@ class StormboundApp extends StatelessWidget {
       title: 'Stormbound Isles',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        fontFamily: 'Roboto',
         colorScheme: scheme,
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFF0A1A24),
