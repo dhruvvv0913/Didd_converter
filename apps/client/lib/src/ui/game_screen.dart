@@ -355,6 +355,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                   actions: [
                     if (c.canReconnect)
                       TextButton(onPressed: c.reconnect, child: const Text('Reconnect now'))
+                    else if (c.seatLost)
+                      TextButton(onPressed: () => goHome(context), child: const Text('Main menu'))
                     else
                       const SizedBox.shrink(),
                   ],

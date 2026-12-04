@@ -41,6 +41,9 @@ abstract class MatchSession extends ChangeNotifier {
   bool get canRestart => false;
   void restart() {}
 
+  /// Online: this device no longer holds a seat in the match (it left, or the room closed).
+  bool get seatLost => false;
+
   /// Online: the connection is down and [reconnect] may bring it back.
   bool get canReconnect => false;
   void reconnect() {}

@@ -120,6 +120,7 @@ class NetSession extends MatchSession {
         NetStatus.connecting || NetStatus.reconnecting => 'Connection lost. Reconnecting…'
             '${botPlaying ? ' A bot is covering your seat.' : ''}',
         NetStatus.closed when code != null && !_left => 'Disconnected from the server.',
+        _ when _left && code != null => 'This seat is no longer yours.',
         _ => botPlaying ? 'A bot played your seat while you were away.' : null,
       };
 
@@ -141,6 +142,7 @@ class NetSession extends MatchSession {
   String? get token => _token;
 
   /// The seat is gone: the player left, or the server gave it away.
+  @override
   bool get seatLost => _left;
 
   void start() => _send({'type': 'start'});
