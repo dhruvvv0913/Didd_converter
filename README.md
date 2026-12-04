@@ -107,6 +107,14 @@ bots have already played up to round 5's Act phase.
   - public evidence on player cards, in the Accuse dialog and in the vote prompt;
   - online updates that send only new log lines;
   - saved replays of real matches, summarized by `simulator --real`;
-  - free-hosting notes (above).
+  - free-hosting notes (above), with a quick tunnel tested end to end;
+  - online **Play again** at the same table;
+  - sound effects (synthesized by `apps/client/tool/make_sounds.dart`) and vibration on phones;
+  - the map flashes tiles a strike just hurt;
+  - settings remembered on the device (name, tips, sound, tutorial progress);
+  - a bigger-panel toggle on phones;
+  - server limits on message size, message rate and rooms per connection;
+  - a protocol version check, so an outdated app is told to reload;
+  - no service worker, so players never get a stale copy of the web app.
 
   Next: real play-tests with friends.
