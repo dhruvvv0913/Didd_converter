@@ -10,6 +10,7 @@ export 'src/core/hex.dart';
 export 'src/core/resources.dart';
 export 'src/core/rng.dart';
 export 'src/engine/engine.dart' show Engine, IllegalActionException;
+export 'src/engine/highlights.dart';
 export 'src/engine/invariants.dart';
 export 'src/engine/map_gen.dart';
 export 'src/engine/queries.dart';

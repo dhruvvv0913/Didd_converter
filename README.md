@@ -115,6 +115,9 @@ bots have already played up to round 5's Act phase.
   - a bigger-panel toggle on phones;
   - server limits on message size, message rate and rooms per connection;
   - a protocol version check, so an outdated app is told to reload;
-  - no service worker, so players never get a stale copy of the web app.
+  - no service worker, so players never get a stale copy of the web app;
+  - end-of-match highlights (darkest round, island defender, busiest trader);
+  - online play keeps reconnecting through a phone's sleep (about 20 minutes) and reconnects
+    as soon as the app is back on screen.
 
   Next: real play-tests with friends.

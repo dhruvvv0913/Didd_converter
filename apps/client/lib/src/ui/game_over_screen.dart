@@ -120,6 +120,7 @@ class GameOverScreen extends StatelessWidget {
                   score: r.scores[p.id] ?? scoreFor(state, p.id),
                   won: r.winners.contains(p.id),
                 ),
+              _Highlights(state: state),
               const SizedBox(height: 8),
               Text(
                 'Seed ${state.config.seed}',
@@ -161,6 +162,50 @@ class GameOverScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Talking points for the table: the worst round and who stood out.
+class _Highlights extends StatelessWidget {
+  const _Highlights({required this.state});
+
+  final GameState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = matchHighlights(state);
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Highlights', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          for (final h in items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                  width: 22,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: h.players.isEmpty
+                        ? const Icon(Icons.waves, size: 14, color: Colors.white54)
+                        : CircleAvatar(radius: 6, backgroundColor: Style.player(h.players.first)),
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: '${h.title}. ', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    TextSpan(text: h.text),
+                  ])),
+                ),
+              ]),
+            ),
+        ]),
       ),
     );
   }

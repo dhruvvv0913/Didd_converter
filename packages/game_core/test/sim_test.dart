@@ -58,6 +58,25 @@ void main() {
       expect(GameAction.fromJson(a.toJson()).toJson(), a.toJson());
     }
   });
+
+  test('end-of-match highlights match the public record', () {
+    for (var seed = 1; seed <= 12; seed++) {
+      final r = play(seed, 4, (_) => BotKind.heuristic);
+      final s = r.state;
+      final h = matchHighlights(s);
+      expect(h, isNotEmpty, reason: 'seed $seed');
+      // The Collapse the log reports adds up to the final Collapse, less any Rites of Restoration.
+      final added = collapseByRound(s).values.fold(0, (a, b) => a + b);
+      expect(added, greaterThanOrEqualTo(s.collapse), reason: 'seed $seed');
+      final trader = h.where((x) => x.title == 'Busiest trader').firstOrNull;
+      if (trader != null) {
+        final most = s.players.map((p) => p.tradesCompleted).reduce((a, b) => a > b ? a : b);
+        for (final id in trader.players) {
+          expect(s.players[id].tradesCompleted, most);
+        }
+      }
+    }
+  });
 }
 
 /// Recorded on the Dart VM; must be identical when compiled to JavaScript.
