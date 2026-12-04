@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:game_core/game_core.dart';
 
 import 'dart:async';
@@ -71,6 +72,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       if (mounted) showError(context, e);
     });
     _sounds = MatchSounds(c);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateTitle();
+    });
     // Phones put the browser or app to sleep; on waking, reconnect at once instead of waiting.
     _lifecycle = AppLifecycleListener(onResume: () {
       if (c.canReconnect) c.reconnect();
@@ -94,6 +98,21 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   /// Online Act phase: sends queued orders just before time runs out (see [_armAutoSubmit]).
   Timer? _autoSubmit;
   DateTime? _autoSubmitFor;
+
+  bool? _titleSaysYourMove;
+
+  /// Online, the browser tab (or app switcher) says when it is this player's move, so someone
+  /// who looked away while others trade knows to come back.
+  void _updateTitle({bool reset = false}) {
+    if (!c.isOnline) return;
+    final yourMove = !reset && !c.view.state.isOver && viewerNeedsInput(c);
+    if (yourMove == _titleSaysYourMove) return;
+    _titleSaysYourMove = yourMove;
+    SystemChrome.setApplicationSwitcherDescription(ApplicationSwitcherDescription(
+      label: yourMove ? 'Your move · Stormbound Isles' : 'Stormbound Isles',
+      primaryColor: 0xFF00695C,
+    ));
+  }
 
   /// When the phase timer is about to end the Act phase, orders still sitting in the list would
   /// count as a pass. Send them instead: they are what the player meant to do.
@@ -142,6 +161,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     }
     _sounds.react();
     _armAutoSubmit();
+    _updateTitle();
     final s = c.view.state;
     final prev = _prevState;
     _prevState = s;
@@ -166,6 +186,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     c.removeListener(_onSessionChange);
     _saveTimer?.cancel();
     _autoSubmit?.cancel();
+    _updateTitle(reset: true);
     // After this frame: the home screen listens to the save, and the tree is locked now.
     if (!_left) scheduleMicrotask(_autosave);
     if (widget.session == null || widget.ownsSession) c.dispose();
