@@ -232,6 +232,13 @@ class _ScoreCard extends StatelessWidget {
                 'Objective: ${p.objective!.label} (${p.objective!.description}) ${score.objective > 0 ? '✓' : '✗'}',
                 style: const TextStyle(fontSize: 12, color: Colors.white70),
               ),
+            if (salvager && !won)
+              Text(
+                state.result?.collapsed ?? false
+                    ? 'Exposed, so the collapse did not count for them.'
+                    : 'The Salvager wins only if the island collapses, so Legacy does not count for them.',
+                style: const TextStyle(fontSize: 12, color: Colors.redAccent),
+              ),
           ],
         ),
       ),
