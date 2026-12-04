@@ -12,19 +12,26 @@ Hex? _hex(Object? o) => o == null ? null : Hex.fromJson(o as List<dynamic>);
 
 /// Settings fixed at the start of a match.
 class GameConfig {
-  GameConfig({required this.seed, required this.playerNames});
+  GameConfig({required this.seed, required this.playerNames, bool? relevantDisasters})
+      : relevantDisasters = relevantDisasters ?? Rules.relevantDisastersByDefault(playerNames.length);
 
   factory GameConfig.fromJson(Map<String, dynamic> j) => GameConfig(
         seed: j['seed'] as int,
         playerNames: [for (final n in j['players'] as List<dynamic>) n as String],
+        // Matches saved before this setting existed used the full deck.
+        relevantDisasters: j['relevantDisasters'] as bool? ?? false,
       );
 
   final int seed;
   final List<String> playerNames;
 
+  /// The disaster deck holds only disasters that a faction in play profits from or fears
+  /// (GDD 9.1). Their defenses are the only ones built, plus the Sea Wall for the Tide Rise.
+  final bool relevantDisasters;
+
   int get playerCount => playerNames.length;
 
-  Map<String, Object?> toJson() => {'seed': seed, 'players': playerNames};
+  Map<String, Object?> toJson() => {'seed': seed, 'players': playerNames, 'relevantDisasters': relevantDisasters};
 }
 
 class Tile {

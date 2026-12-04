@@ -26,10 +26,26 @@ GameState _newGame(GameConfig config) {
 }
 
 /// Rounds 3-12 each get a card; two random cards from rounds 4-12 are secretly Ominous.
-Map<int, DisasterCard> _buildSchedule(Rng rng) {
+/// With fewer than seven [types], a pile repeats them (each type once before any repeats),
+/// never the same type twice in a row.
+Map<int, DisasterCard> _buildSchedule(Rng rng, [List<DisasterType> types = DisasterType.values]) {
+  // Cards are drawn from the end of a pile, so later batches go in front.
   List<DisasterCard> pile(int severity) {
-    final cards = [for (final t in DisasterType.values) DisasterCard(t, severity)];
-    rng.shuffle(cards);
+    final need = [
+      for (var r = 1; r <= Rules.totalRounds; r++)
+        if (Rules.severityForRound(r) == severity) r,
+    ].length;
+    var cards = <DisasterCard>[];
+    do {
+      final batch = [for (final t in types) DisasterCard(t, severity)];
+      rng.shuffle(batch);
+      if (cards.isNotEmpty && batch.length > 1 && batch.last.type == cards.first.type) {
+        final first = batch.first;
+        batch[0] = batch.last;
+        batch[batch.length - 1] = first;
+      }
+      cards = [...batch, ...cards];
+    } while (cards.length < need);
     return cards;
   }
 
@@ -72,7 +88,16 @@ void _pickFaction(_Ctx c, int player, Faction faction) {
   s.players[player].faction = faction;
   c.log('draft', '${c.name(player)} leads the ${faction.label}.');
   s.draftIndex++;
-  if (s.draftIndex >= s.playerCount) _dealObjectives(c);
+  if (s.draftIndex >= s.playerCount) {
+    // Only now is it known which disasters matter to the factions at the table.
+    final inPlay = disastersInPlay(s);
+    if (inPlay.length < DisasterType.values.length) {
+      s.schedule = _buildSchedule(c.rng, [for (final t in DisasterType.values) if (inPlay.contains(t)) t]);
+      c.log('setup', 'Disasters on this island: ${inPlay.map((t) => t.label).join(', ')}. '
+          'The others cannot strike, and their defenses are not needed.');
+    }
+    _dealObjectives(c);
+  }
 }
 
 void _dealObjectives(_Ctx c) {

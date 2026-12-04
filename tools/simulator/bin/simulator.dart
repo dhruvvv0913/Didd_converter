@@ -22,6 +22,8 @@ Options:
   --replay FILE     re-run a saved replay and print its log
   --real DIR        summarize real matches the server saved (replays of online games)
   --no-invariants   skip invariant checks (faster)
+  --relevant on|off only the disasters the factions in play profit from or fear
+                    (default: the rules' default, on for 3 players)
 ''';
 
 void main(List<String> argv) {
@@ -46,6 +48,7 @@ void main(List<String> argv) {
   final outDir = args['out'] ?? 'sim_out';
   final watch = args.containsKey('watch');
   final verify = !args.containsKey('no-invariants');
+  final relevant = switch (args['relevant']) { 'on' => true, 'off' => false, _ => null };
 
   var failures = 0;
   for (final n in counts) {
@@ -53,7 +56,8 @@ void main(List<String> argv) {
     final clock = Stopwatch()..start();
     for (var i = 0; i < games; i++) {
       final gameSeed = seed + i;
-      final config = GameConfig(seed: gameSeed, playerNames: [for (var p = 0; p < n; p++) 'Bot ${p + 1}']);
+      final config = GameConfig(
+          seed: gameSeed, playerNames: [for (var p = 0; p < n; p++) 'Bot ${p + 1}'], relevantDisasters: relevant);
       final bots = [
         for (var p = 0; p < n; p++)
           switch (botArg) {
@@ -108,7 +112,7 @@ Map<String, String?> _parse(List<String> argv) {
     final a = argv[i];
     if (!a.startsWith('--')) continue;
     final key = a.substring(2);
-    final takesValue = const {'games', 'players', 'seed', 'bot', 'out', 'replay', 'real'}.contains(key);
+    final takesValue = const {'games', 'players', 'seed', 'bot', 'out', 'replay', 'real', 'relevant'}.contains(key);
     out[key] = takesValue && i + 1 < argv.length ? argv[++i] : null;
   }
   return out;
@@ -239,6 +243,7 @@ class _Stats {
   final factionGoals = <Faction, int>{};
   final winningLegacy = <int>[];
   final projectLevels = <ProjectType, int>{};
+  final projectGames = <ProjectType, int>{};
   int objectivesMet = 0;
   int goalsMet = 0;
   int seats = 0;
@@ -295,6 +300,8 @@ class _Stats {
       if (e.kind == 'storage') discarded += _bagTotal(e.text);
     }
     for (final proj in s.projects.values) {
+      if (!projectInPlay(s, proj.type)) continue;
+      projectGames[proj.type] = (projectGames[proj.type] ?? 0) + 1;
       projectLevels[proj.type] = (projectLevels[proj.type] ?? 0) + proj.trueLevel;
     }
     final leaders = t.leadersAfterRound6;
@@ -341,9 +348,11 @@ class _Stats {
           '${seatsF == 0 ? '  n/a' : '${(100 * wins / seatsF).toStringAsFixed(1).padLeft(5)}%'}   '
           'goal ${_pct(factionGoals[f] ?? 0, seatsF)}');
     }
-    out.writeln('Average true project level at the end:');
+    out.writeln('Average true project level at the end (matches where it was needed):');
     for (final p in ProjectType.values) {
-      out.writeln('  ${p.label.padRight(16)} ${((projectLevels[p] ?? 0) / (ok == 0 ? 1 : ok)).toStringAsFixed(2)}');
+      final g = projectGames[p] ?? 0;
+      out.writeln('  ${p.label.padRight(16)} ${g == 0 ? ' n/a' : ((projectLevels[p] ?? 0) / g).toStringAsFixed(2)}'
+          '${g == ok ? '' : '   (needed in ${_pct(g, ok)} of matches)'}');
     }
     stdout.write(out);
   }

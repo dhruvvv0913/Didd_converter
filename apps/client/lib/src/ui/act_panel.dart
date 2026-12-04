@@ -234,7 +234,7 @@ class ActPanel extends StatelessWidget {
         for (final t in ProjectType.values)
           if (s.current == null || t != ProjectType.forDisaster(s.current!.card.type)) t,
       ])
-        if (s.projects[type]!.pledgedLevel < ProjectType.maxLevel) _PledgeRow(view: view, type: type, left: left, onAdd: onAdd),
+        if (projectInPlay(s, type) && s.projects[type]!.pledgedLevel < ProjectType.maxLevel) _PledgeRow(view: view, type: type, left: left, onAdd: onAdd),
     ]);
   }
 

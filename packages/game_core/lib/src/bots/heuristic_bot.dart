@@ -453,7 +453,7 @@ class HeuristicBot extends Bot {
       final done = <ProjectType>{};
       for (final type in order) {
         if (excess <= 0) break;
-        if (!done.add(type)) continue;
+        if (!done.add(type) || !projectInPlay(s, type)) continue;
         if (salvager && (type == defense?.type || upcoming.contains(type))) continue;
         final proj = s.projects[type]!;
         if (proj.pledgedLevel >= ProjectType.maxLevel) continue;

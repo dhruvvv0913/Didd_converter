@@ -84,6 +84,20 @@ ResourceBag outpostCostFor(GameState s, int player, Hex h) {
 
 bool abilityAvailable(GameState s, int player) => s.players[player].abilityEra != s.era;
 
+/// Disasters that can strike this island. With [GameConfig.relevantDisasters], once the draft
+/// is over, only those some faction in play profits from or fears; otherwise all seven.
+Set<DisasterType> disastersInPlay(GameState s) {
+  if (!s.config.relevantDisasters || s.players.any((p) => p.faction == null)) return DisasterType.values.toSet();
+  return {
+    for (final p in s.players) ...p.faction!.thrives,
+    for (final p in s.players) p.faction!.fears,
+  };
+}
+
+/// Whether the island needs [type]. The Sea Wall always counts: level 2 stops the Tide Rise.
+bool projectInPlay(GameState s, ProjectType type) =>
+    type == ProjectType.seaWall || disastersInPlay(s).contains(type.protects);
+
 /// Chain reaction: extra Severity when [type] strikes right after a related disaster.
 int chainBonus(GameState s, DisasterType type) {
   final prev = s.previousStrike;

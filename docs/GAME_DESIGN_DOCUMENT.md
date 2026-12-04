@@ -368,6 +368,13 @@ Votes are **public**, and the accuser automatically votes Yes.
 - Each of the **7 types** has **3 cards**, at Severity **S1, S2 and S3** (21 cards in total).
 - The cards are split into three piles by Severity and shuffled with the match seed.
 - At the start of the game, **2 random cards** from the S2 and S3 piles are secretly marked **Ominous** (+1 Severity, revealed at the Strike).
+- **3 players: only relevant disasters** (adopted 4 December 2026 at the designers' request).
+  - After the faction draft, the deck holds only the disasters that a faction in play **profits from or fears**. Any three factions touch 4–6 of the 7 types.
+  - A pile with fewer than 7 types uses each type once before repeating any, and never deals the same disaster twice in a row.
+  - Defenses against disasters that can't strike can't be pledged to and are hidden, so they give no Honor. The **Sea Wall always counts**, because its level 2 stops the Tide Rise.
+  - Every disaster now matters to someone at the table, and every faction keeps its Fear.
+  - It's a match setting (`GameConfig.relevantDisasters`, on by default for 3 players, off for 4–5), saved in each replay. Matches saved before it existed replay with the full deck.
+  - Simulator results are in section 19.
 
 | Era | Rounds | Disasters |
 |---|---|---|
@@ -616,7 +623,7 @@ Since December 2026 the bots no longer waste their late-game surplus, and no lon
 | Trades per player per match | 13.0 | 13.7 | 13.1 | |
 | Production lost to storage | 1.6% | 3.5% | 5.6% | |
 
-(Measured with Deepminers' Coal at 3-for-1, adopted the same day.)
+(Measured with Deepminers' Coal at 3-for-1, adopted the same day. The 3-player column uses the full deck. With the 3-player relevant-disasters rule adopted later that day (section 9.1), the 3-player numbers are: collapse 23.2%, Salvager 38.8% ✅, factions 28.6–39.1%; details in section 19.)
 
 The outliers were the **Deepminers** (42.9% / 38.8% / 25.8%): they traded Coal at 2-for-1, and Coal is the resource everyone has too much of late in a match. **Adopted (December 2026):** Deepminers now trade Coal at the normal 3-for-1 (section 19).
 
@@ -809,7 +816,22 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   - **Fly.io** has no free tier for new accounts any more.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
 - [ ] **Snowballing:** the round-6 Legacy leader wins 60% of 3-player and 54% of 4-player games (45% with 5; target < 45%; simulator, 1,000 matches each, December 2026). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count. Tried and rejected (simulator, 1,000 matches per size, today's bots): **extra production for the player(s) with the fewest buildings** (+1 or +2 a round from round 2). The round-6 leader still wins 60% / 50–53% (3 / 4 players), while collapses fall to 13–19%: the extra goes into defenses, not into catching up. A lead at round 6 is mostly buildings, and Legacy from buildings lasts, so catch-up probably has to touch Legacy or building costs, not resources. The < 45% target may also be strict for a 12-round game.
-- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target; 44.2% with today's bots). Simulator experiments, 1,000 three-player games each, not adopted:
+- [x] **3 players: only relevant disasters** (the designers' idea, adopted 4 December 2026; section 9.1). Simulator, 1,000 three-player matches on the same seeds, today's bots:
+
+  | | Full deck | Relevant disasters only | Relevant only + Collapse limit 14 |
+  |---|---|---|---|
+  | Island collapsed (target 25–35%) | 27.8% | 23.2% | 29.1% |
+  | Salvager won, when present (target 30–40%) | 47.3% ⚠️ | **38.8% ✅** | 47.3% ⚠️ |
+  | Faction win rates (fair 33%) | 28.1–42.4% | **28.6–39.1%** | 28.4–38.1% |
+  | Won by Honor | 4.8% | 3.0% | 4.5% |
+  | Winning Legacy | 34.7 | 32.9 | 33.1 |
+  | Round-6 leader won | 57.3% | 58.3% | 57.0% |
+
+  - The rule fixes the long-standing 3-player Salvager problem (below) and evens out the factions, especially the Mariners (42% → 39%).
+  - Collapses fall slightly below target, because fewer defenses need funding.
+  - A 3-player Collapse limit of 14 brings collapses back to 29% but undoes the Salvager fix, so the limit stays **15**.
+  - Production lost to storage rises from 1.6% to 2.8%, since there are fewer projects to pour surplus into.
+- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target; 44.2% with today's bots). *Largely solved by the relevant-disasters rule above (38.8%); re-check after real play-tests.* Simulator experiments, 1,000 three-player games each, not adopted:
   - Note: "a vote passes with 1 Yes plus the accuser" is already the rule, because the accuser is one of the 2 voters and votes Yes automatically. The real alternative is **ties pass** (the accuser's Yes alone exposes). With bots it changes **nothing**: bots read the same public evidence, so the second voter always agrees. Only play-tests can judge it.
   - **Omen once per game** (instead of once per era) in 3-player games: Salvager wins 39.7% ✓, but collapses fall to 21% (target 25–35%) and Honor wins to 1.7%.
   - Omen once per game **plus** a 3-player Collapse limit of 14: collapses 26.6% ✓, but the Salvager is back to 49.6%.

@@ -167,7 +167,18 @@ class IslandPanel extends StatelessWidget {
       ],
       SectionTitle('Shared defenses',
           trailing: Text(s.observatory == null ? 'No Observatory yet' : 'Observatory: ${s.players[s.observatoryOwner!].name}')),
-      for (final type in ProjectType.values) _ProjectCard(state: s, type: type),
+      for (final type in ProjectType.values)
+        if (projectInPlay(s, type)) _ProjectCard(state: s, type: type),
+      if (disastersInPlay(s).length < DisasterType.values.length)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            'Only ${disastersInPlay(s).map((t) => t.label).join(', ')} can strike this island: the disasters '
+            'your factions profit from or fear. The other defenses are not needed (the Sea Wall always is: '
+            'level 2 stops the Tide Rise).',
+            style: const TextStyle(fontSize: 12, color: Colors.white60),
+          ),
+        ),
     ]);
   }
 }

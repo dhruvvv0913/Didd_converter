@@ -51,6 +51,7 @@ String? _validateSubmitAct(GameState s, SubmitAct a) {
 
 String? _validateContribution(GameState s, ProjectType type, ResourceBag bag) {
   if (bag.isEmpty || bag.hasNegative) return 'choose what to contribute';
+  if (!projectInPlay(s, type)) return 'the ${type.label} is not needed: no ${type.protects.label} can strike this island';
   final proj = s.projects[type]!;
   if (proj.pledgedLevel >= ProjectType.maxLevel) return 'the ${type.label} is already complete';
   final cost = Rules.projectCost(type, proj.pledgedLevel);

@@ -140,6 +140,10 @@ abstract final class Rules {
   static const int ominousCards = 2;
   static const int scavengeMax = 3;
 
+  /// Whether new matches use only the disasters some faction in play profits from or fears
+  /// ([GameConfig.relevantDisasters]). Asked for by the designers for 3 players (December 2026).
+  static bool relevantDisastersByDefault(int players) => players == 3;
+
   /// Severity pile drawn from in [round], or null if no disaster that round.
   static int? severityForRound(int round) =>
       round <= 2 ? null : (round == 3 ? 1 : (round <= 8 ? 2 : 3));

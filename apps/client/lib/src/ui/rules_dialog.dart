@@ -42,7 +42,9 @@ class RulesDialog extends StatelessWidget {
       'Shared defenses',
       'Seven projects each blunt one disaster: Sea Wall (Flood), Lava Channels (Volcano), Storm Shelters (Cyclone), '
           'Firebreaks (Wildfire), Hospital (Plague), Granary (Drought), Deep Foundations (Earthquake). Each has 2 '
-          'levels. Pledging earns Honor (1 per basic resource, 2 per Obsidian) and the top contributor gets a bonus.',
+          'levels. Pledging earns Honor (1 per basic resource, 2 per Obsidian) and the top contributor gets a bonus. '
+          'With 3 players, only the disasters your factions profit from or fear can strike, so only their '
+          'defenses (and the Sea Wall) are built.',
     ),
     (
       'Legacy',
