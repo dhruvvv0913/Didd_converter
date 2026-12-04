@@ -254,6 +254,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           onAccuse: (target) => _confirmAccuse(view, target),
           onVote: (yes) => showError(context, perform(CastVote(view.viewer, yes: yes))),
           chat: c.hasChat ? ChatPanel(session: c, me: view.viewer) : null,
+          seats: c.seatInfo,
           trailing: wide
               ? null
               : IconButton(
@@ -458,7 +459,10 @@ class _Panels extends StatelessWidget {
     this.chat,
     this.unreadChat = 0,
     this.trailing,
+    this.seats = const [],
   });
+
+  final List<SeatInfo> seats;
 
   final Widget? chat;
 
@@ -515,7 +519,7 @@ class _Panels extends StatelessWidget {
           actions,
           YouPanel(view: view),
           IslandPanel(view: view),
-          PlayersPanel(view: view, handSizes: view.handSizes, onAccuse: onAccuse, onVote: onVote),
+          PlayersPanel(view: view, handSizes: view.handSizes, onAccuse: onAccuse, onVote: onVote, seats: seats),
           LogPanel(view: view),
           ?chat,
         ]),

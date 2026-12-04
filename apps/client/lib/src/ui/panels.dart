@@ -229,9 +229,19 @@ class _ProjectCard extends StatelessWidget {
 
 /// Everyone at the table, plus accusations and votes.
 class PlayersPanel extends StatelessWidget {
-  const PlayersPanel({super.key, required this.view, required this.handSizes, required this.onAccuse, required this.onVote});
+  const PlayersPanel({
+    super.key,
+    required this.view,
+    required this.handSizes,
+    required this.onAccuse,
+    required this.onVote,
+    this.seats = const [],
+  });
 
   final PlayerView view;
+
+  /// Online: who is a bot and who is connected (empty offline).
+  final List<SeatInfo> seats;
   final Map<int, int> handSizes;
   final ValueChanged<int> onAccuse;
   final ValueChanged<bool> onVote;
@@ -292,6 +302,13 @@ class PlayersPanel extends StatelessWidget {
                 if (p.infected) _tag(Icons.coronavirus, 'Infected', color: Colors.lightGreenAccent),
                 if (p.exposed) _tag(Icons.visibility, 'EXPOSED Salvager', color: Colors.redAccent),
                 if (p.cleared) _tag(Icons.verified, 'Proven loyal', color: Colors.lightBlueAccent),
+                if (p.id < seats.length)
+                  switch (seats[p.id]) {
+                    SeatInfo(status: SeatStatus.human, connected: true) =>
+                      _tag(Icons.wifi, 'Online', color: Colors.lightGreenAccent),
+                    SeatInfo(status: SeatStatus.human) => _tag(Icons.wifi_off, 'Offline: a bot steps in', color: Colors.orangeAccent),
+                    _ => _tag(Icons.smart_toy, 'Bot'),
+                  },
                 if (s.phase == Phase.negotiate && p.ready) _tag(Icons.check, 'Ready'),
                 if (s.phase == Phase.act && s.submittedActs.containsKey(p.id)) _tag(Icons.check, 'Orders in'),
                 if (isTradeBlocked(s, p.id) && s.phase == Phase.negotiate) _tag(Icons.block, 'Can\'t trade'),
