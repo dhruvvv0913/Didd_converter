@@ -282,7 +282,7 @@ class NetSession extends MatchSession {
           _channel?.sink.close();
         } else if (message == 'That seat is no longer available.') {
           _left = true;
-          _errors.add('Your seat was given away. You can watch the end from the main menu.');
+          _errors.add('This seat is no longer yours: the room has closed, or you left it. Start or join another game from the main menu.');
         } else {
           _errors.add(message);
         }
