@@ -107,6 +107,9 @@ class NetSession extends MatchSession {
   PlayerView get view => _view!;
 
   @override
+  bool get hasView => _view != null;
+
+  @override
   int get viewer => seat ?? 0;
 
   @override

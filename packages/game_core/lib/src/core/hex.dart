@@ -2,7 +2,9 @@
 class Hex implements Comparable<Hex> {
   const Hex(this.q, this.r);
 
-  factory Hex.fromJson(List<dynamic> json) => Hex(json[0] as int, json[1] as int);
+  /// Accepts `-0.0` too: in a web build every number is a JavaScript double, and a
+  /// rounded or negated 0 can become -0, which the web's JSON encoder writes as `-0.0`.
+  factory Hex.fromJson(List<dynamic> json) => Hex((json[0] as num).toInt(), (json[1] as num).toInt());
 
   final int q;
   final int r;
@@ -45,7 +47,8 @@ class Hex implements Comparable<Hex> {
     return out;
   }
 
-  List<int> toJson() => [q, r];
+  /// `x == 0 ? 0 : x` turns a web build's -0 into a plain 0 (see [Hex.fromJson]).
+  List<int> toJson() => [q == 0 ? 0 : q, r == 0 ? 0 : r];
 
   @override
   int compareTo(Hex other) => q != other.q ? q.compareTo(other.q) : r.compareTo(other.r);

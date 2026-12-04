@@ -9,6 +9,9 @@ abstract class MatchSession extends ChangeNotifier {
   PlayerView get view;
   int get viewer => view.viewer;
 
+  /// False only online in the lobby, before the first [view] arrives.
+  bool get hasView => true;
+
   /// Bots or the server are working; the UI shows a small spinner.
   bool get busy;
 

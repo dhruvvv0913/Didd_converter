@@ -14,7 +14,7 @@ sealed class GameAction {
   Map<String, Object?> toJson();
 
   static GameAction fromJson(Map<String, dynamic> j) {
-    int p() => j['player'] as int;
+    int p() => jsonInt(j['player']);
     Hex h(String k) => Hex.fromJson(j[k] as List<dynamic>);
     ResourceBag bag(String k) => ResourceBag.fromJson((j[k] as Map).cast<String, dynamic>());
     return switch (j['type'] as String) {
@@ -22,29 +22,29 @@ sealed class GameAction {
       'pickFaction' => PickFaction(p(), Faction.values.byName(j['faction'] as String)),
       'keepObjective' => KeepObjective(p(), Objective.values.byName(j['objective'] as String)),
       'placeStart' => PlaceStart(p(), h('hex')),
-      'steer' => Steer(p(), j['shift'] as int),
+      'steer' => Steer(p(), jsonInt(j['shift'])),
       'gust' => Gust(p(), h('from'), h('to')),
-      'quarantine' => Quarantine(p(), j['target'] as int),
+      'quarantine' => Quarantine(p(), jsonInt(j['target'])),
       'proclaim' => Proclaim(p()),
       'proposeTrade' => ProposeTrade(
           p(),
-          to: j['to'] as int,
+          to: jsonInt(j['to']),
           give: bag('give'),
           get: bag('get'),
-          giveCures: j['giveCures'] as int? ?? 0,
-          getCures: j['getCures'] as int? ?? 0,
+          giveCures: jsonIntOr(j['giveCures'], 0),
+          getCures: jsonIntOr(j['getCures'], 0),
           smuggle: j['smuggle'] as bool? ?? false,
           forecast: j['forecast'] as bool? ?? false,
         ),
-      'acceptTrade' => AcceptTrade(p(), j['offer'] as int),
-      'cancelTrade' => CancelTrade(p(), j['offer'] as int),
+      'acceptTrade' => AcceptTrade(p(), jsonInt(j['offer'])),
+      'cancelTrade' => CancelTrade(p(), jsonInt(j['offer'])),
       'marketTrade' => MarketTrade(
           p(),
           give: Resource.values.byName(j['give'] as String),
           get: Resource.values.byName(j['get'] as String),
         ),
       'sellObsidian' => SellObsidian(p(), bag('get')),
-      'accuse' => Accuse(p(), j['target'] as int),
+      'accuse' => Accuse(p(), jsonInt(j['target'])),
       'vote' => CastVote(p(), yes: j['yes'] as bool),
       'ready' => Ready(p()),
       'submitAct' => SubmitAct(p(), [
@@ -289,7 +289,7 @@ sealed class ActOrder {
       'restore' => const Restore(),
       'useCure' => const UseCure(),
       'hospitalCure' => HospitalCure(bag()),
-      'brew' => Brew(j['count'] as int),
+      'brew' => Brew(jsonInt(j['count'])),
       'controlledBurn' => ControlledBurn(h()),
       'omen' => const CastOmen(),
       'rottenPledge' => RottenPledge(pt(), bag()),
@@ -419,3 +419,8 @@ class CastOmen extends ActOrder {
   @override
   Map<String, Object?> toJson() => {'type': type};
 }
+
+/// Reads a whole number from decoded JSON. A web build sends every number as a JavaScript
+/// double, and a computed 0 may arrive as `-0.0`, which a plain `as int` would refuse.
+int jsonInt(Object? v) => (v as num).toInt();
+int jsonIntOr(Object? v, int fallback) => v == null ? fallback : jsonInt(v);

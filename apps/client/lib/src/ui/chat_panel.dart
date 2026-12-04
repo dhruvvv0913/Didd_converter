@@ -34,13 +34,14 @@ class _ChatPanelState extends State<ChatPanel> {
 
   /// One-tap messages: typing on a phone in the middle of a round is slow.
   List<String> _quick() {
-    final s = widget.session.view.state;
+    // In the online lobby there is no match yet.
+    final s = widget.session.hasView ? widget.session.view.state : null;
     return [
       'Anyone trading?',
       'Deal!',
       'No thanks.',
       'Thanks!',
-      if (s.current case final cur? when s.phase == Phase.negotiate || s.phase == Phase.act)
+      if (s?.current case final cur? when s!.phase == Phase.negotiate || s.phase == Phase.act)
         'Pledge to ${ProjectType.forDisaster(cur.card.type).label} this round!',
       'Who is the Salvager?',
       'Not me!',

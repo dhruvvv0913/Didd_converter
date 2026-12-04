@@ -20,7 +20,7 @@ class ResourceBag {
 
   factory ResourceBag.fromJson(Map<String, dynamic> json) {
     final b = ResourceBag();
-    json.forEach((k, v) => b[Resource.values.byName(k)] = v as int);
+    json.forEach((k, v) => b[Resource.values.byName(k)] = (v as num).toInt());
     return b;
   }
 
