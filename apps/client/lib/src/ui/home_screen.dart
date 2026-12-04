@@ -22,6 +22,9 @@ class _HomeScreenState extends State<HomeScreen> {
   int players = 4;
   int humans = 2;
   final seedField = TextEditingController();
+
+  /// Pass & play: the people sharing the device.
+  final humanFields = [for (var i = 0; i < Rules.maxPlayers; i++) TextEditingController()];
   final nameField = TextEditingController(text: Prefs.nameOr('You'));
 
   /// The typed name (remembered for next time), or [fallback].
@@ -35,6 +38,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     seedField.dispose();
+    for (final f in humanFields) {
+      f.dispose();
+    }
     nameField.dispose();
     super.dispose();
   }
@@ -68,7 +74,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = _name('You');
     final setup = mode == _Mode.solo
         ? MatchSetup.solo(players: players, seed: seed, name: name)
-        : MatchSetup.passAndPlay(humans: humans.clamp(2, players), players: players, seed: seed);
+        : MatchSetup.passAndPlay(
+            humans: humans.clamp(2, players),
+            players: players,
+            seed: seed,
+            humanNames: [for (final f in humanFields) f.text],
+          );
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GameScreen(setup: setup)));
   }
 
@@ -177,6 +188,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     selected: {humans.clamp(2, players)},
                     onSelectionChanged: (v) => setState(() => humans = v.first),
                   ),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (var i = 0; i < humans.clamp(2, players); i++)
+                      SizedBox(
+                        width: 150,
+                        child: TextField(
+                          controller: humanFields[i],
+                          textCapitalization: TextCapitalization.words,
+                          maxLength: 16,
+                          decoration: InputDecoration(
+                            labelText: 'Player ${i + 1}',
+                            hintText: 'Name',
+                            counterText: '',
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                  ]),
                 ],
                 const SizedBox(height: 16),
                 TextField(

@@ -108,4 +108,9 @@ void main() {
     final broken = c.saveJson().replaceFirst('"seed":5', '"seed":6'); // a different island
     expect(GameController.restore(broken), isNull);
   });
+
+  test('pass and play uses the typed names, and fills blanks', () {
+    final setup = MatchSetup.passAndPlay(humans: 3, players: 4, seed: 1, humanNames: ['Asha', ' ', 'Ben ']);
+    expect(setup.names, ['Asha', 'Player 2', 'Ben', 'Kai (bot)']);
+  });
 }

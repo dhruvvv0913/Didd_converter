@@ -45,10 +45,19 @@ class MatchSetup {
       );
 
   /// Several humans sharing one device; any remaining seats are bots.
-  factory MatchSetup.passAndPlay({required int humans, required int players, required int seed}) => MatchSetup(
+  factory MatchSetup.passAndPlay({
+    required int humans,
+    required int players,
+    required int seed,
+    List<String> humanNames = const [],
+  }) =>
+      MatchSetup(
         seed: seed,
         names: [
-          for (var i = 0; i < players; i++) i < humans ? 'Player ${i + 1}' : _botNames[i - humans],
+          for (var i = 0; i < players; i++)
+            i < humans
+                ? (i < humanNames.length && humanNames[i].trim().isNotEmpty ? humanNames[i].trim() : 'Player ${i + 1}')
+                : _botNames[i - humans],
         ],
         seats: [for (var i = 0; i < players; i++) i < humans ? SeatKind.human : SeatKind.bot],
       );
