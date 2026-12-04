@@ -756,7 +756,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 7. Projects panel: pledged progress for all 7 projects
 8. Chat (public and whispers) and the accusation vote dialog
 9. Strike animation and summary
-10. End-of-match reveal and stats
+10. End-of-match reveal and stats, with highlights (the round Collapse rose most, the biggest pledger, the busiest trader, the most Honor earned, the most buildings lost)
 11. Tutorial (solo, scripted seed)
 
 ---
@@ -768,7 +768,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 | **M0: Rules engine** ✅ | `game_core` with **all** content (5 factions, 7 disasters, combos, Observatory, Salvager, accusations, objectives), player views, bots, simulator, replays, tests | A full bot-only game runs in the terminal. *Done: 84 tests, 6,000+ simulated matches with no crashes or broken invariants.* |
 | **M1: Offline prototype** ✅ | Flutter app with a simple board, solo vs bots and pass-and-play | You two can play against bots. *Done: every phase playable on web and Android builds; the app runs the same engine and bots as the simulator; widget tests play full matches through the UI on phone and desktop sizes.* |
 | **M2: Online** ✅ | Server, room codes, simultaneous Act, reconnecting with bots stepping in | 3–5 phones play one match. *Done: the Dart server in `apps/server` and the app's "Play online" mode. Tests play whole matches over real WebSockets, including a dropped and restored connection. Next: host it for free and try it on real phones.* |
-| **M3: Play-testing** | Chat, accusation UI polish, tutorial, balance from real games | Play-tests with 10–20 friends. *So far: table chat and whispers, coach tips and an Advisor, a guided tutorial match, the public evidence board for accusations, online Play again, sound effects and vibration, strike flashes on the map, remembered settings, smaller online updates with abuse limits and a version check, and saved replays of real matches (`simulator --real`). A full online match was played through a Cloudflare quick tunnel.* |
+| **M3: Play-testing** | Chat, accusation UI polish, tutorial, balance from real games | Play-tests with 10–20 friends. *So far: table chat and whispers, coach tips and an Advisor, a guided tutorial match, the public evidence board for accusations, online Play again, sound effects and vibration, strike flashes on the map, remembered settings, smaller online updates with abuse limits and a version check, saved replays of real matches (`simulator --real`), end-of-match highlights, a one-line reason under every queued order, optional owner initials on buildings for colour-blind players, reconnecting through a phone's sleep, and LAN play with no internet (the web app no longer loads anything from Google's servers). A full online match was played through a Cloudflare quick tunnel.* |
 | **M4: Polish** | Art, sound, tutorial, login, match history, balance passes with the simulator | Internal test on the Play Store |
 | **M5: Live** | Ranked, asynchronous mode, Storm of the Day, cosmetics, season system | Public launch |
 
