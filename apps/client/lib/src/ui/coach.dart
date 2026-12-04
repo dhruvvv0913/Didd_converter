@@ -17,7 +17,8 @@ Set<Hex> likelyHits(GameState s) {
 }
 
 /// Up to two short, situation-specific hints for the viewer.
-List<String> coachTips(PlayerView view) {
+/// [queuedOrders]: how many orders the player has drafted in the Act phase.
+List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
   final s = view.state;
   final me = view.me;
   final tips = <String>[];
@@ -63,7 +64,7 @@ List<String> coachTips(PlayerView view) {
       tips.add('Completed trades are public. Gifts earn Honor (up to ${Rules.aidHonorCapPerRound} a round), '
           'which decides the winner if the island collapses.');
     case Phase.act:
-      tips.add('Not sure what to do? Press Advisor for suggested orders, then adjust them.');
+      if (queuedOrders == 0) tips.add('Not sure what to do? Press Advisor for suggested orders, then adjust them.');
       if (pressure >= 0.6 && !salvager) {
         tips.add('Collapse is at ${s.collapse}/${s.collapseLimit}. A Rite of Restoration lowers it by 1.');
       }
@@ -82,9 +83,10 @@ List<String> coachTips(PlayerView view) {
 
 /// A dismissible hint card shown above the phase panel.
 class CoachCard extends StatefulWidget {
-  const CoachCard({super.key, required this.view});
+  const CoachCard({super.key, required this.view, this.queuedOrders = 0});
 
   final PlayerView view;
+  final int queuedOrders;
 
   @override
   State<CoachCard> createState() => _CoachCardState();
@@ -99,7 +101,7 @@ class _CoachCardState extends State<CoachCard> {
     return ValueListenableBuilder<bool>(
       valueListenable: Prefs.showTips,
       builder: (context, show, _) {
-        final tips = show ? coachTips(widget.view) : const <String>[];
+        final tips = show ? coachTips(widget.view, queuedOrders: widget.queuedOrders) : const <String>[];
         if (tips.isEmpty) return const SizedBox.shrink();
         // On a phone the panel under the map is short: show one tip and fold the rest away.
         final short = MediaQuery.sizeOf(context).height < 900;

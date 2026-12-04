@@ -304,6 +304,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         }
         return Scaffold(
           body: SafeArea(
+            bottom: false,
             child: Column(children: [
               StatusStrip(view: view, busy: c.busy, deadline: c.deadline, onMenu: () => _menu(context)),
               if (c.banner case final banner?)
@@ -330,18 +331,22 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         Expanded(flex: _bigPanel ? 9 : 6, child: panel),
                       ]),
               ),
-              PhaseBar(
-                view: view,
-                controller: c,
-                draft: draft,
-                onSubmit: () {
-                  final error = perform(SubmitAct(view.viewer, List.of(draft)));
-                  showError(context, error);
-                  if (error == null) setState(draft.clear);
-                },
-                perform: (a) => showError(context, perform(a)),
-              ),
             ]),
+          ),
+          // As the bottom bar, notices float above it instead of covering Submit.
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: PhaseBar(
+              view: view,
+              controller: c,
+              draft: draft,
+              onSubmit: () {
+                final error = perform(SubmitAct(view.viewer, List.of(draft)));
+                showError(context, error);
+                if (error == null) setState(draft.clear);
+              },
+              perform: (a) => showError(context, perform(a)),
+            ),
           ),
         );
       },
@@ -353,7 +358,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final lesson = c.tutorial && lessonFor(view, c.lessonsSeen) != null;
     return Column(children: [
       if (lesson) TutorialCard(session: c, view: view)
-      else if (view.state.phase.index >= Phase.forecast.index) CoachCard(view: view),
+      else if (view.state.phase.index >= Phase.forecast.index) CoachCard(view: view, queuedOrders: draft.length),
       Expanded(child: panel),
     ]);
   }
@@ -602,7 +607,7 @@ class StatusStrip extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               Text(
-                s.round == 0 ? me.name : '${me.name} · ${Rules.eraNames[s.era]}',
+                s.round == 0 ? me.name : '${me.name} · ${Rules.eraNames[s.era]} era',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11, color: Colors.white60),
