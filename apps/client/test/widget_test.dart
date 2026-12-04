@@ -109,6 +109,26 @@ void main() {
     expect(sawHandoff, isTrue);
   });
 
+  testWidgets('queued orders are sent when the phase timer is about to run out', (tester) async {
+    await setSize(tester, const Size(1400, 900));
+    final c = _TimedController(MatchSetup.solo(players: 4, seed: 55), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.act);
+    await tester.pumpWidget(MaterialApp(home: GameScreen(session: c)));
+    await tester.pump();
+    await tester.tap(find.text('Advisor'));
+    await tester.pump();
+    expect(find.textContaining('advisor suggested'), findsOneWidget);
+    expect(c.state.submittedActs.containsKey(0), isFalse);
+    // The server's timer: a little over the 4-second margin left.
+    c.due = DateTime.now().add(const Duration(milliseconds: 4300));
+    c.poke();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(c.state.phase != Phase.act || c.state.submittedActs.containsKey(0), isTrue);
+    expect(find.textContaining('queued orders were sent'), findsOneWidget);
+  });
+
   testWidgets('the advisor fills in legal orders and the coach gives tips', (tester) async {
     await setSize(tester, const Size(1400, 900));
     final c = GameController(MatchSetup.solo(players: 4, seed: 55), botDelay: Duration.zero)..start();
@@ -215,4 +235,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 2));
   });
+}
+
+/// A local match with a phase deadline, like an online one.
+class _TimedController extends GameController {
+  _TimedController(super.setup, {super.botDelay});
+
+  DateTime? due;
+
+  @override
+  DateTime? get deadline => due;
+
+  void poke() => notifyListeners();
 }

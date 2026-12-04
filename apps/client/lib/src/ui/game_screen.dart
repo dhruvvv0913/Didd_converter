@@ -91,6 +91,35 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Timer? _saveTimer;
   bool _left = false;
 
+  /// Online Act phase: sends queued orders just before time runs out (see [_armAutoSubmit]).
+  Timer? _autoSubmit;
+  DateTime? _autoSubmitFor;
+
+  /// When the phase timer is about to end the Act phase, orders still sitting in the list would
+  /// count as a pass. Send them instead: they are what the player meant to do.
+  void _armAutoSubmit() {
+    final deadline = c.deadline;
+    final s = c.view.state;
+    final due = deadline != null && s.phase == Phase.act && !s.submittedActs.containsKey(c.viewer);
+    if (!due) {
+      _autoSubmit?.cancel();
+      _autoSubmitFor = null;
+      return;
+    }
+    if (_autoSubmitFor == deadline) return;
+    _autoSubmitFor = deadline;
+    _autoSubmit?.cancel();
+    final wait = deadline.difference(DateTime.now()) - const Duration(seconds: 4);
+    _autoSubmit = Timer(wait.isNegative ? Duration.zero : wait, () {
+      final v = c.view;
+      if (!mounted || draft.isEmpty || v.state.phase != Phase.act || v.state.submittedActs.containsKey(v.viewer)) return;
+      final error = c.perform(SubmitAct(v.viewer, List.of(draft)));
+      if (error != null) return; // e.g. no longer affordable: the timer's pass stands
+      setState(draft.clear);
+      showError(context, 'Time was nearly up, so your queued orders were sent.');
+    });
+  }
+
   /// Offline matches are saved as they go, so closing the app does not lose them.
   void _autosave() {
     final g = c;
@@ -112,6 +141,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       _saveTimer = Timer(const Duration(seconds: 1), _autosave);
     }
     _sounds.react();
+    _armAutoSubmit();
     final s = c.view.state;
     final prev = _prevState;
     _prevState = s;
@@ -135,6 +165,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     unawaited(_errors?.cancel());
     c.removeListener(_onSessionChange);
     _saveTimer?.cancel();
+    _autoSubmit?.cancel();
     // After this frame: the home screen listens to the save, and the tree is locked now.
     if (!_left) scheduleMicrotask(_autosave);
     if (widget.session == null || widget.ownsSession) c.dispose();
