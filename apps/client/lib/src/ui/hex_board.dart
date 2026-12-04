@@ -7,7 +7,13 @@ import 'style.dart';
 
 /// What the board should emphasise right now.
 class BoardMarks {
-  const BoardMarks({this.highlights = const {}, this.selected, this.queued = const {}});
+  const BoardMarks({
+    this.highlights = const {},
+    this.selected,
+    this.queued = const {},
+    this.flash = const {},
+    this.flashLevel = 0,
+  });
 
   /// Tiles the player can pick (placement, Gust...).
   final Set<Hex> highlights;
@@ -15,6 +21,10 @@ class BoardMarks {
 
   /// Tiles targeted by orders the player has queued.
   final Set<Hex> queued;
+
+  /// Tiles that were just hurt (a strike), drawn pulsing red at [flashLevel] (0..1).
+  final Set<Hex> flash;
+  final double flashLevel;
 }
 
 /// The island, drawn with a CustomPainter. Pinch or scroll to zoom, drag to pan, tap a tile.
@@ -282,6 +292,19 @@ class _BoardPainter extends CustomPainter {
   }
 
   void _marks(Canvas c) {
+    if (marks.flashLevel > 0) {
+      for (final h in marks.flash) {
+        final path = l.hexPath(h, scale: 0.96);
+        c.drawPath(path, Paint()..color = Colors.redAccent.withValues(alpha: 0.55 * marks.flashLevel));
+        c.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = l.size * 0.09
+            ..color = Colors.orangeAccent.withValues(alpha: marks.flashLevel),
+        );
+      }
+    }
     for (final h in marks.highlights) {
       final path = l.hexPath(h, scale: 0.9);
       c.drawPath(path, Paint()..color = Colors.yellowAccent.withValues(alpha: 0.22));
@@ -340,4 +363,20 @@ class _BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BoardPainter old) => true;
+}
+
+/// Tiles that got worse between two moments of the same match: a building lost or shrunk,
+/// land sunk, cracked or ruined. Used to flash the map after a strike. (Terrain that merely
+/// changes, like the Ashborn's Controlled Burn, is not harm.)
+Set<Hex> hurtTiles(GameState before, GameState after) {
+  final out = <Hex>{};
+  for (final t in after.tiles.values) {
+    final b = before.tiles[t.hex];
+    if (b == null) continue;
+    final sunk = b.terrain != Terrain.shallows && t.terrain == Terrain.shallows;
+    if (t.level < b.level || sunk || (t.cracked && !b.cracked) || (t.ruined && !b.ruined)) {
+      out.add(t.hex);
+    }
+  }
+  return out;
 }

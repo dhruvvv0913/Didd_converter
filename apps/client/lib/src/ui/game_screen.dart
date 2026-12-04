@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../game_controller.dart';
 import '../session.dart';
@@ -39,7 +40,7 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
+class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late final MatchSession c = widget.session ?? (GameController(widget.setup!, botDelay: widget.botDelay)..start());
   StreamSubscription<String>? _errors;
   late final TabController tabs = TabController(length: c.hasChat ? 6 : 5, vsync: this)..addListener(_onTab);
@@ -63,12 +64,37 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       if (mounted) showError(context, e);
     });
     _sounds = MatchSounds(c);
+    _prevState = c.view.state;
     c.addListener(_onSessionChange);
   }
 
   late MatchSounds _sounds;
 
-  void _onSessionChange() => _sounds.react();
+  /// Tiles hurt by the latest change pulse red for a moment (see [hurtTiles]).
+  late final AnimationController _flashAnim =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+  Set<Hex> _flash = const {};
+  GameState? _prevState;
+
+  void _onSessionChange() {
+    _sounds.react();
+    final s = c.view.state;
+    final prev = _prevState;
+    _prevState = s;
+    // Skip a new match (rematch): its island has nothing to do with the old one.
+    if (prev == null || s.round < prev.round || (prev.isOver && !s.isOver)) return;
+    final hurt = hurtTiles(prev, s);
+    if (hurt.isEmpty) return;
+    _flash = hurt;
+    _flashAnim.forward(from: 0);
+  }
+
+  /// Three fading pulses.
+  double get _flashLevel {
+    final v = _flashAnim.value;
+    if (!_flashAnim.isAnimating) return 0;
+    return (1 - v) * (0.5 + 0.5 * math.cos(v * 6 * math.pi));
+  }
 
   @override
   void dispose() {
@@ -76,6 +102,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     c.removeListener(_onSessionChange);
     if (widget.session == null) c.dispose();
     tabs.dispose();
+    _flashAnim.dispose();
     super.dispose();
   }
 
@@ -154,6 +181,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       highlights: highlights,
       selected: gustFrom ?? selected,
       queued: {for (final o in draft) ?orderHex(o)},
+      flash: _flash,
+      flashLevel: _flashLevel,
     );
   }
 
@@ -187,7 +216,12 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         final wide = MediaQuery.sizeOf(context).width >= 900;
         final sel = selected;
         final board = Stack(children: [
-          Positioned.fill(child: HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h))),
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _flashAnim,
+              builder: (context, _) => HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h)),
+            ),
+          ),
           if (sel != null && view.state.tiles[sel] != null)
             Positioned(
               left: 8,
