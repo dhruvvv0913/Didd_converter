@@ -62,6 +62,7 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
             '${me.res.food}. Trade for it or your buildings shrink.');
       }
       // (A hand over the storehouse limit gets its own card in the Trade tab.)
+      if (s.round <= 4) tips.add('Not sure what to trade? Press Suggest for an idea, then adjust it before you send it.');
       tips.add('Completed trades are public. Gifts earn Honor (up to ${Rules.aidHonorCapPerRound} a round), '
           'which decides the winner if the island collapses.');
     case Phase.act:

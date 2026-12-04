@@ -290,6 +290,40 @@ void main() {
     expect(find.byKey(const Key('overflow')), findsNothing);
   });
 
+  testWidgets('Suggest shows what the advisor would do, and never does it', (tester) async {
+    await setSize(tester, const Size(1400, 900));
+    final c = GameController(MatchSetup.solo(players: 4, seed: 77), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 6, untilPhase: Phase.negotiate);
+    final state = c.state.copy()..offers.clear();
+    state.players[0].res = ResourceBag.of(coal: 7, stone: 5, grain: 1);
+    final done = <GameAction>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: TradePanel(
+          view: PlayerView.of(state, 0),
+          perform: (a) {
+            done.add(a);
+            return null;
+          },
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Suggest'));
+    await tester.pump();
+    expect(find.byType(SnackBar), findsOneWidget);
+    final said = tester.widget<Text>(find.descendant(of: find.byType(SnackBar), matching: find.byType(Text))).data!;
+    expect(done, isEmpty);
+    if (said.contains('an offer to') || said.contains('a gift to')) {
+      // The form is filled in and ready to send.
+      final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, said.contains('gift') ? 'Give' : 'Propose'));
+      expect(button.onPressed, isNotNull);
+    } else {
+      expect(said, anyOf(startsWith('Suggested'), startsWith('Nothing more'), startsWith('The public evidence')));
+    }
+    printOnFailure(said);
+  });
+
   testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {
     await setSize(tester, const Size(1400, 900));
     final c = GameController(MatchSetup.solo(players: 4, seed: 77), botDelay: Duration.zero)..start();

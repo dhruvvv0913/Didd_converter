@@ -56,6 +56,61 @@ class _TradePanelState extends State<TradePanel> {
   PlayerView get view => widget.view;
   int get me => view.viewer;
 
+  /// Asks the heuristic bot what it would do in this seat now, and shows it without doing it:
+  /// an offer fills the form, a Market trade sets the Market, anything else is explained.
+  void _suggest() {
+    final s = view.state;
+    final names = [for (final p in s.players) p.name];
+    final idea = HeuristicBot(me, s.round * 131 + 3).decide(view);
+    String message;
+    switch (idea) {
+      case ProposeTrade(:final to, give: final g, get: final w, :final giveCures, :final getCures):
+        setState(() {
+          partner = to;
+          give = g.copy();
+          get = w.copy();
+          this.giveCures = giveCures;
+          this.getCures = getCures;
+          smuggle = false;
+          forecast = false;
+        });
+        message = w.isEmpty && getCures == 0
+            ? 'Suggested: a gift to ${names[to]} (Honor, and a friend). Review it, then press Give.'
+            : 'Suggested: an offer to ${names[to]}. Review it, then press Propose.';
+      case MarketTrade(give: final g, get: final w):
+        setState(() {
+          marketGive = g;
+          marketGet = w;
+        });
+        message = 'Suggested: the Market, ${marketRateFor(s, me, g)} ${g.label} for 1 ${w.label} (set below).';
+      case SellObsidian(get: final w):
+        setState(() => obsidianGet = w.copy());
+        message = 'Suggested: sell 1 Obsidian for $w (set below).';
+      case AcceptTrade(:final offerId):
+        message = "Suggested: accept ${names[s.offers.firstWhere((o) => o.id == offerId).from]}'s offer.";
+      case CancelTrade(:final offerId):
+        final o = s.offers.firstWhere((o) => o.id == offerId);
+        message = o.from == me
+            ? 'Suggested: withdraw your offer to ${names[o.to]}.'
+            : "Suggested: decline ${names[o.from]}'s offer.";
+      case CastVote(:final yes):
+        message = 'Suggested: vote ${yes ? 'Yes' : 'No'} on the accusation.';
+      case Accuse(:final target):
+        message = 'The public evidence points at ${names[target]} (see the Players tab).';
+      default:
+        message = 'Nothing more to suggest this round. Press Done trading when you are ready.';
+    }
+    if (idea is ProposeTrade) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _composer.currentContext;
+        if (target != null && target.mounted) {
+          Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300), alignment: 0.05);
+        }
+      });
+    }
+    showError(context, message);
+  }
+
   /// Shown while the hand is over the storehouse limit: what is at stake, and the quickest
   /// fix (a Market trade from what you hold most of to what you hold least of).
   Widget? _overflowCard() {
@@ -162,7 +217,12 @@ class _TradePanelState extends State<TradePanel> {
         for (final o in outgoing) _OfferCard(view: view, offer: o, incoming: false, onAction: _do),
       ],
       SectionTitle('Make an offer',
-          key: _composer, trailing: const Text('(n) = resources held', style: TextStyle(fontSize: 11, color: Colors.white38))),
+          key: _composer,
+          trailing: TextButton.icon(
+            onPressed: _suggest,
+            icon: const Icon(Icons.auto_awesome, size: 16),
+            label: const Text('Suggest'),
+          )),
       Wrap(spacing: 6, runSpacing: 4, children: [
         for (final p in others)
           ChoiceChip(
@@ -172,6 +232,10 @@ class _TradePanelState extends State<TradePanel> {
             onSelected: (v) => setState(() => partner = v ? p.id : null),
           ),
       ]),
+      const Padding(
+        padding: EdgeInsets.only(top: 2),
+        child: Text('(n) = resources they hold', style: TextStyle(fontSize: 11, color: Colors.white38)),
+      ),
       const SizedBox(height: 8),
       const Text('You give'),
       BagEditor(value: give, max: my.res, showMax: true, onChanged: (b) => setState(() => give = b)),
