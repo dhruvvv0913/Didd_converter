@@ -680,7 +680,7 @@ class StatusStrip extends StatelessWidget {
           Expanded(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                '${s.round == 0 ? 'Setup' : 'Round ${s.round}/${Rules.totalRounds}'} · ${Style.phaseName(s.phase)}',
+                s.round == 0 ? Style.phaseName(s.phase) : 'Round ${s.round}/${Rules.totalRounds} · ${Style.phaseName(s.phase)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600),
