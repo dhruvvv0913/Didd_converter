@@ -452,6 +452,16 @@ class HeuristicBot extends Bot {
         }
       }
     }
+
+    // 8. Anything still over the storehouse limit is lost at upkeep: a Rite of Restoration
+    // turns it into Honor and a lower Collapse instead (late, when projects are complete).
+    if (!salvager &&
+        budget.basicTotal > me.storageLimit &&
+        s.collapse > 0 &&
+        me.restoredRound != s.round &&
+        !plan.orders.any((o) => o is Restore)) {
+      pay(const Restore(), Rules.restorationCost());
+    }
     return plan;
   }
 
@@ -566,6 +576,7 @@ class HeuristicBot extends Bot {
         () => _aid(v, plan),
         () => _sellCure(v, plan),
         () => _marketTrade(s, plan),
+        () => _overflowMarket(s, me, plan),
         () => _sellObsidianAction(v, plan),
         () => _propose(v, plan),
       ];
@@ -673,6 +684,32 @@ class HeuristicBot extends Bot {
       if (give == null || plan.surplus[r] > plan.surplus[give]) give = r;
     }
     if (give == null) return null;
+    _marketTrades++;
+    return MarketTrade(seat, give: give, get: want);
+  }
+
+  /// Late in a match there is often nothing left to want, and the extra is lost at upkeep.
+  /// Every 3-for-1 Market trade holds 2 fewer, and buys what a Rite of Restoration lacks.
+  GameAction? _overflowMarket(GameState s, Player me, _Plan plan) {
+    if (_marketTrades >= 4) return null;
+    final left = me.res - plan.cost;
+    if (left.basicTotal <= me.storageLimit) return null;
+    final rite = Rules.restorationCost();
+    final keep = me.isActiveSalvager || me.restoredRound == s.round ? ResourceBag() : rite.copy();
+    if (Rules.isEraEnd(s.round)) {
+      final food = foodUpkeepFor(s, seat);
+      keep[Resource.grain] += food;
+      keep[Resource.fish] += food;
+    }
+    Resource? give;
+    for (final r in Resource.basics) {
+      if (left[r] - keep[r] < marketRateFor(s, seat, r)) continue;
+      if (give == null || left[r] - keep[r] > left[give] - keep[give]) give = r;
+    }
+    if (give == null) return null;
+    final lack = keep.isEmpty ? ResourceBag() : left.lacking(rite);
+    final want = _mostWanted(lack) ??
+        Resource.basics.where((r) => r != give).reduce((a, b) => left[a] <= left[b] ? a : b);
     _marketTrades++;
     return MarketTrade(seat, give: give, get: want);
   }

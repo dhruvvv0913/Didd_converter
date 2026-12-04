@@ -597,21 +597,25 @@ The **simulator** plays 10,000 or more games between bots for each change and ch
 
 **What to adjust first:** collapse limits → project costs → Restoration cost → disaster piles → faction numbers.
 
-### 14.1 Simulator results (M0, heuristic bots, 1,000 matches per player count)
+### 14.1 Simulator results (heuristic bots, 1,000 matches per player count, December 2026)
 Run it yourself: `cd tools/simulator && dart run simulator --games 1000 --players all`
+
+Since December 2026 the bots no longer waste their late-game surplus. Until then they used the Market only when they wanted something, and after round 8, with the projects complete and the island full, they discarded 5% / 11% / 15% of everything produced (3 / 4 / 5 players), mostly Coal and Stone. Now they trade 3-for-1 out of an overflow and perform a Rite of Restoration with what is left over (discards: 2% / 5% / 7%). That is what a sensible player does, and the coach suggests it too, so these numbers are a better guide to real play. Before, the bots' waste made the island collapse more often than people would let it (M0 numbers in brackets).
 
 | Metric | 3 players | 4 players | 5 players | Target |
 |---|---|---|---|---|
 | Crashes / broken invariants | 0 | 0 | 0 | 0 |
-| Island collapsed | 28.5% ✅ | 30.3% ✅ | 33.3% ✅ | 25–35% |
-| Collapses before round 9 | 0 | 0 | 1.2% | rare |
-| Salvager won (when present) | 47.5% ⚠️ | 36.3% ✅ | 36.9% ✅ | 30–40% |
-| Won by Honor | 5.4% | 4.4% | 2.4% | 3–8% |
-| Winning Legacy (mean) | 33.9 ✅ | 34.2 ✅ | 34.2 ✅ | 28–38 |
-| Round-6 leader won | 57.9% ⚠️ | 49.7% ⚠️ | 42.2% ✅ | < 45% |
-| Faction win rates (fair share) | 26–40% (33%) | 18–29% (25%) | **17.7–22.8% ✅** (20%) | 17–23% at 5p |
-| Faction goals met | 22–54% | 21–65% | 21–77% | ~50% |
-| Trades per player per match | 12.3 | 13.0 | 12.6 | |
+| Island collapsed | 26.9% ✅ (28.5) | 22.7% ⚠️ (30.3) | 26.2% ✅ (33.3) | 25–35% |
+| Collapses before round 9 | 0 | 0.1% | 0.7% | rare |
+| Salvager won (when present) | 46.1% ⚠️ (47.5) | 28.6% ⚠️ (36.3) | 29.0% ⚠️ (36.9) | 30–40% |
+| Won by Honor | 4.5% | 2.3% | 1.9% | 3–8% |
+| Winning Legacy (mean) | 34.6 ✅ | 34.8 ✅ | 34.3 ✅ | 28–38 |
+| Round-6 leader won | 58.6% ⚠️ | 54.2% ⚠️ | 45.1% ≈ | < 45% |
+| Faction win rates (fair share) | 24–46% (33%) | 17–40% (25%) | **15–30% ⚠️** (20%) | 17–23% at 5p |
+| Faction goals met | 23–52% | 21–65% | 21–78% | ~50% |
+| Trades per player per match | 12.3 | 13.0 | 12.5 | |
+
+The outliers are the **Deepminers** (45.8% / 39.8% / 29.7%): they trade Coal at 2-for-1, and Coal is the resource everyone has too much of late in a match. See the proposal in section 19.
 
 **Changes the simulator drove** (from the first draft): collapse limits 13/12/11 → **15/12/9**; Honor → Legacy **2:1 → 3:1**; Restoration **once per round for the whole island**; Deepminers +1 Stone on Mountains (instead of double Coal) and Coal at 2:1; Mariners coastal reach limited to 2 tiles and Fishing Grounds max 2; Ashborn +1 on Obsidian only; faction goals retuned (Deepminers 3 Mountains/Hills, Healers 2 Cures, Mariners 6 coastal, Stormcallers 2 hits, Ashborn 3 tiles).
 
@@ -800,7 +804,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   - **Oracle Cloud Always Free VM** and **Cloud Run** are still unchecked.
   - **Fly.io** has no free tier for new accounts any more.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
-- [ ] **Snowballing:** the round-6 Legacy leader wins 58% of 3-player and 50% of 4-player games (42% with 5; target < 45%; simulator, 1,000 matches each, December 2026). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
+- [ ] **Snowballing:** the round-6 Legacy leader wins 59% of 3-player and 54% of 4-player games (45% with 5; target < 45%; simulator, 1,000 matches each, December 2026). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
 - [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target). Simulator experiments, 1,000 three-player games each, not adopted:
   - Note: "a vote passes with 1 Yes plus the accuser" is already the rule, because the accuser is one of the 2 voters and votes Yes automatically. The real alternative is **ties pass** (the accuser's Yes alone exposes). With bots it changes **nothing**: bots read the same public evidence, so the second voter always agrees. Only play-tests can judge it.
   - **Omen once per game** (instead of once per era) in 3-player games: Salvager wins 39.7% ✓, but collapses fall to 21% (target 25–35%) and Honor wins to 1.7%.
@@ -815,6 +819,15 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   | 5 | 33.4% | 85% × 36.9% | 2.0% | 2.5% |
 
   Even at the edges of the other targets (collapse 35%, Salvager win 30%), 5-player Honor wins top out near 9.5%, below the 10–20% target. Options: lower the Honor target (about 3–8%); lower the Salvager chance with 4–5 players, so more collapses happen without one; or accept that Honor mostly matters as a tie-break and as Legacy. Honor already counts toward Legacy (+13 on average for survival winners), so it is not wasted in the other 95% of games.
+- [ ] **Deepminers' 2-for-1 Coal is too strong once players trade their surplus** (proposal, not adopted). With bots that sell their late-game overflow (section 14.1), Deepminers win 39.8% of 4-player games (fair 25%) and 29.7% of 5-player games (fair 20%; target 17–23%). The island also collapses less (22.7% at 4 players). Experiment: the same bots with Deepminers trading Coal at the normal 3-for-1 (1,000 matches per size, other seeds):
+
+  | Players | Collapse | Salvager win | Faction win rates (fair) |
+  |---|---|---|---|
+  | 3 | 25.5% | 44.8% | 29–43% (33%) |
+  | 4 | 27.4% ✅ | 34.0% ✅ | 20–28% (25%) ✅ |
+  | 5 | 34.4% ✅ | 37.3% ✅ | **18–23% (20%) ✅** |
+
+  This puts 4 and 5 players back inside every target. Deepminers keep +1 Stone on Mountains, and their goal stays the easiest (76% met at 5 players). The other option tried, a 4-player Collapse limit of 11 instead of 12, fixes the collapse and Salvager numbers (30.1%, 37.7%) but not the Deepminers. The 3-player Salvager stays strong either way (see above).
 - [ ] Choices the engine makes automatically today (discards at the storage limit, Fear discards, Thrive and Scavenge picks): decide which deserve a "you choose" screen in the app.
 - [ ] **Accusations rarely find the Salvager** (simulator, 400 matches per size, December 2026). Per match there are 0.37 / 0.69 / 0.70 accusations with 3 / 4 / 5 players, and 59% / 77% / 77% of them hit a loyal Islander. Accusations come in about a quarter of matches, often several in a row once a project crumbles. The main clue, "pledged to a project that crumbled", points at every honest contributor as much as at the Salvager. Proposals (rule changes, not adopted):
   - **A crumble names the round** the rotten materials went in, which narrows suspicion to that round's pledgers;

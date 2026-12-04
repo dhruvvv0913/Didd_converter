@@ -200,6 +200,9 @@ class _Tracker {
   }
 }
 
+/// The total of a bag the log printed, such as "3 Timber, 1 Coal".
+int _bagTotal(String text) => RegExp(r'(\d+) [A-Z]').allMatches(text).fold(0, (a, m) => a + int.parse(m[1]!));
+
 class _Stats {
   _Stats(this.players);
 
@@ -216,6 +219,8 @@ class _Stats {
   int accusations = 0;
   int wrongAccusations = 0;
   int restorations = 0;
+  int produced = 0;
+  int discarded = 0;
   int trades = 0;
   int sharedWins = 0;
   int leaderTracked = 0;
@@ -279,6 +284,10 @@ class _Stats {
       }
     }
     restorations += s.log.where((e) => e.kind == 'restore' && e.visibleTo == null).length;
+    for (final e in s.log) {
+      if (e.kind == 'produce') produced += _bagTotal(e.text);
+      if (e.kind == 'storage') discarded += _bagTotal(e.text);
+    }
     for (final proj in s.projects.values) {
       projectLevels[proj.type] = (projectLevels[proj.type] ?? 0) + proj.trueLevel;
     }
@@ -314,6 +323,7 @@ class _Stats {
       ..writeln('Accusations per match          ${(accusations / games).toStringAsFixed(2)}'
           '  (${_pct(wrongAccusations, accusations)} hit a loyal Islander)')
       ..writeln('Restorations per match         ${(restorations / (ok == 0 ? 1 : ok)).toStringAsFixed(2)}')
+      ..writeln('Production lost to storage     ${_pct(discarded, produced == 0 ? 1 : produced)}')
       ..writeln('Trades per player per match    ${(trades / (seats == 0 ? 1 : seats)).toStringAsFixed(2)}')
       ..writeln('Objectives met                 ${_pct(objectivesMet, seats)}')
       ..writeln('Faction goals met              ${_pct(goalsMet, seats)}')

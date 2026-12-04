@@ -277,8 +277,14 @@ void main() {
     final restarted = Lobby(now: clock.now, random: math.Random(9));
     expect(restarted.restore(saved), 2);
     expect(restarted.restore(saved), 0); // never twice
+    // The match is rebuilt exactly...
+    final rooms = (saved['rooms'] as List).cast<Map<String, dynamic>>();
+    final rebuilt = Room.fromSnapshot(rooms.singleWhere((r) => r['code'] == room.code), now: clock.now);
+    expect(jsonEncode(rebuilt.host!.state.toJson()), before);
+    // ...and then carries on where it was (bots may take their turn again: they start afresh).
     final back = restarted.find(room.code)!;
-    expect(jsonEncode(back.host!.state.toJson()), before);
+    expect(back.host!.state.round, room.host!.state.round);
+    expect(back.host!.state.phase, room.host!.state.phase);
     expect(back.started, isTrue);
     expect(back.hostSeat, 0);
     expect(back.host!.isHuman(1), isFalse);
