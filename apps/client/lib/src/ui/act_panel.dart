@@ -62,6 +62,31 @@ String orderHint(ActOrder o) => switch (o) {
       Contribute() || RottenPledge() => '',
     };
 
+/// Why a queued order is worth it, in one line (shown under each order in the list, so the
+/// Advisor's suggestions explain themselves).
+String orderPurpose(PlayerView view, ActOrder o) {
+  final s = view.state;
+  switch (o) {
+    case Contribute(:final project):
+      if (s.current case final cur? when ProjectType.forDisaster(cur.card.type) == project) {
+        return "Weakens this round's ${cur.card.type.label} if the level is finished in time.";
+      }
+      final next = (s.schedule.entries.where((e) => e.key > s.round && ProjectType.forDisaster(e.value.type) == project).toList()
+            ..sort((a, b) => a.key - b.key))
+          .firstOrNull;
+      if (next != null) return 'Prepares for the ${next.value.type.label} forecast for round ${next.key}. Earns Honor.';
+      final against = DisasterType.values.where((d) => ProjectType.forDisaster(d) == project).map((d) => d.label).join(' and ');
+      return 'Earns Honor and readies the island for the $against.';
+    case RottenPledge():
+      return 'Secret: announced as a pledge, but builds nothing.';
+    case BuildOutpost(:final hex):
+      final r = s.tiles[hex]?.terrain.produces;
+      return r == null ? orderHint(o) : 'Produces 1 ${r.label} each round. +1 Legacy.';
+    default:
+      return orderHint(o);
+  }
+}
+
 /// The Act phase: build up a secret list of orders, then submit it.
 class ActPanel extends StatelessWidget {
   const ActPanel({
@@ -152,7 +177,11 @@ class ActPanel extends StatelessWidget {
           dense: true,
           leading: CircleAvatar(radius: 12, child: Text('${i + 1}', style: const TextStyle(fontSize: 12))),
           title: Text(orderLabel(draft[i], s)),
-          subtitle: BagView(Engine.orderCost(s, me.id, draft[i]), dense: true, size: 14),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            BagView(Engine.orderCost(s, me.id, draft[i]), dense: true, size: 14),
+            if (orderPurpose(view, draft[i]) case final why when why.isNotEmpty)
+              Text(why, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+          ]),
           trailing: IconButton(icon: const Icon(Icons.close), tooltip: 'Remove', onPressed: () => onRemove(i)),
         ),
       if (h != null) ...[
