@@ -54,7 +54,7 @@ Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, ch
 **Play online**, create a room and share the 4-letter code (or the join link shown in the
 lobby). Allow port 8080 through the Windows firewall if other devices can't connect.
 The Wi-Fi doesn't need internet access: the app's engine and fonts load from your PC (about
-9 MB the first time; browsers then reuse their copy until you rebuild).
+3 MB compressed the first time; browsers then reuse their copy until you rebuild).
 Every finished online match is saved as a replay in `apps/server/matches/` (turn this off
 with `--no-save`), so balance can be checked against real games.
 
@@ -119,7 +119,9 @@ bots have already played up to round 5's Act phase.
   - a protocol version check, so an outdated app is told to reload;
   - no service worker, so players never get a stale copy of the web app;
   - end-of-match highlights (darkest round, island defender, busiest trader);
-  - online play keeps reconnecting through a phone's sleep (about 20 minutes) and reconnects
-    as soon as the app is back on screen.
+  - online play keeps reconnecting through a phone's sleep (about 20 minutes), reconnects as
+    soon as the app is back on screen, and takes the seat back after a reload;
+  - the Back button asks before leaving an online match;
+  - LAN play without internet, and the web app gzipped (about 3 MB instead of 8.5 MB).
 
   Next: real play-tests with friends.

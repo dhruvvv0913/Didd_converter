@@ -260,12 +260,19 @@ Handler createHandler(Lobby lobby, {String? webDir}) {
     }
     if (statics != null) {
       // Revalidate on every load (a cheap 304 when unchanged) so players never run an old app.
-      return Future.sync(() => statics(request))
-          .then((r) => r.change(headers: {'cache-control': 'no-cache'}));
+      final gzip = request.headers['accept-encoding']?.contains('gzip') ?? false;
+      return Future.sync(() => statics(request)).then((r) => r.change(headers: {
+            'cache-control': 'no-cache',
+            // dart:io compresses only responses without a set length (see serveLobby).
+            if (gzip && r.statusCode == 200 && _compressible.hasMatch(path)) 'content-length': null,
+          }));
     }
     return Response.ok('Stormbound Isles server. Connect a client to /ws.');
   };
 }
+
+/// Text-like files worth gzipping (images and woff2 fonts are compressed already).
+final _compressible = RegExp(r'(\.(js|mjs|wasm|html|json|css|txt|ttf|otf|frag)|^)$');
 
 /// Runs [Lobby.tick] once a second until the returned timer is cancelled.
 Timer startTicking(Lobby lobby) => Timer.periodic(const Duration(seconds: 1), (_) => lobby.tick());
@@ -277,11 +284,15 @@ Future<HttpServer> serveLobby(
   Object? address,
   String? webDir,
   bool logRequests = false,
-}) {
+}) async {
   var pipeline = const Pipeline();
   if (logRequests) pipeline = pipeline.addMiddleware(_logRequests());
   final handler = pipeline.addHandler(createHandler(lobby, webDir: webDir));
-  return io.serve(handler, address ?? InternetAddress.anyIPv4, port);
+  final server = await io.serve(handler, address ?? InternetAddress.anyIPv4, port);
+  // Gzip for browsers that accept it: the web app is about 8 MB raw (engine + game code) and
+  // roughly a third of that compressed, which matters for phones on mobile data.
+  server.autoCompress = true;
+  return server;
 }
 
 Middleware _logRequests() => logRequests();

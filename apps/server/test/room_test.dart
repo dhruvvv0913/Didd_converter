@@ -334,6 +334,25 @@ void main() {
     await res.drain<void>();
   });
 
+  test('the web app is gzipped for browsers that accept it', () async {
+    final dir = await Directory.systemTemp.createTemp('sb_web');
+    addTearDown(() => dir.delete(recursive: true));
+    final script = 'console.log("stormbound");\n' * 2000;
+    File('${dir.path}/main.dart.js').writeAsStringSync(script);
+    final server = await serveLobby(Lobby(), port: 0, address: InternetAddress.loopbackIPv4, webDir: dir.path);
+    addTearDown(() => server.close(force: true));
+    final client = HttpClient()..autoUncompress = false;
+    addTearDown(client.close);
+    final req = await client.get('localhost', server.port, '/main.dart.js');
+    req.headers.set('accept-encoding', 'gzip');
+    final res = await req.close();
+    expect(res.headers.value('content-encoding'), 'gzip');
+    expect(res.headers.value('cache-control'), 'no-cache');
+    final body = await res.fold<List<int>>([], (a, b) => a..addAll(b));
+    expect(body.length, lessThan(script.length ~/ 10));
+    expect(utf8.decode(gzip.decode(body)), script);
+  });
+
   test('one connection can only create a few rooms, and empty lobbies vanish', () {
     final sent = <String>[];
     final conn = Connection(lobby, sent.add);
