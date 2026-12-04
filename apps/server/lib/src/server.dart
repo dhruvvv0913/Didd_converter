@@ -14,7 +14,13 @@ import 'room.dart';
 
 /// All rooms on this server.
 class Lobby {
-  Lobby({DateTime Function()? now, math.Random? random, this.maxRooms = 500, this.onMatchFinished})
+  Lobby({
+    DateTime Function()? now,
+    math.Random? random,
+    this.maxRooms = 500,
+    this.onMatchFinished,
+    this.messagesPerSecond = Connection.refillPerSecond,
+  })
       : now = now ?? DateTime.now,
         _random = random ?? math.Random.secure();
 
@@ -24,6 +30,9 @@ class Lobby {
   final DateTime Function() now;
   final math.Random _random;
   final int maxRooms;
+
+  /// Steady message rate each connection may keep up (tests with fast bots raise it).
+  final int messagesPerSecond;
   final Map<String, Room> rooms = {};
 
   /// Rooms nobody is connected to are kept this long (so a whole table can reconnect).
@@ -138,7 +147,7 @@ class Connection implements ClientLink {
     final t = lobby.now();
     final seconds = t.difference(_lastRefill).inMicroseconds / Duration.microsecondsPerSecond;
     _lastRefill = t;
-    _tokens = math.min(burst.toDouble(), _tokens + seconds * refillPerSecond);
+    _tokens = math.min(burst.toDouble(), _tokens + seconds * lobby.messagesPerSecond);
     if (_tokens >= 1) {
       _tokens -= 1;
       return true;

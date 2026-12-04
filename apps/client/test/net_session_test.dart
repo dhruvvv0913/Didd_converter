@@ -60,7 +60,7 @@ void main() {
   late Uri url;
 
   setUp(() async {
-    lobby = Lobby();
+    lobby = Lobby(messagesPerSecond: 100000); // the test's bots act far faster than people
     server = await serveLobby(lobby, port: 0, address: InternetAddress.loopbackIPv4);
     ticker = startTicking(lobby);
     url = Uri.parse('ws://localhost:${server.port}/ws');
