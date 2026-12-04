@@ -326,8 +326,13 @@ void main() {
     expect(file.lastModifiedSync(), touched);
     expect(File('$path.tmp').existsSync(), isFalse);
 
+    // A change is written over the old file (a rename onto an existing file, on every OS).
+    lobby.create(players: 4).join('B', FakeLink());
+    store.save();
+    expect(File('$path.tmp').existsSync(), isFalse);
+
     final other = Lobby(now: clock.now);
-    expect(RoomStore(other, path).load(), 1);
+    expect(RoomStore(other, path).load(), 2);
     expect(jsonEncode(other.find(room.code)!.host!.state.toJson()), jsonEncode(room.host!.state.toJson()));
     expect(RoomStore(Lobby(now: clock.now), '${dir.path}/missing.json').load(), 0);
     File('${dir.path}/bad.json').writeAsStringSync('{not json');
