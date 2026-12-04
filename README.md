@@ -58,17 +58,20 @@ with `--no-save`), so balance can be checked against real games.
 
 ### Play with friends over the internet (free options)
 
-Nothing here has been set up yet: each option makes your server reachable by anyone who has
-the address, so decide before you run one. Free tiers change often; check each provider's
+Each option makes your server reachable by anyone who has the address, so decide before you
+run one. Free tiers change often; check each provider's
 pricing page first. (Notes checked December 2026.)
 
 - **Cloudflare quick tunnel (₹0, no account, best for a play-test evening).** Run the server
   as above, then in another terminal:
-  `cloudflared tunnel --url http://localhost:8080`. It prints a random
+  `cloudflared tunnel --url http://localhost:8080` (on college or office Wi-Fi that blocks
+  UDP, add `--protocol http2`). It prints a random
   `https://….trycloudflare.com` address; send that to your friends. The app connects back
   over `wss://` by itself. The address changes every time, there is no uptime guarantee,
   and Cloudflare says quick tunnels are for testing only. They allow up to 200 requests in
   flight, which is plenty for a few tables. Your PC must stay on for the whole match.
+  Tested on 4 December 2026: a full online match with a dropped and restored connection ran
+  through a quick tunnel over HTTP/2.
 - **Render free web service (Docker, always the same address).** Point it at
   `apps/server/Dockerfile` (still untested: Docker isn't installed on the dev machine). Free
   services sleep after about 15 minutes without traffic. The first visitor then waits for it
