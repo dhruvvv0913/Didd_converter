@@ -806,12 +806,12 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   - **Fly.io** has no free tier for new accounts any more.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
 - [ ] **Snowballing:** the round-6 Legacy leader wins 60% of 3-player and 54% of 4-player games (45% with 5; target < 45%; simulator, 1,000 matches each, December 2026). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
-- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target). Simulator experiments, 1,000 three-player games each, not adopted:
+- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target; 44.2% with today's bots). Simulator experiments, 1,000 three-player games each, not adopted:
   - Note: "a vote passes with 1 Yes plus the accuser" is already the rule, because the accuser is one of the 2 voters and votes Yes automatically. The real alternative is **ties pass** (the accuser's Yes alone exposes). With bots it changes **nothing**: bots read the same public evidence, so the second voter always agrees. Only play-tests can judge it.
   - **Omen once per game** (instead of once per era) in 3-player games: Salvager wins 39.7% ✓, but collapses fall to 21% (target 25–35%) and Honor wins to 1.7%.
   - Omen once per game **plus** a 3-player Collapse limit of 14: collapses 26.6% ✓, but the Salvager is back to 49.6%.
   - Takeaway: in 3-player games almost every collapse happens in a game with a Salvager, so the two targets pull against each other. Options: accept a stronger 3-player Salvager, lower the 3-player Salvager chance (today 50%) so collapses without one matter more, or lower the collapse target for 3 players.
-- [ ] **Honor wins are rare, and the targets cannot all be met** (simulator, 1,000 matches per size, December 2026). Honor decides only collapses without a hidden Salvager, so Honor wins = collapse rate − Salvager chance × Salvager win rate:
+- [ ] **Honor wins are rare, and the targets cannot all be met** (simulator with the earlier bots, 1,000 matches per size, December 2026; with today's bots, which waste less, Honor wins are rarer still: 3.8% / 1.7% / 2.3%). Honor decides only collapses without a hidden Salvager, so Honor wins = collapse rate − Salvager chance × Salvager win rate:
 
   | Players | Collapse | Salvager chance × win rate | Honor wins (sum) | Honor wins (simulated) |
   |---|---|---|---|---|
