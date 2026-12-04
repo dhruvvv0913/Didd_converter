@@ -384,7 +384,7 @@ class LogPanel extends StatelessWidget {
 
   static Color _color(String kind) => switch (kind) {
         'strike' || 'collapse' || 'damage' || 'flood' || 'volcano' || 'fire' || 'quake' || 'crumble' => Colors.redAccent,
-        'tide' || 'omen' || 'chain' => Colors.orangeAccent,
+        'tide' || 'omen' || 'chain' || 'storage' => Colors.orangeAccent,
         'trade' || 'offer' || 'market' || 'aid' => Colors.lightBlueAccent,
         'pledge' || 'project' || 'restore' => Colors.lightGreenAccent,
         'accuse' || 'vote' || 'reveal' || 'result' => Colors.amberAccent,
@@ -425,6 +425,7 @@ class RoundReport extends StatelessWidget {
   static const _kinds = {
     'strike', 'omen', 'chain', 'crumble', 'flood', 'quake', 'volcano', 'cyclone', 'fire', 'plague', 'drought',
     'damage', 'collapse', 'tide', 'thrive', 'fear', 'restore', 'project', 'scavenge', 'feeding', 'vote',
+    'storage', // only your own: what your full storehouses threw away
   };
 
   @override

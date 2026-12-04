@@ -6,6 +6,7 @@ import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
 import 'package:stormbound_client/src/ui/coach.dart';
 import 'package:stormbound_client/src/ui/game_screen.dart';
+import 'package:stormbound_client/src/ui/panels.dart';
 import 'package:stormbound_client/src/ui/trade_panel.dart';
 import 'package:stormbound_client/src/ui/tutorial.dart';
 
@@ -266,6 +267,13 @@ void main() {
     ));
     final offersGrain = find.textContaining('Grain for 1').evaluate().isNotEmpty;
     expect(offersGrain, 9 - food >= 4, reason: 'Feeding needs $food');
+
+    // What a full storehouse threw away shows in that player's round report.
+    state.log.add(const GameEvent(4, 'storage', 'Your storehouses overflow: you discard 2 Coal.', visibleTo: {0}));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: RoundReport(view: PlayerView.of(state, 0), round: 4, expanded: true)),
+    ));
+    expect(find.textContaining('you discard 2 Coal'), findsOneWidget);
 
     // Within the limit there is no card.
     state.players[0].res = ResourceBag.of(coal: 6, stone: 4);
