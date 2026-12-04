@@ -129,7 +129,12 @@ void _runReplay(String path) {
 /// Re-runs every saved real match in [dir] and prints how they went.
 void _summarizeReal(String dir) {
   final files = Directory(dir).existsSync()
-      ? (Directory(dir).listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
+      ? (Directory(dir)
+          .listSync()
+          .whereType<File>()
+          // The server keeps its live rooms in the same folder: not a finished match.
+          .where((f) => f.path.endsWith('.json') && !f.uri.pathSegments.last.startsWith('live_rooms'))
+          .toList()
         ..sort((a, b) => a.path.compareTo(b.path)))
       : <File>[];
   if (files.isEmpty) {
@@ -142,9 +147,10 @@ void _summarizeReal(String dir) {
   final factionSeats = <Faction, int>{};
   final reasons = <String, int>{};
   for (final f in files) {
-    final replay = Replay.decode(f.readAsStringSync());
+    final Replay replay;
     final GameState s;
     try {
+      replay = Replay.decode(f.readAsStringSync());
       s = replay.run();
     } on Object catch (e) {
       broken++;
