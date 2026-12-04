@@ -43,7 +43,27 @@ flutter build web                             # static site in build/web
 flutter build apk                             # Android (needs the Android SDK licenses accepted)
 ```
 
+### Game night (Windows, the quick way)
+
+Double-click **`play.bat`** in the repo root. It rebuilds the web app if the code changed,
+starts the game server, and prints the addresses to open:
+
+- **On this PC** and **Same Wi-Fi** (`http://<your-PC's-IP>:8080`) for everyone nearby.
+- `play.bat -Internet` also prints an `https://….trycloudflare.com` address for friends
+  elsewhere. It needs `cloudflared` once: `winget install --id Cloudflare.cloudflared`, or
+  put `cloudflared.exe` in `tools\bin\`. The quick-tunnel notes below apply.
+- `play.bat -Port 9000` uses another port; `play.bat -Rebuild` forces a fresh web build.
+
+Everyone opens the address, chooses **Play online**, and one person creates a room and shares
+its code or join link. Empty seats are filled with bots when the host starts. Allow "dart"
+through the Windows firewall the first time it asks. Stop with **Ctrl+C**: rooms in progress
+are saved and come back the next time you start. Afterwards,
+`dart run simulator --real ../../apps/server/matches` (from `tools/simulator`) summarizes the
+real matches you played.
+
 ### Play online on your own network
+
+What `play.bat` does, by hand (on any OS):
 
 ```sh
 cd apps/client && flutter clean && flutter build web    # clean build: incremental web builds can drop assets

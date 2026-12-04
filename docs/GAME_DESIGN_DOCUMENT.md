@@ -802,7 +802,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 - [ ] **Game name** (deferred)
 - [ ] Art style: flat and minimal, or painterly? This affects how much time art takes.
 - [ ] The free hosting provider for the M2 server. Until then, run it on one PC and join from phones on the same Wi-Fi. As checked in December 2026 (details in the README):
-  - **Cloudflare quick tunnel** from a home PC: ₹0, no account; a new address each time; for testing only. Best for M3 play-test evenings.
+  - **Cloudflare quick tunnel** from a home PC: ₹0, no account; a new address each time; for testing only. Best for M3 play-test evenings. `play.bat -Internet` (repo root) builds, serves and opens the tunnel in one step.
   - **Render free web service:** a fixed address, but it sleeps after about 15 idle minutes and drops live rooms.
   - **Oracle Cloud Always Free VM** and **Cloud Run** are still unchecked.
   - **Fly.io** has no free tier for new accounts any more.
