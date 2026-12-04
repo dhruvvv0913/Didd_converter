@@ -96,7 +96,7 @@ class _TradePanelState extends State<TradePanel> {
       ]),
       const SizedBox(height: 8),
       const Text('You give'),
-      BagEditor(value: give, max: my.res, onChanged: (b) => setState(() => give = b)),
+      BagEditor(value: give, max: my.res, showMax: true, onChanged: (b) => setState(() => give = b)),
       if (my.cures.isNotEmpty) _Stepper(label: 'Cures you give', value: giveCures, max: my.cures.length, onChanged: (v) => setState(() => giveCures = v)),
       const SizedBox(height: 8),
       const Text('You ask for (leave empty for a gift)'),

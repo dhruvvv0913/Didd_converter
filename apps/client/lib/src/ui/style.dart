@@ -155,10 +155,14 @@ class BagEditor extends StatelessWidget {
     required this.max,
     required this.onChanged,
     this.resources = Resource.values,
+    this.showMax = false,
   });
 
   final ResourceBag value;
   final ResourceBag max;
+
+  /// Show "chosen/available" (e.g. what you hold when giving).
+  final bool showMax;
   final List<Resource> resources;
   final ValueChanged<ResourceBag> onChanged;
 
@@ -184,7 +188,10 @@ class BagEditor extends StatelessWidget {
                 onPressed: value[r] > 0 ? () => onChanged(value.copy()..[r] = value[r] - 1) : null,
                 icon: const Icon(Icons.remove),
               ),
-              Text('${value[r]}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text.rich(TextSpan(children: [
+                TextSpan(text: '${value[r]}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (showMax) TextSpan(text: '/${max[r]}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              ])),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 iconSize: 16,

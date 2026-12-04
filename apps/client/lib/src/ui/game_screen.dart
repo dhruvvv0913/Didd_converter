@@ -46,6 +46,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late final TabController tabs = TabController(length: c.hasChat ? 6 : 5, vsync: this)..addListener(_onTab);
 
   Hex? selected;
+
+  /// Phones: give the panel most of the screen (the map shrinks to a strip).
+  bool _bigPanel = false;
   final List<ActOrder> draft = [];
   bool gustMode = false;
   Hex? gustFrom;
@@ -122,6 +125,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     gustMode = false;
     gustFrom = null;
     if (viewerChanged || s.phase != Phase.act) selected = null;
+    if (s.phase == Phase.placement) _bigPanel = false; // placing is done on the map
     if (tabs.index != 0 && tabs.index != _chatTab) {
       WidgetsBinding.instance.addPostFrameCallback((_) => tabs.animateTo(0));
     }
@@ -250,6 +254,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           onAccuse: (target) => _confirmAccuse(view, target),
           onVote: (yes) => showError(context, perform(CastVote(view.viewer, yes: yes))),
           chat: c.hasChat ? ChatPanel(session: c, me: view.viewer) : null,
+          trailing: wide
+              ? null
+              : IconButton(
+                  tooltip: _bigPanel ? 'Bigger map' : 'Bigger panel',
+                  icon: Icon(_bigPanel ? Icons.unfold_less : Icons.unfold_more),
+                  onPressed: () => setState(() => _bigPanel = !_bigPanel),
+                ),
           unreadChat: c.unreadChat,
         );
         if (tabs.index == _chatTab && c.unreadChat > 0) {
@@ -273,9 +284,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         SizedBox(width: 430, child: panel),
                       ])
                     : Column(children: [
-                        Expanded(flex: 5, child: board),
+                        Expanded(flex: _bigPanel ? 2 : 5, child: board),
                         const Divider(height: 1),
-                        Expanded(flex: 6, child: panel),
+                        Expanded(flex: _bigPanel ? 9 : 6, child: panel),
                       ]),
               ),
               PhaseBar(
@@ -446,9 +457,13 @@ class _Panels extends StatelessWidget {
     required this.onVote,
     this.chat,
     this.unreadChat = 0,
+    this.trailing,
   });
 
   final Widget? chat;
+
+  /// Shown at the end of the tab row (the phone's map/panel size toggle).
+  final Widget? trailing;
   final int unreadChat;
 
   final TabController tabs;
@@ -468,8 +483,7 @@ class _Panels extends StatelessWidget {
       Phase.act => 'Orders',
       Phase.gameOver => 'End',
     };
-    return Column(children: [
-      TabBar(
+    final tabBar = TabBar(
         controller: tabs,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
@@ -493,7 +507,9 @@ class _Panels extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      );
+    return Column(children: [
+      if (trailing case final t?) Row(children: [Expanded(child: tabBar), t]) else tabBar,
       Expanded(
         child: TabBarView(controller: tabs, children: [
           actions,
