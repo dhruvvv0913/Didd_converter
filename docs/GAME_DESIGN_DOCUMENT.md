@@ -799,12 +799,21 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   - **Oracle Cloud Always Free VM** and **Cloud Run** are still unchecked.
   - **Fly.io** has no free tier for new accounts any more.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
-- [ ] **Snowballing:** the round-6 Legacy leader wins about 50% of 3–4 player games (target < 45%). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
+- [ ] **Snowballing:** the round-6 Legacy leader wins 58% of 3-player and 50% of 4-player games (42% with 5; target < 45%; simulator, 1,000 matches each, December 2026). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count.
 - [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target). Simulator experiments, 1,000 three-player games each, not adopted:
   - Note: "a vote passes with 1 Yes plus the accuser" is already the rule, because the accuser is one of the 2 voters and votes Yes automatically. The real alternative is **ties pass** (the accuser's Yes alone exposes). With bots it changes **nothing**: bots read the same public evidence, so the second voter always agrees. Only play-tests can judge it.
   - **Omen once per game** (instead of once per era) in 3-player games: Salvager wins 39.7% ✓, but collapses fall to 21% (target 25–35%) and Honor wins to 1.7%.
   - Omen once per game **plus** a 3-player Collapse limit of 14: collapses 26.6% ✓, but the Salvager is back to 49.6%.
   - Takeaway: in 3-player games almost every collapse happens in a game with a Salvager, so the two targets pull against each other. Options: accept a stronger 3-player Salvager, lower the 3-player Salvager chance (today 50%) so collapses without one matter more, or lower the collapse target for 3 players.
+- [ ] **Honor wins are rare, and the targets cannot all be met** (simulator, 1,000 matches per size, December 2026). Honor decides only collapses without a hidden Salvager, so Honor wins = collapse rate − Salvager chance × Salvager win rate:
+
+  | Players | Collapse | Salvager chance × win rate | Honor wins (sum) | Honor wins (simulated) |
+  |---|---|---|---|---|
+  | 3 | 28.4% | 50% × 47.7% | 4.6% | 5.2% |
+  | 4 | 30.4% | 70% × 36.4% | 4.9% | 4.4% |
+  | 5 | 33.4% | 85% × 36.9% | 2.0% | 2.5% |
+
+  Even at the edges of the other targets (collapse 35%, Salvager win 30%), 5-player Honor wins top out near 9.5%, below the 10–20% target. Options: lower the Honor target (about 3–8%); lower the Salvager chance with 4–5 players, so more collapses happen without one; or accept that Honor mostly matters as a tie-break and as Legacy. Honor already counts toward Legacy (+13 on average for survival winners), so it is not wasted in the other 95% of games.
 - [ ] Choices the engine makes automatically today (discards at the storage limit, Fear discards, Thrive and Scavenge picks): decide which deserve a "you choose" screen in the app.
 - [ ] **Accusations rarely find the Salvager** (simulator, 400 matches per size, December 2026). Per match there are 0.37 / 0.69 / 0.70 accusations with 3 / 4 / 5 players, and 59% / 77% / 77% of them hit a loyal Islander. Accusations come in about a quarter of matches, often several in a row once a project crumbles. The main clue, "pledged to a project that crumbled", points at every honest contributor as much as at the Salvager. Proposals (rule changes, not adopted):
   - **A crumble names the round** the rotten materials went in, which narrows suspicion to that round's pledgers;
