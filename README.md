@@ -56,7 +56,11 @@ lobby). Allow port 8080 through the Windows firewall if other devices can't conn
 The Wi-Fi doesn't need internet access: the app's engine and fonts load from your PC (about
 3 MB compressed the first time; browsers then reuse their copy until you rebuild).
 Every finished online match is saved as a replay in `apps/server/matches/` (turn this off
-with `--no-save`), so balance can be checked against real games.
+with `--no-save`), so balance can be checked against real games. Rooms in progress are
+written to `apps/server/matches/live_rooms.json` every 10 seconds and when you stop the
+server, so if the PC restarts the server (or you close it by mistake), start it again and
+everyone's app reconnects into the same matches. `--state FILE` keeps them elsewhere;
+`--no-state` turns this off.
 
 ### Play with friends over the internet (free options)
 
@@ -77,7 +81,7 @@ pricing page first. (Notes checked December 2026.)
 - **Render free web service (Docker, always the same address).** Point it at
   `apps/server/Dockerfile` (still untested: Docker isn't installed on the dev machine). Free
   services sleep after about 15 minutes without traffic. The first visitor then waits for it
-  to wake, and a sleep or redeploy drops rooms in progress (they live in memory). Free
+  to wake, and a sleep or redeploy drops rooms in progress (the free plan's disk is wiped each time). Free
   bandwidth is small, but one player uses about 1.6 MB per match, so it covers many matches.
 - **Fly.io** no longer has a free tier for new accounts, and **Koyeb** now asks for a card hold.
 

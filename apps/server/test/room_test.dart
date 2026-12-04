@@ -246,6 +246,88 @@ void main() {
     expect(mb.connected, isTrue);
   });
 
+  test('live rooms survive a server restart: same match, same seats, same chat', () {
+    final room = lobby.create(players: 4, seed: 31, timers: 'fast');
+    final a = FakeLink();
+    final b = FakeLink();
+    final ma = room.join('Asha', a);
+    final mb = room.join('Ben', b);
+    room.chat(ma, 'hello');
+    room.chat(ma, 'psst', to: 1);
+    room.start(ma);
+    final bots = [BotKind.heuristic.create(0, 1), BotKind.heuristic.create(1, 2)];
+    for (var i = 0; i < 60; i++) {
+      final moved = playStep(room, ma, a, bots[0]) | playStep(room, mb, b, bots[1]);
+      if (!moved) {
+        clock.advance(const Duration(seconds: 40));
+        room.tick();
+      }
+    }
+    expect(room.host!.state.round, greaterThanOrEqualTo(2));
+    room.disconnect(mb, b);
+    clock.advance(Protocol.reconnectGrace * 2);
+    room.tick(); // B's seat is with a bot now
+    final lobbyB = lobby.create(players: 3); // a room still in its lobby comes back too
+    lobbyB.join('Cara', FakeLink());
+
+    // Through real JSON text, like the file on disk.
+    final saved = jsonDecode(jsonEncode(lobby.snapshot())) as Map<String, dynamic>;
+    final before = jsonEncode(room.host!.state.toJson());
+
+    final restarted = Lobby(now: clock.now, random: math.Random(9));
+    expect(restarted.restore(saved), 2);
+    expect(restarted.restore(saved), 0); // never twice
+    final back = restarted.find(room.code)!;
+    expect(jsonEncode(back.host!.state.toJson()), before);
+    expect(back.started, isTrue);
+    expect(back.hostSeat, 0);
+    expect(back.host!.isHuman(1), isFalse);
+    expect(restarted.find(lobbyB.code)!.started, isFalse);
+
+    // Players reconnect with the tokens their apps kept; anything else is refused.
+    expect(back.rejoin('nope', FakeLink()), isNull);
+    final a2 = FakeLink();
+    final b2 = FakeLink();
+    final ra = back.rejoin(ma.token, a2)!;
+    final rb = back.rejoin(mb.token, b2)!;
+    expect([ra.seat, rb.seat], [0, 1]);
+    expect(back.host!.isHuman(1), isTrue);
+    expect(jsonEncode(a2.view.toJson()), jsonEncode(back.host!.viewFor(0).toJson()));
+    expect(b2.view.viewer, 1);
+    final history = (b2.last('chatHistory')!['lines'] as List).cast<Map<String, dynamic>>();
+    expect(history.map((l) => l['text']), ['hello', 'psst']);
+
+    // And the match plays on to the end.
+    for (var guard = 0; !back.finished && guard < 400; guard++) {
+      clock.advance(const Duration(seconds: 151));
+      back.tick();
+    }
+    expect(back.finished, isTrue);
+    expect(checkInvariants(back.host!.state), isEmpty);
+  });
+
+  test('the room store writes only on change and reads back what it wrote', () {
+    final dir = Directory.systemTemp.createTempSync('stormbound_rooms');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/live_rooms.json';
+    final room = lobby.create(players: 3, seed: 4);
+    room.start(room.join('A', FakeLink()));
+    final store = RoomStore(lobby, path)..save();
+    final file = File(path);
+    file.writeAsStringSync(file.readAsStringSync()); // unchanged content, newer time
+    final touched = file.lastModifiedSync();
+    store.save(); // nothing changed in the rooms: no write
+    expect(file.lastModifiedSync(), touched);
+    expect(File('$path.tmp').existsSync(), isFalse);
+
+    final other = Lobby(now: clock.now);
+    expect(RoomStore(other, path).load(), 1);
+    expect(jsonEncode(other.find(room.code)!.host!.state.toJson()), jsonEncode(room.host!.state.toJson()));
+    expect(RoomStore(Lobby(now: clock.now), '${dir.path}/missing.json').load(), 0);
+    File('${dir.path}/bad.json').writeAsStringSync('{not json');
+    expect(RoomStore(Lobby(now: clock.now), '${dir.path}/bad.json').load(), 0);
+  });
+
   test('phase timers keep a match moving when everyone is idle, and the replay is reported', () {
     final saved = <Replay>[];
     lobby = Lobby(now: clock.now, random: math.Random(1), onMatchFinished: (_, r) => saved.add(r));

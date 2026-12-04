@@ -238,6 +238,81 @@ class Room {
     });
   }
 
+  // ---- Surviving a server restart --------------------------------------------------------------
+
+  /// Everything needed to bring this room back after the server restarts: seats and tokens,
+  /// chat, and the match as its seed plus every action (the engine replays it exactly).
+  Map<String, Object?> toSnapshot() {
+    final h = host;
+    return {
+      'code': code,
+      'size': size,
+      'seed': seed,
+      'matchNumber': matchNumber,
+      'timers': timers,
+      'hostSeat': hostSeat,
+      'names': _names,
+      'members': [
+        for (final m in members) {'seat': m.seat, 'name': m.name, 'token': m.token, 'left': m.left},
+      ],
+      'chat': [for (final l in chatLog) l.toJson()],
+      'reported': _reported,
+      if (h != null)
+        'match': {
+          'config': h.state.config.toJson(),
+          'actions': [for (final a in h.actions) a.toJson()],
+          'bots': [for (var i = 0; i < size; i++) !h.isHuman(i)],
+        },
+    };
+  }
+
+  /// The room [toSnapshot] described. Nobody is connected yet: players come back with the
+  /// tokens their apps kept (the usual grace period applies), and the current phase gets a
+  /// fresh timer.
+  factory Room.fromSnapshot(
+    Map<String, dynamic> j, {
+    required DateTime Function() now,
+    math.Random? random,
+    void Function(Room room, Replay replay)? onFinished,
+  }) {
+    final room = Room(
+      code: j['code'] as String,
+      size: j['size'] as int,
+      seed: j['seed'] as int,
+      timers: (j['timers'] as Map).cast<String, int>(),
+      now: now,
+      random: random,
+      onFinished: onFinished,
+    )
+      ..matchNumber = j['matchNumber'] as int
+      ..hostSeat = j['hostSeat'] as int
+      .._reported = j['reported'] as bool? ?? false;
+    room._names.addAll((j['names'] as List).cast<String>());
+    for (final m in (j['members'] as List).cast<Map<String, dynamic>>()) {
+      room._seats[m['seat'] as int] = Member(seat: m['seat'] as int, name: m['name'] as String, token: m['token'] as String)
+        ..left = m['left'] as bool
+        ..disconnectedAt = now();
+    }
+    room.chatLog.addAll([
+      for (final l in (j['chat'] as List).cast<Map<String, dynamic>>()) ChatLine.fromJson(l),
+    ]);
+    if (j['match'] case final Map<String, dynamic> match) {
+      final config = GameConfig.fromJson((match['config'] as Map).cast<String, dynamic>());
+      final bots = (match['bots'] as List).cast<bool>();
+      final h = MatchHost(config, [
+        for (var i = 0; i < room.size; i++) bots[i] ? BotKind.heuristic.create(i, room.seed + i) : null,
+      ]);
+      for (final a in (match['actions'] as List).cast<Map<String, dynamic>>()) {
+        h.apply(GameAction.fromJson(a));
+      }
+      room.host = h;
+    }
+    return room;
+  }
+
+  /// After [Room.fromSnapshot]: let bots carry on and start the phase timer.
+  void resume() => _afterChange();
+
   // ---- Chat ---------------------------------------------------------------------------------
 
   /// Says [text] to everyone, or whispers it to seat [to].

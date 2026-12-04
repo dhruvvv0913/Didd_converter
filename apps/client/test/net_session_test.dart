@@ -203,6 +203,45 @@ void main() {
     expect(stale.inMatch, isFalse);
   });
 
+  test('a restarted server brings the match back and the app reconnects into it', () async {
+    final s = NetSession(url, reconnectDelays: const [0], maxReconnectAttempts: 100000);
+    addTearDown(s.dispose);
+    s.create(name: 'Asha', players: 3, timers: 'normal', seed: 5);
+    await waitFor(() => s.inLobby);
+    s.start();
+    await waitFor(() => s.inMatch);
+    final p = Player(s, 3);
+    final end = DateTime.now().add(const Duration(seconds: 30));
+    while (s.view.state.round < 2 && DateTime.now().isBefore(end)) {
+      p.step();
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    await waitFor(() => !s.busy);
+
+    // The server process ends: its rooms are on disk, then a new process starts on the same port.
+    final dir = Directory.systemTemp.createTempSync('stormbound_restart');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final path = '${dir.path}/live_rooms.json';
+    RoomStore(lobby, path).save();
+    final before = s.view.state.log.length;
+    final port = server.port;
+    ticker.cancel();
+    await server.close(force: true);
+    s.debugDropConnection();
+    await waitFor(() => s.status == NetStatus.reconnecting);
+
+    lobby = Lobby(messagesPerSecond: 100000);
+    expect(RoomStore(lobby, path).load(), 1);
+    server = await serveLobby(lobby, port: port, address: InternetAddress.loopbackIPv4);
+    ticker = startTicking(lobby);
+    await waitFor(() => s.status == NetStatus.connected && s.inMatch && !s.busy, timeout: const Duration(seconds: 10));
+    expect(s.seat, 0);
+    expect(s.view.viewer, 0);
+    expect(s.view.state.log.length, greaterThanOrEqualTo(before));
+    expect(s.view.state.players[0].name, 'Asha');
+    expect(s.deadline, isNotNull);
+  });
+
   test('the countdown follows the server, even when the clocks disagree', () async {
     // A server whose clock runs an hour ahead of this device.
     final skewed = Lobby(now: () => DateTime.now().add(const Duration(hours: 1)), messagesPerSecond: 100000);

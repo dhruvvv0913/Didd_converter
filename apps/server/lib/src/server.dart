@@ -65,6 +65,33 @@ class Lobby {
 
   Room? find(String code) => rooms[code.trim().toUpperCase()];
 
+  /// Every room, for [restore] after a restart.
+  Map<String, Object?> snapshot() => {
+        'version': 1,
+        'protocol': Protocol.version,
+        'savedAt': now().toIso8601String(),
+        'rooms': [for (final r in rooms.values) r.toSnapshot()],
+      };
+
+  /// Brings back the rooms of a [snapshot]. Returns how many came back; a room that cannot be
+  /// rebuilt (from an incompatible version, say) is skipped.
+  int restore(Map<String, dynamic> snapshot) {
+    if (snapshot['version'] != 1 || snapshot['protocol'] != Protocol.version) return 0;
+    var restored = 0;
+    for (final j in (snapshot['rooms'] as List).cast<Map<String, dynamic>>()) {
+      try {
+        final room = Room.fromSnapshot(j, now: now, random: _random, onFinished: onMatchFinished);
+        if (rooms.containsKey(room.code)) continue;
+        rooms[room.code] = room;
+        room.resume();
+        restored++;
+      } on Object catch (e) {
+        stderr.writeln('Could not restore room ${j['code']}: $e');
+      }
+    }
+    return restored;
+  }
+
   void tick() {
     final t = now();
     rooms.removeWhere(
@@ -273,6 +300,47 @@ Handler createHandler(Lobby lobby, {String? webDir}) {
 
 /// Text-like files worth gzipping (images and woff2 fonts are compressed already).
 final _compressible = RegExp(r'(\.(js|mjs|wasm|html|json|css|txt|ttf|otf|frag)|^)$');
+
+/// Keeps the live rooms in a file, so a restarted server (closed by accident, redeployed,
+/// crashed) brings them back and players' apps reconnect into the same matches.
+class RoomStore {
+  RoomStore(this.lobby, this.path);
+
+  final Lobby lobby;
+  final String path;
+  String _saved = '';
+
+  /// Restores the rooms saved in [path]; returns how many came back.
+  int load() {
+    final file = File(path);
+    if (!file.existsSync()) return 0;
+    try {
+      final restored = lobby.restore(jsonDecode(file.readAsStringSync()) as Map<String, dynamic>);
+      _saved = _roomsJson();
+      return restored;
+    } on Object catch (e) {
+      stderr.writeln('Could not read saved rooms from $path: $e');
+      return 0;
+    }
+  }
+
+  String _roomsJson() => jsonEncode(lobby.snapshot()['rooms']);
+
+  /// Writes the rooms if anything changed since the last save. The file is replaced in one
+  /// step, so a crash mid-write cannot leave half a file.
+  void save() {
+    final rooms = _roomsJson();
+    if (rooms == _saved) return;
+    final file = File(path);
+    file.parent.createSync(recursive: true);
+    final tmp = File('$path.tmp')..writeAsStringSync(jsonEncode(lobby.snapshot()));
+    tmp.renameSync(file.path);
+    _saved = rooms;
+  }
+
+  /// Saves every [every] until the returned timer is cancelled.
+  Timer start({Duration every = const Duration(seconds: 10)}) => Timer.periodic(every, (_) => save());
+}
 
 /// Runs [Lobby.tick] once a second until the returned timer is cancelled.
 Timer startTicking(Lobby lobby) => Timer.periodic(const Duration(seconds: 1), (_) => lobby.tick());
