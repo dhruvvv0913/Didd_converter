@@ -12,7 +12,7 @@ import 'style.dart';
 
 /// Create or join a room on a game server, wait in the lobby, then play.
 class OnlineScreen extends StatefulWidget {
-  const OnlineScreen({super.key, this.name = 'Player', this.connector, this.joinCode, this.autoJoin = true});
+  const OnlineScreen({super.key, this.name = '', this.connector, this.joinCode, this.autoJoin = true});
 
   final String name;
 
@@ -69,8 +69,12 @@ class _OnlineScreenState extends State<OnlineScreen> {
     }
     net?.dispose();
     final session = NetSession(url, connector: widget.connector);
-    final name = nameField.text.trim().isEmpty ? 'Player' : nameField.text.trim();
-    if (nameField.text.trim().isNotEmpty) Prefs.name.value = name;
+    final name = nameField.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Type your name first: the others see it.')));
+      return;
+    }
+    Prefs.name.value = name;
     if (!kIsWeb) Prefs.serverUrl.value = url.toString();
     if (creating) {
       session.create(name: name, players: players, timers: timers);
@@ -105,7 +109,11 @@ class _OnlineScreenState extends State<OnlineScreen> {
           child: ListView(padding: const EdgeInsets.all(20), shrinkWrap: true, children: [
             TextField(
               controller: nameField,
-              decoration: const InputDecoration(labelText: 'Your name', border: OutlineInputBorder()),
+              decoration: const InputDecoration(
+                labelText: 'Your name',
+                helperText: 'Everyone at the table sees it.',
+                border: OutlineInputBorder(),
+              ),
             ),
             const SizedBox(height: 16),
             SegmentedButton<bool>(

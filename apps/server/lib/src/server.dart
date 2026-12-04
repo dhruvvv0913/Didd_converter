@@ -161,6 +161,10 @@ class Connection implements ClientLink {
     }
     if (type == 'create' || type == 'join' || type == 'rejoin') {
       if (member != null) throw RoomException('You are already in a room.');
+      final version = msg['protocol'];
+      if (version != null && version != Protocol.version) {
+        throw RoomException('The game has been updated. Reload the page (or update the app) to play.');
+      }
       final name = (msg['name'] as String?) ?? 'Player';
       switch (type) {
         case 'create':
@@ -245,7 +249,11 @@ Handler createHandler(Lobby lobby, {String? webDir}) {
         headers: {'content-type': 'application/json'},
       );
     }
-    if (statics != null) return statics(request);
+    if (statics != null) {
+      // Revalidate on every load (a cheap 304 when unchanged) so players never run an old app.
+      return Future.sync(() => statics(request))
+          .then((r) => r.change(headers: {'cache-control': 'no-cache'}));
+    }
     return Response.ok('Stormbound Isles server. Connect a client to /ws.');
   };
 }

@@ -7,6 +7,9 @@ abstract final class Prefs {
   /// Coach tips above the phase panel.
   static final showTips = ValueNotifier<bool>(true);
 
+  /// Sound effects.
+  static final sound = ValueNotifier<bool>(true);
+
   /// The name typed on the home screen ('' = not set yet).
   static final name = ValueNotifier<String>('');
 
@@ -26,10 +29,12 @@ abstract final class Prefs {
       _store = store;
       showTips.value = store.getBool('showTips') ?? showTips.value;
       name.value = store.getString('name') ?? name.value;
+      sound.value = store.getBool('sound') ?? sound.value;
       serverUrl.value = store.getString('serverUrl') ?? serverUrl.value;
       tutorialDone.value = store.getBool('tutorialDone') ?? tutorialDone.value;
       showTips.addListener(() => store.setBool('showTips', showTips.value));
       name.addListener(() => store.setString('name', name.value));
+      sound.addListener(() => store.setBool('sound', sound.value));
       serverUrl.addListener(() => store.setString('serverUrl', serverUrl.value));
       tutorialDone.addListener(() => store.setBool('tutorialDone', tutorialDone.value));
     } on Object catch (e) {

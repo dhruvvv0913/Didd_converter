@@ -158,7 +158,7 @@ class NetSession extends MatchSession {
       if (_channel != channel) return;
       status = NetStatus.connected;
       _attempt = 0;
-      channel.sink.add(jsonEncode(hello));
+      channel.sink.add(jsonEncode({...hello, 'protocol': Protocol.version}));
       _ping?.cancel();
       _ping = Timer.periodic(const Duration(seconds: 25), (_) => _send({'type': 'ping'}));
       notifyListeners();

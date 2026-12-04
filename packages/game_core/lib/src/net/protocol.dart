@@ -1,7 +1,8 @@
 /// The online protocol: JSON objects with a `type`, one per WebSocket text frame.
 ///
 /// Client → server:
-///   create {name, players, seed?, timers?}   make a room and sit in seat 0 as its host
+///   create {name, players, seed?, timers?, protocol}   make a room and sit in seat 0 as its host
+///                                            (create, join and rejoin carry `protocol`)
 ///   join {code, name}                        take the next open seat in a lobby
 ///   rejoin {code, token}                     come back to your seat (after a disconnect)
 ///   start {}                                 host only: bots fill the open seats, the match begins
@@ -30,7 +31,10 @@ import '../model/game_state.dart';
 import '../view/player_view.dart';
 
 abstract final class Protocol {
-  static const int version = 1;
+  /// Sent by the app with create/join/rejoin; the server refuses other versions, so an
+  /// outdated app is told to reload instead of misreading messages.
+  /// 2: views carry the log as a delta; restart.
+  static const int version = 2;
 
   /// Room codes use letters that are hard to confuse when read aloud.
   static const String codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ';

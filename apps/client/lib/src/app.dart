@@ -34,7 +34,7 @@ class StormboundApp extends StatelessWidget {
           : joinCode != null
               ? OnlineScreen(
                   joinCode: joinCode,
-                  name: name ?? Prefs.nameOr('Player'),
+                  name: name ?? Prefs.name.value.trim(),
                   // Join at once only if we know who this is; otherwise ask for a name first.
                   autoJoin: name != null || Prefs.name.value.trim().isNotEmpty,
                 )

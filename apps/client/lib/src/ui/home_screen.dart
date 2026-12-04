@@ -162,7 +162,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 FilledButton.tonalIcon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => OnlineScreen(name: _name('Player')),
+                      // "You" is fine at your own table, not as the name others see.
+                      builder: (_) => OnlineScreen(name: _name('You') == 'You' ? '' : _name('You')),
                     ),
                   ),
                   icon: const Icon(Icons.public),

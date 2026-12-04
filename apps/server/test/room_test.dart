@@ -310,6 +310,30 @@ void main() {
     expect(conn.closed, isTrue);
   });
 
+  test('an outdated app is told to reload', () {
+    final sent = <String>[];
+    Connection(lobby, sent.add).onText(jsonEncode({'type': 'create', 'name': 'A', 'players': 3, 'protocol': 1}));
+    expect(sent.single, contains('Reload'));
+    expect(lobby.rooms, isEmpty);
+    final ok = <String>[];
+    Connection(lobby, ok.add).onText(jsonEncode({'type': 'create', 'name': 'A', 'players': 3, 'protocol': Protocol.version}));
+    expect((jsonDecode(ok.first) as Map)['type'], 'joined');
+  });
+
+  test('web files are served with no-cache so players always get the current app', () async {
+    final dir = await Directory.systemTemp.createTemp('sb_web');
+    addTearDown(() => dir.delete(recursive: true));
+    File('${dir.path}/index.html').writeAsStringSync('<html>hi</html>');
+    final server = await serveLobby(Lobby(), port: 0, address: InternetAddress.loopbackIPv4, webDir: dir.path);
+    addTearDown(() => server.close(force: true));
+    final client = HttpClient();
+    addTearDown(client.close);
+    final res = await (await client.get('localhost', server.port, '/')).close();
+    expect(res.statusCode, 200);
+    expect(res.headers.value('cache-control'), 'no-cache');
+    await res.drain<void>();
+  });
+
   test('one connection can only create a few rooms, and empty lobbies vanish', () {
     final sent = <String>[];
     final conn = Connection(lobby, sent.add);

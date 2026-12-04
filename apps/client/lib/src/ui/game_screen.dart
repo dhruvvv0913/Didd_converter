@@ -14,6 +14,7 @@ import 'hex_board.dart';
 import 'panels.dart';
 import 'rules_dialog.dart';
 import 'setup_panel.dart';
+import 'sounds.dart';
 import 'style.dart';
 import 'trade_panel.dart';
 import 'tutorial.dart';
@@ -61,11 +62,18 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     _errors = c.errors.listen((e) {
       if (mounted) showError(context, e);
     });
+    _sounds = MatchSounds(c);
+    c.addListener(_onSessionChange);
   }
+
+  late MatchSounds _sounds;
+
+  void _onSessionChange() => _sounds.react();
 
   @override
   void dispose() {
     unawaited(_errors?.cancel());
+    c.removeListener(_onSessionChange);
     if (widget.session == null) c.dispose();
     tabs.dispose();
     super.dispose();
@@ -373,6 +381,16 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
             child: ListTile(
               leading: Icon(Prefs.showTips.value ? Icons.lightbulb : Icons.lightbulb_outline),
               title: Text(Prefs.showTips.value ? 'Hide tips' : 'Show tips'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () {
+              Prefs.sound.value = !Prefs.sound.value;
+              Navigator.pop(dialogContext);
+            },
+            child: ListTile(
+              leading: Icon(Prefs.sound.value ? Icons.volume_up : Icons.volume_off),
+              title: Text(Prefs.sound.value ? 'Sound off' : 'Sound on'),
             ),
           ),
           SimpleDialogOption(
