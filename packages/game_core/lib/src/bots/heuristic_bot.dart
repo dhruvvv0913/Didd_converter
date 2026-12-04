@@ -252,11 +252,24 @@ class HeuristicBot extends Bot {
     return b;
   }
 
+  /// What this bot holds that none of its open offers has promised (they may still be
+  /// accepted, so spending it elsewhere would leave the other side unable to accept).
+  ResourceBag _uncommitted(GameState s, Player me) {
+    final b = me.res.copy();
+    for (final o in s.offers) {
+      if (o.from == seat) b.subtract(o.give);
+    }
+    for (final r in Resource.values) {
+      if (b[r] < 0) b[r] = 0;
+    }
+    return b;
+  }
+
   _Plan _plan(PlayerView v) {
     final s = v.state;
     final me = v.me;
     final plan = _Plan();
-    final budget = me.res.copy();
+    final budget = _uncommitted(s, me);
     final salvager = me.isActiveSalvager;
     final lastRound = s.round >= Rules.totalRounds;
     final eraEnd = Rules.isEraEnd(s.round);
@@ -603,7 +616,7 @@ class HeuristicBot extends Bot {
     final s = v.state;
     final me = v.me;
     if (!o.smuggle && s.players[o.from].infected && !me.infected && me.faction != Faction.healers) return false;
-    if (!me.res.covers(o.get) || me.cures.length < o.getCures) return false;
+    if (!_uncommitted(s, me).covers(o.get) || me.cures.length < o.getCures) return false;
     double value(Resource r) {
       final base = r == Resource.obsidian ? 2.0 : 1.0;
       if (plan.wish[r] > 0) return base * 2;
@@ -692,7 +705,7 @@ class HeuristicBot extends Bot {
   /// Every 3-for-1 Market trade holds 2 fewer, and buys what a Rite of Restoration lacks.
   GameAction? _overflowMarket(GameState s, Player me, _Plan plan) {
     if (_marketTrades >= 4) return null;
-    final left = me.res - plan.cost;
+    final left = _uncommitted(s, me) - plan.cost;
     if (left.basicTotal <= me.storageLimit) return null;
     final rite = Rules.restorationCost();
     final keep = me.isActiveSalvager || me.restoredRound == s.round ? ResourceBag() : rite.copy();

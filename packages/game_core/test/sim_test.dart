@@ -80,4 +80,4 @@ void main() {
 }
 
 /// Recorded on the Dart VM; must be identical when compiled to JavaScript.
-const _matchFingerprint = '12,7,3,46,42,45,37,2,13,10,7,5,11,614';
+const _matchFingerprint = '9,9,4,36,38,32,20,3,6,7,9,4,6,481';
