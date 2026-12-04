@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Online play. Debug builds get this automatically; release builds need it here. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- usesCleartextTraffic: lets phones join a server on the same Wi-Fi over plain ws://
+         (LAN play). Public servers should use wss://; the game sends no passwords or payments. -->
     <application
         android:label="Stormbound Isles"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
