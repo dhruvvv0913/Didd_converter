@@ -8,6 +8,7 @@
 ///   action {action}                          any player action (see GameAction.toJson)
 ///   finishForecast {}                        done looking at the forecast
 ///   resync {}                                my log is out of step: send the next view whole
+///   restart {}                               after a match: the host starts another one
 ///   leave {}                                 give up the seat (a bot takes it in a match)
 ///   chat {text, to?}                         say something to everyone, or whisper to one seat
 ///   ping {}
@@ -15,7 +16,7 @@
 /// Server → client:
 ///   joined {code, seat, token}               your seat; keep the token to rejoin
 ///   lobby {code, host, players, seats}       the waiting room changed
-///   view {view, logFrom, log, seats, forecastDone, deadline?, botPlaying}
+///   view {view, logFrom, log, host, seats, forecastDone, deadline?, botPlaying}
 ///                                            your PlayerView after every change, its log left
 ///                                            out: `log` holds the lines from index `logFrom` on
 ///                                            (0 = the whole log). See [ViewAssembler].

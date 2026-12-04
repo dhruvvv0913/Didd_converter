@@ -156,7 +156,17 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       builder: (context, _) {
         final view = c.view;
         if (view.state.isOver) {
-          return GameOverScreen(state: view.state, viewer: c.viewer, rematch: c.rematch);
+          return GameOverScreen(
+            state: view.state,
+            viewer: c.viewer,
+            rematch: c.rematch,
+            onRestart: c.canRestart ? c.restart : null,
+            note: !c.isOnline
+                ? null
+                : c.canRestart
+                    ? 'Play again starts a new island with everyone still here.'
+                    : 'Stay here: the host can start another match for this table.',
+          );
         }
         if (c.handoffPending) {
           return HandoffScreen(name: view.state.players[c.viewer].name, onReady: c.acknowledgeHandoff);

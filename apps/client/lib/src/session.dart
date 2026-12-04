@@ -37,6 +37,10 @@ abstract class MatchSession extends ChangeNotifier {
 
   bool get isOnline => false;
 
+  /// Online, after a match: this player may start another one at the same table.
+  bool get canRestart => false;
+  void restart() {}
+
   /// Give up the seat (online, a bot takes over).
   void leave() {}
 

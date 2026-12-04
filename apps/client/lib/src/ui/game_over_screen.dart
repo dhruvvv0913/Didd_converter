@@ -12,12 +12,26 @@ import 'style.dart';
 
 /// Winners, reveals and the full score breakdown.
 class GameOverScreen extends StatelessWidget {
-  const GameOverScreen({super.key, required this.state, required this.viewer, this.rematch});
+  const GameOverScreen({
+    super.key,
+    required this.state,
+    required this.viewer,
+    this.rematch,
+    this.onRestart,
+    this.note,
+  });
 
   final GameState state;
   final int viewer;
+
   /// Offline: the table to play again with. Null online.
   final MatchSetup? rematch;
+
+  /// Online host: start another match at the same table.
+  final VoidCallback? onRestart;
+
+  /// A line above the buttons (online: who can start the next match).
+  final String? note;
 
   String _headline() {
     final r = state.result!;
@@ -48,9 +62,14 @@ class GameOverScreen extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Wrap(
             alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
             runSpacing: 8,
             children: [
+              if (note case final n?)
+                Text(n, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+              if (onRestart case final restart?)
+                FilledButton.icon(icon: const Icon(Icons.replay), label: const Text('Play again'), onPressed: restart),
               if (rematch case final next?)
                 FilledButton.icon(
                   icon: const Icon(Icons.replay),

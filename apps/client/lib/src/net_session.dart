@@ -86,6 +86,17 @@ class NetSession extends MatchSession {
   bool get isOnline => true;
 
   @override
+  bool get canRestart => (_view?.state.isOver ?? false) && isHost && status == NetStatus.connected;
+
+  @override
+  void restart() {
+    if (!canRestart) return;
+    _waiting = true;
+    _send({'type': 'restart'});
+    notifyListeners();
+  }
+
+  @override
   PlayerView get view => _view!;
 
   @override
@@ -171,11 +182,6 @@ class NetSession extends MatchSession {
       notifyListeners();
       return;
     }
-    if (_view?.state.isOver ?? false) {
-      status = NetStatus.closed;
-      notifyListeners();
-      return;
-    }
     if (_attempt >= reconnectDelays.length) {
       status = NetStatus.closed;
       _errors.add('Could not reconnect to the server.');
@@ -226,6 +232,7 @@ class NetSession extends MatchSession {
           return;
         }
         _view = v;
+        if (msg['host'] case final int h) hostSeat = h;
         seats = _seats(msg['seats']);
         players = seats.length;
         _forecastDone = {for (final s in msg['forecastDone'] as List<dynamic>) s as int};

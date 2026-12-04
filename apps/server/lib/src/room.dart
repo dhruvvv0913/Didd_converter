@@ -72,7 +72,11 @@ class Room {
 
   final String code;
   final int size;
-  final int seed;
+  /// The current match's seed (a new one for every rematch).
+  int seed;
+
+  /// 1 for the first match in this room, 2 after one rematch, and so on.
+  int matchNumber = 1;
 
   /// Seconds per phase group: setup, forecast, negotiate, act.
   final Map<String, int> timers;
@@ -172,6 +176,42 @@ class Room {
   void start(Member member) {
     if (started) throw RoomException('The match has already started.');
     if (member.seat != hostSeat) throw RoomException('Only the host can start the match.');
+    _begin();
+  }
+
+  /// Whoever may start the next match: the host, or if the host is gone, the first player
+  /// still connected.
+  int get leaderSeat {
+    final h = _seats[hostSeat];
+    if (h != null && h.connected && !h.left) return hostSeat;
+    return members.where((m) => m.connected && !m.left).firstOrNull?.seat ?? hostSeat;
+  }
+
+  /// After a match ends: the same table plays again on a new island. Players who left are
+  /// replaced by bots; everyone still here keeps their seat.
+  void restart(Member member) {
+    final h = host;
+    if (h == null || !h.state.isOver) throw RoomException('The match is not over yet.');
+    if (member.seat != leaderSeat) throw RoomException('Only the host can start another match.');
+    for (var i = 0; i < size; i++) {
+      final m = _seats[i];
+      if (m != null && m.left) {
+        _seats[i] = null;
+        _names.remove(m.name);
+      }
+    }
+    hostSeat = member.seat;
+    seed = _random.nextInt(1 << 31);
+    matchNumber++;
+    _reported = false;
+    _stageKey = '';
+    for (final m in members) {
+      m.resetLog();
+    }
+    _begin();
+  }
+
+  void _begin() {
     var botIndex = 0;
     final names = [
       for (final m in _seats) m?.name ?? botNames[botIndex++ % botNames.length],
@@ -191,6 +231,7 @@ class Room {
     return Replay(h.state.config, List.of(h.actions), meta: {
       'source': 'online',
       'room': code,
+      'match': matchNumber,
       'humans': [for (final m in members) m.seat],
       'savedAt': _now().toIso8601String(),
       if (r != null) 'result': {'reason': r.reason, 'winners': r.winners, 'collapsed': r.collapsed},
@@ -359,6 +400,7 @@ class Room {
     link.send({
       'type': 'view',
       ...viewMessage(m),
+      'host': leaderSeat,
       'seats': seats,
       'forecastDone': [for (var i = 0; i < size; i++) if (h.forecastFinished(i)) i],
       'deadline': deadline?.millisecondsSinceEpoch,

@@ -114,6 +114,16 @@ void main() {
     expect(b.view.state.result!.winners, a.view.state.result!.winners);
     // Each player only ever saw their own hand while it mattered; at the end all is revealed.
     expect(b.view.state.players[0].res, a.view.state.players[0].res);
+
+    // The host starts another match for the same table; the guest is pulled in too.
+    expect(a.canRestart, isTrue);
+    expect(b.canRestart, isFalse);
+    final oldLog = a.view.state.log.length;
+    a.restart();
+    await waitFor(() => !a.view.state.isOver && !b.view.state.isOver);
+    expect(a.view.state.log.length, lessThan(oldLog));
+    expect(b.view.viewer, 1);
+    expect(a.view.state.players[1].name, 'Ben');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('chat and whispers reach the right people, with unread counts', () async {

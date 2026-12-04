@@ -138,6 +138,65 @@ void main() {
     });
   }
 
+  test('after a match the host restarts the same table on a new island', () {
+    final saved = <Replay>[];
+    lobby = Lobby(now: clock.now, random: math.Random(2), onMatchFinished: (_, r) => saved.add(r));
+    final room = lobby.create(players: 3, seed: 11);
+    final a = FakeLink();
+    final b = FakeLink();
+    final ma = room.join('A', a);
+    final mb = room.join('B', b);
+    room.start(ma);
+    expect(() => room.restart(ma), throwsA(isA<RoomException>())); // not over yet
+    for (var guard = 0; !room.finished && guard < 400; guard++) {
+      clock.advance(const Duration(seconds: 151));
+      room.tick();
+    }
+    expect(room.finished, isTrue);
+    expect(a.last('view')!['host'], 0);
+    expect(() => room.restart(mb), throwsA(isA<RoomException>())); // only the host
+
+    // B leaves: B's seat goes to a bot in the next match.
+    room.leave(mb);
+    final firstSeed = room.seed;
+    room.restart(ma);
+    expect(room.finished, isFalse);
+    expect(room.seed, isNot(firstSeed));
+    expect(room.matchNumber, 2);
+    expect(a.view.state.isOver, isFalse);
+    expect(a.view.state.round, lessThanOrEqualTo(1));
+    expect(a.last('view')!['logFrom'], 0);
+    expect(room.host!.isHuman(0), isTrue);
+    expect(room.host!.isHuman(1), isFalse);
+    expect(room.seatInfo()[1].status, SeatStatus.bot);
+
+    for (var guard = 0; !room.finished && guard < 400; guard++) {
+      clock.advance(const Duration(seconds: 151));
+      room.tick();
+    }
+    expect(saved, hasLength(2));
+    expect(saved.last.meta['match'], 2);
+    expect(jsonEncode(a.view.toJson()), jsonEncode(room.host!.viewFor(0).toJson()));
+  });
+
+  test('if the host is gone, the next connected player may restart', () {
+    final room = lobby.create(players: 3, seed: 12);
+    final a = FakeLink();
+    final b = FakeLink();
+    final ma = room.join('A', a);
+    final mb = room.join('B', b);
+    room.start(ma);
+    for (var guard = 0; !room.finished && guard < 400; guard++) {
+      clock.advance(const Duration(seconds: 151));
+      room.tick();
+    }
+    room.disconnect(ma, a);
+    expect(room.leaderSeat, 1);
+    room.restart(mb);
+    expect(room.finished, isFalse);
+    expect(room.hostSeat, 1);
+  });
+
   test('views carry only new log lines; resync sends the whole log again', () {
     final room = lobby.create(players: 3, seed: 21);
     final a = FakeLink();

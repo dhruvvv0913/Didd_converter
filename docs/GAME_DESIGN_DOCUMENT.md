@@ -705,7 +705,7 @@ GameState Replay(config, actions).run();                    // rebuilds any matc
 One JSON object per WebSocket text frame, defined in `packages/game_core/lib/src/net/protocol.dart`:
 ```
 app → server:   create{name, players, timers, seed?} · join{code, name} · rejoin{code, token}
-                start · action{GameAction} · finishForecast · leave · chat{text, to?} · resync · ping
+                start · action{GameAction} · finishForecast · leave · chat{text, to?} · resync · restart · ping
 server → app:   joined{code, seat, token} · lobby{code, host, players, seats}
                 view{PlayerView without log, logFrom, log, seats, forecastDone, deadline, botPlaying}
                 chat{line} · chatHistory{lines} · error{message} · pong
@@ -716,6 +716,8 @@ server → app:   joined{code, seat, token} · lobby{code, host, players, seats}
 - **Timers** per phase (`relaxed` / `normal` / `fast`). When time runs out the host loop ends the phase: unsent orders count as a pass, and setup picks are made automatically.
 - **Dropped players** get a 20-second grace period. After that a bot plays their seat until they rejoin with their token, which happens automatically with backoff. Rooms nobody is connected to are forgotten after 10 minutes.
 - **Join links:** `http://<server>/?join=ABCD` opens the app straight into that room.
+- **Play again:** after a match the host (or, if the host has gone, the first player still connected) can restart the room on a new island. Everyone still connected keeps their seat; seats of players who left go to bots. Each match's replay is saved separately.
+- **Abuse limits:** messages over 16 KB are refused; each connection may send a burst of 40 messages, then 10 a second (a client that keeps flooding is disconnected); one connection may create at most 10 rooms.
 - **One process:** `dart run bin/server.dart --web ../client/build/web` serves the web app, the socket (`/ws`) and `/health` together. The Dockerfile in `apps/server` builds the server alone; it is untested so far because Docker isn't installed on the dev machine.
 
 ### 16.6 Bots (rule-based to start)

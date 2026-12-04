@@ -199,6 +199,8 @@ class Connection implements ClientLink {
         r.finishForecast(m);
       case 'resync':
         r.resync(m);
+      case 'restart':
+        r.restart(m);
       case 'chat':
         r.chat(m, msg['text'] as String? ?? '', to: msg['to'] as int?);
       case 'leave':
