@@ -285,6 +285,8 @@ class _OfferCard extends StatelessWidget {
     final youGetCures = incoming ? o.giveCures : o.getCures;
     final youGiveCures = incoming ? o.getCures : o.giveCures;
     final acceptError = incoming ? view.validate(AcceptTrade(me, o.id)) : null;
+    // Your own offer after you spent what it gives: nobody can accept it any more.
+    final stale = !incoming && (!view.me.res.covers(o.give) || view.me.cures.length < o.giveCures);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(10),
@@ -312,6 +314,12 @@ class _OfferCard extends StatelessWidget {
           ]),
           if (acceptError != null)
             Text(acceptError, style: const TextStyle(fontSize: 12, color: Colors.orangeAccent)),
+          if (stale)
+            const Text(
+              'You no longer have what this offer gives, so it cannot be accepted. Withdraw it, or get the '
+              'resources back.',
+              style: TextStyle(fontSize: 12, color: Colors.orangeAccent),
+            ),
           Align(
             alignment: Alignment.centerRight,
             child: Wrap(spacing: 8, children: [

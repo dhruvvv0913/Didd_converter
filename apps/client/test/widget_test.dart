@@ -228,6 +228,13 @@ void main() {
     expect(kai.selected, isTrue);
     expect(find.text('Propose'), findsOneWidget);
     expect(find.text('1/1'), findsOneWidget); // Stone you give, of what you hold
+
+    // Your own offer that you can no longer pay for says so.
+    state.offers.add(TradeOffer(id: 901, from: 0, to: 2, give: ResourceBag.of(stone: 3), get: ResourceBag.of(fish: 1)));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: TradePanel(view: PlayerView.of(state, 0), perform: (_) => null)),
+    ));
+    expect(find.textContaining('You no longer have what this offer gives'), findsOneWidget);
   });
 
   testWidgets('a hand over the storehouse limit gets a card with a one-tap Market trade', (tester) async {
