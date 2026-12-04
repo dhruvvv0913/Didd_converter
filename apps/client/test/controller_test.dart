@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/game_core.dart';
 import 'package:stormbound_client/src/dev_launch.dart';
@@ -105,8 +107,36 @@ void main() {
     final c = GameController(MatchSetup.solo(players: 3, seed: 5), botDelay: Duration.zero)..start();
     addTearDown(c.dispose);
     autoPlayHumans(c, 100000, untilRound: 2);
-    final broken = c.saveJson().replaceFirst('"seed":5', '"seed":6'); // a different island
+    final broken = c.saveJson().replaceFirst('"seed":5', '"seed":6'); // its two halves disagree
     expect(GameController.restore(broken), isNull);
+    final other = c.saveJson().replaceAll('"seed":5', '"seed":6'); // a different island
+    expect(GameController.restore(other), isNull);
+  });
+
+  test('a long match keeps its length through a save; older saves keep their old rules', () {
+    final c = GameController(MatchSetup.solo(players: 3, seed: 5, rounds: 16), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    expect([c.state.config.rounds, c.state.collapseLimit], [16, 15]);
+    autoPlayHumans(c, 100000, untilRound: 2);
+    final back = GameController.restore(c.saveJson())!;
+    addTearDown(back.dispose);
+    expect(back.state.config.rounds, 16);
+    expect(back.state.round, c.state.round);
+
+    // A save from before match settings existed: no "config", so the rules of that time apply
+    // (3 players: full deck, Collapse limit 15) and its actions replay exactly.
+    final old = GameController(
+      MatchSetup.solo(players: 3, seed: 5),
+      botDelay: Duration.zero,
+      config: GameConfig.fromJson({'seed': 5, 'players': MatchSetup.solo(players: 3, seed: 5).names}),
+    )..start();
+    addTearDown(old.dispose);
+    autoPlayHumans(old, 100000, untilRound: 2);
+    final json = (jsonDecode(old.saveJson()) as Map<String, dynamic>)..remove('config');
+    final restored = GameController.restore(jsonEncode(json))!;
+    addTearDown(restored.dispose);
+    expect([restored.state.collapseLimit, restored.state.config.relevantDisasters], [15, false]);
+    expect(restored.state.round, old.state.round);
   });
 
   test('pass and play uses the typed names, and fills blanks', () {

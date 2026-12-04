@@ -119,7 +119,7 @@ class _TradePanelState extends State<TradePanel> {
     if (extra <= 0) return null;
     // What can go without harm: at an era's end, Feeding Food is set aside first.
     final spare = my.res.copy();
-    if (Rules.isEraEnd(view.state.round)) {
+    if (view.state.isEraEnd) {
       var food = foodUpkeepFor(view.state, me);
       for (final r in [Resource.grain, Resource.fish]) {
         final keep = food < spare[r] ? food : spare[r];

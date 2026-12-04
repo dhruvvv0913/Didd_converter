@@ -13,8 +13,14 @@ enum SeatKind { human, bot }
 
 /// Who sits where in a local match.
 class MatchSetup {
-  MatchSetup({required this.seed, required this.names, required this.seats, this.tutorial = false})
-      : assert(names.length == seats.length);
+  MatchSetup({
+    required this.seed,
+    required this.names,
+    required this.seats,
+    this.tutorial = false,
+    this.rounds = Rules.defaultRounds,
+    this.config,
+  }) : assert(names.length == seats.length);
 
   /// The guided first game: 3 players on an island picked for learning (you are an Islander,
   /// one bot is the Salvager), with walkthrough lessons.
@@ -23,6 +29,15 @@ class MatchSetup {
         names: [name, _botNames[0], _botNames[1]],
         seats: const [SeatKind.human, SeatKind.bot, SeatKind.bot],
         tutorial: true,
+        // The lessons were written for this island under the original rules: all seven
+        // disasters, and the Salvager dealt to a bot whatever faction you pick.
+        config: GameConfig(
+          seed: tutorialSeed,
+          playerNames: [name, _botNames[0], _botNames[1]],
+          relevantDisasters: false,
+          collapseLimit: 15,
+          omenInCalm: true,
+        ),
       );
 
   static const int tutorialSeed = 7;
@@ -32,6 +47,7 @@ class MatchSetup {
         names: [for (final n in j['names'] as List<dynamic>) n as String],
         seats: [for (final k in j['seats'] as List<dynamic>) SeatKind.values.byName(k as String)],
         tutorial: j['tutorial'] as bool? ?? false,
+        rounds: j['rounds'] as int? ?? Rules.defaultRounds,
       );
 
   Map<String, Object?> toJson() => {
@@ -39,13 +55,21 @@ class MatchSetup {
         'names': names,
         'seats': [for (final k in seats) k.name],
         if (tutorial) 'tutorial': true,
+        if (rounds != Rules.defaultRounds) 'rounds': rounds,
       };
 
   /// One human against bots.
-  factory MatchSetup.solo({required int players, required int seed, String name = defaultPlayerName}) => MatchSetup(
+  factory MatchSetup.solo({
+    required int players,
+    required int seed,
+    String name = defaultPlayerName,
+    int rounds = Rules.defaultRounds,
+  }) =>
+      MatchSetup(
         seed: seed,
         names: [name, for (var i = 1; i < players; i++) _botNames[i - 1]],
         seats: [SeatKind.human, for (var i = 1; i < players; i++) SeatKind.bot],
+        rounds: rounds,
       );
 
   /// Several humans sharing one device; any remaining seats are bots.
@@ -54,9 +78,11 @@ class MatchSetup {
     required int players,
     required int seed,
     List<String> humanNames = const [],
+    int rounds = Rules.defaultRounds,
   }) =>
       MatchSetup(
         seed: seed,
+        rounds: rounds,
         names: [
           for (var i = 0; i < players; i++)
             i < humans
@@ -72,14 +98,22 @@ class MatchSetup {
   final List<String> names;
   final List<SeatKind> seats;
   final bool tutorial;
+
+  /// Match length (12, 16 or 20 rounds).
+  final int rounds;
+
+  /// Fixed rules for this match; null means today's defaults for [names] and [rounds].
+  final GameConfig? config;
+
+  GameConfig get gameConfig => config ?? GameConfig(seed: seed, playerNames: names, rounds: rounds);
 }
 
 /// The local host for an offline match: wraps a [MatchHost], paces the bots and decides
 /// which human is looking at the device. The UI only ever reads [view].
 class GameController extends MatchSession {
-  GameController(this.setup, {this.botDelay = const Duration(milliseconds: 300)})
+  GameController(this.setup, {this.botDelay = const Duration(milliseconds: 300), GameConfig? config})
       : host = MatchHost(
-          GameConfig(seed: setup.seed, playerNames: setup.names),
+          config ?? setup.gameConfig,
           [
             for (var i = 0; i < setup.seats.length; i++)
               setup.seats[i] == SeatKind.bot ? BotKind.heuristic.create(i, setup.seed) : null,
@@ -124,6 +158,7 @@ class GameController extends MatchSession {
         seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
         names: setup.names,
         seats: setup.seats,
+        rounds: setup.rounds,
       );
 
   /// True if the current viewer still has something to do in this phase.
@@ -135,6 +170,7 @@ class GameController extends MatchSession {
   String saveJson() => jsonEncode({
         'version': saveVersion,
         'setup': setup.toJson(),
+        'config': state.config.toJson(),
         'actions': [for (final a in actions) a.toJson()],
       });
 
@@ -146,7 +182,12 @@ class GameController extends MatchSession {
     try {
       final j = jsonDecode(text) as Map<String, dynamic>;
       if (j['version'] != saveVersion) return null;
-      final c = GameController(MatchSetup.fromJson((j['setup'] as Map).cast<String, dynamic>()), botDelay: botDelay);
+      final setup = MatchSetup.fromJson((j['setup'] as Map).cast<String, dynamic>());
+      // Saves from before the rules became match settings replay under the rules of that time.
+      final config = GameConfig.fromJson(
+          ((j['config'] as Map?) ?? {'seed': setup.seed, 'players': setup.names}).cast<String, dynamic>());
+      if (config.seed != setup.seed || config.playerNames.toString() != setup.names.toString()) return null;
+      final c = GameController(setup, botDelay: botDelay, config: config);
       for (final a in j['actions'] as List<dynamic>) {
         final action = GameAction.fromJson((a as Map).cast<String, dynamic>());
         if (Engine.validate(c.host.state, action) != null) return null;

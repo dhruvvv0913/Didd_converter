@@ -12,15 +12,31 @@ Hex? _hex(Object? o) => o == null ? null : Hex.fromJson(o as List<dynamic>);
 
 /// Settings fixed at the start of a match.
 class GameConfig {
-  GameConfig({required this.seed, required this.playerNames, bool? relevantDisasters})
-      : relevantDisasters = relevantDisasters ?? Rules.relevantDisastersByDefault(playerNames.length);
+  GameConfig({
+    required this.seed,
+    required this.playerNames,
+    bool? relevantDisasters,
+    int? rounds,
+    int? collapseLimit,
+    bool? omenInCalm,
+  })  : relevantDisasters = relevantDisasters ?? Rules.relevantDisastersByDefault(playerNames.length),
+        rounds = rounds ?? Rules.defaultRounds,
+        collapseLimit = collapseLimit ?? Rules.collapseLimit(playerNames.length, rounds ?? Rules.defaultRounds),
+        omenInCalm = omenInCalm ?? Rules.omenInCalmByDefault(playerNames.length);
 
-  factory GameConfig.fromJson(Map<String, dynamic> j) => GameConfig(
-        seed: j['seed'] as int,
-        playerNames: [for (final n in j['players'] as List<dynamic>) n as String],
-        // Matches saved before this setting existed used the full deck.
-        relevantDisasters: j['relevantDisasters'] as bool? ?? false,
-      );
+  /// Settings missing from a saved match take the values the game had before they existed,
+  /// so old replays rebuild exactly.
+  factory GameConfig.fromJson(Map<String, dynamic> j) {
+    final names = [for (final n in j['players'] as List<dynamic>) n as String];
+    return GameConfig(
+      seed: j['seed'] as int,
+      playerNames: names,
+      relevantDisasters: j['relevantDisasters'] as bool? ?? false,
+      rounds: j['rounds'] as int? ?? 12,
+      collapseLimit: j['collapseLimit'] as int? ?? const {3: 15, 4: 12, 5: 9}[names.length],
+      omenInCalm: j['omenInCalm'] as bool? ?? true,
+    );
+  }
 
   final int seed;
   final List<String> playerNames;
@@ -29,9 +45,25 @@ class GameConfig {
   /// (GDD 9.1). Their defenses are the only ones built, plus the Sea Wall for the Tide Rise.
   final bool relevantDisasters;
 
+  /// Match length in rounds (12, 16 or 20; GDD 11).
+  final int rounds;
+
+  /// Collapse at which the island sinks.
+  final int collapseLimit;
+
+  /// Whether the Salvager may cast an Omen in the Calm era.
+  final bool omenInCalm;
+
   int get playerCount => playerNames.length;
 
-  Map<String, Object?> toJson() => {'seed': seed, 'players': playerNames, 'relevantDisasters': relevantDisasters};
+  Map<String, Object?> toJson() => {
+        'seed': seed,
+        'players': playerNames,
+        'relevantDisasters': relevantDisasters,
+        'rounds': rounds,
+        'collapseLimit': collapseLimit,
+        'omenInCalm': omenInCalm,
+      };
 }
 
 class Tile {
@@ -666,7 +698,12 @@ class GameState {
   GameResult? result;
 
   int get playerCount => players.length;
-  int get era => Rules.eraOf(round);
+  int get era => Rules.eraOf(round, rounds);
+
+  /// Rounds in this match.
+  int get rounds => config.rounds;
+  bool get isEraEnd => Rules.isEraEnd(round, rounds);
+  bool get isTideRound => Rules.isTideRound(round, rounds);
   bool get isOver => phase == Phase.gameOver;
 
   int? get observatoryOwner => observatory == null ? null : tiles[observatory!]?.owner;

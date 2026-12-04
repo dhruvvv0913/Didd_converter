@@ -37,7 +37,7 @@
 | **Players** | **3–5** (bots fill empty seats; a game never needs 5 humans) |
 | **Match length** | about **35 minutes** on standard timers (Quick about 27, Relaxed about 50) |
 | **Platform** | Flutter: Android and the web first, iOS later |
-| **Rounds** | **12 rounds** in **3 eras** |
+| **Rounds** | **12 rounds** in **3 eras** (16 or 20 in a long match, a play-test option; section 9.1) |
 
 **Pitch:** *Everyone must keep the island from collapsing. Everyone also wants a disaster, just the right one, aimed at someone else. And one of you might secretly want the whole island to sink.*
 
@@ -70,9 +70,11 @@ The game ends **immediately**.
 ### Collapse limit by player count
 | Players | Collapse limit |
 |---|---|
-| 3 | **15** |
+| 3 | **14** (15 until December 2026) |
 | 4 | **12** |
 | 5 | **9** |
+
+Long matches (16 or 20 rounds) add 1: 15 / 13 / 10. Each match keeps its own limit in its settings, so replays of older matches still use the limit they were played with.
 
 *Why the limit is lower with more players:* more players produce more resources to defend with, so the island must be more fragile to keep the pressure the same. These numbers were tuned with the simulator (section 14.1); the first draft's 13 / 12 / 11 made 3-player games collapse 41% of the time and 5-player games only 8%.
 
@@ -329,7 +331,7 @@ The Salvager still plays their faction normally, with all its powers.
 | Power | Uses | Effect |
 |---|---|---|
 | **Scavenge** | always | Whenever a disaster destroys or downgrades **another player's** building, you secretly gain **1 basic resource** (the type you hold fewest of; max 3 per disaster). Your **hand count still visibly rises**, which gives observant players a clue. |
-| **Omen** | once per era | During Act, secretly **add +1 Severity** to this round's disaster. At the Strike everyone sees *"Dark omens strengthen the disaster…"*, the same message natural Ominous cards show, so it **doesn't prove** a Salvager exists. |
+| **Omen** | once per era (with 3 players, not in the Calm era: 2 per game) | During Act, secretly **add +1 Severity** to this round's disaster. At the Strike everyone sees *"Dark omens strengthen the disaster…"*, the same message natural Ominous cards show, so it **doesn't prove** a Salvager exists. |
 | **Rotten Pledge** | once per game | One of your contributions **looks real** (you get the Honor, and the project shows it as *pledged*) but **adds nothing.** The project's **real strength is revealed only when its disaster strikes**: *"The Sea Wall crumbled — it was built with rotten stone!"* |
 
 **What the board shows:** projects display **pledged** progress. Their true strength is checked at the Strike. When a project **crumbles**, its pledged level drops to its true level (the fake part is gone), and it is marked *crumbled*. Every project keeps a public record of **how much each player has ever pledged to it**: that record is the main evidence for an accusation.
@@ -383,6 +385,20 @@ Votes are **public**, and the accuser automatically votes Yes.
 | 🌊 **Great Tide** | 9–12 | **Every round**: 1 card from the S3 pile (4 of the 7), **plus the Tide Rise** |
 
 **Tide Rise:** in every Great Tide round, after the disaster, **Collapse +1**, unless the Sea Wall is at **level 2**.
+
+**Long matches (16 or 20 rounds; play-test option chosen when creating a match, December 2026).**
+- The Calm stays rounds 1–3. The Unrest gets 5/9 of the remaining rounds, and the Great Tide the rest:
+
+  | Length | Calm | Unrest | Great Tide |
+  |---|---|---|---|
+  | 12 | 1–3 | 4–8 | 9–12 |
+  | 16 | 1–3 | 4–10 | 11–16 |
+  | 20 | 1–3 | 4–12 | 13–20 |
+
+- Piles repeat as in the 3-player relevant-disasters rule when an era needs more than 7 cards.
+- **Escalation:** after round 12, the disaster of every **even** round gets **+1 Severity**.
+- The Collapse limit is 1 higher (section 2).
+- Without escalation, longer matches get *safer*: by round 12 the defenses are complete, so even S3 disasters barely hurt. The simulator measured collapses falling to 5–8% at 20 rounds. +1 in *every* round overshoots, to 42–100% collapses (section 19).
 
 ### 9.2 Severity
 ```
@@ -513,11 +529,11 @@ Each player **secretly queues** actions. You can't trade during Act, so your han
 The game checks for collapse **after every Collapse increase.**
 
 ### 6. 🧹 Upkeep (automatic, with a short choice timer)
-- **At the end of each era (after rounds 3, 8 and 12):**
+- **At the end of each era (after rounds 3, 8 and 12; in long matches after the last Unrest and the last round):**
   - **Feeding:** pay 1 Food per Settlement and 2 per Citadel. Your biggest buildings are fed first; each building you can't feed is downgraded one level.
   - All **Plague infections clear.**
 - **Storage limit:** then discard down to 12 (or 18). Feeding comes first, so food you're about to eat doesn't count against your storage.
-- **After round 12:** final scoring.
+- **After the last round (12, or 16/20 in a long match):** final scoring.
 
 ### Timer presets
 | Preset | Negotiate | Act | About a round | About a match |
@@ -598,7 +614,7 @@ The **simulator** plays 10,000 or more games between bots for each change and ch
 | Island collapse rate | **25–35%** of games |
 | Salvager win rate, when one exists | 30–40% |
 | How often the Honor win decides a game (collapse with no unexposed Salvager) | ~~10–20%~~ **3–8%** (revised: with a Salvager in 50–85% of games and exposed in only ~25% of those, 10–20% isn't reachable without changing the Salvager odds) |
-| Match length in rounds | Always 12 if the island survives. Collapses mostly in rounds 9–12, rarely before round 7. |
+| Match length in rounds | Always 12 (or the chosen 16/20) if the island survives. Collapses mostly in rounds 9–12, rarely before round 7. |
 | Winning Legacy score | about 28–38 |
 | Rich-get-richer check | The leader after round 6 should win less than 45% of games |
 
@@ -623,7 +639,7 @@ Since December 2026 the bots no longer waste their late-game surplus, and no lon
 | Trades per player per match | 13.0 | 13.7 | 13.1 | |
 | Production lost to storage | 1.6% | 3.5% | 5.6% | |
 
-(Measured with Deepminers' Coal at 3-for-1, adopted the same day. The 3-player column uses the full deck. With the 3-player relevant-disasters rule adopted later that day (section 9.1), the 3-player numbers are: collapse 23.2%, Salvager 38.8% ✅, factions 28.6–39.1%; details in section 19.)
+(Measured with Deepminers' Coal at 3-for-1, adopted the same day. The 3-player column uses the full deck. With the 3-player changes adopted later that day (relevant disasters, section 9.1; no Calm-era Omen and a Collapse limit of 14, section 8.3), the 3-player numbers are: collapse 21.9%, Salvager 35.0% ✅, factions 29.3–39.6%; details in section 19.)
 
 The outliers were the **Deepminers** (42.9% / 38.8% / 25.8%): they traded Coal at 2-for-1, and Coal is the resource everyone has too much of late in a match. **Adopted (December 2026):** Deepminers now trade Coal at the normal 3-for-1 (section 19).
 
@@ -795,7 +811,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 |---|---|
 | **Collapse Track** | Shared damage to the island. Reaching the limit ends the game. |
 | **S / E** | Printed Severity / Effective Severity after defenses |
-| **Era** | Calm (rounds 1–3), Unrest (4–8), Great Tide (9–12) |
+| **Era** | Calm (rounds 1–3), Unrest (4–8), Great Tide (9–12); stretched in long matches (section 9.1) |
 | **Honor** | Score for helping the island. Decides a collapse with no Salvager. |
 | **Legacy** | Final score if the island survives |
 | **Ominous** | A hidden +1 Severity on a disaster card |
@@ -816,6 +832,21 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
   - **Fly.io** has no free tier for new accounts any more.
 - [ ] Whether to add voice chat in private rooms (probably after launch)
 - [ ] **Snowballing:** the round-6 Legacy leader wins 60% of 3-player and 54% of 4-player games (45% with 5; target < 45%; simulator, 1,000 matches each, December 2026). Candidates: stronger catch-up in tile races, or Feeding costs that grow with building count. Tried and rejected (simulator, 1,000 matches per size, today's bots): **extra production for the player(s) with the fewest buildings** (+1 or +2 a round from round 2). The round-6 leader still wins 60% / 50–53% (3 / 4 players), while collapses fall to 13–19%: the extra goes into defenses, not into catching up. A lead at round 6 is mostly buildings, and Legacy from buildings lasts, so catch-up probably has to touch Legacy or building costs, not resources. The < 45% target may also be strict for a 12-round game.
+- [ ] **Longer matches** (asked for by the designers: "12 rounds seems short"; built 4 December 2026 as a **play-test option**, the default stays 12). The host picks **12, 16 or 20 rounds** when creating a match (section 9.1).
+  - Simulator: 1,000 matches per cell, today's bots and today's 3-player rules. Each cell reads collapse / Salvager wins when present.
+
+    | Rule set | 3p 16 | 4p 16 | 5p 16 | 3p 20 | 4p 20 | 5p 20 |
+    |---|---|---|---|---|---|---|
+    | Just more rounds | 17.9 / 30.5 | 17.1 / 22.7 | 13.3 / 14.3 | 8.0 / 14.8 | 7.4 / 8.9 | 5.1 / 5.7 |
+    | +1 Severity every round after 12 | 42.3 / 55.5 | 61.4 / 61.0 | 78.5 / 71.4 | 99.3 / 57.7 | 100 / 63.3 | 100 / 74.9 |
+    | +1 every even round after 12 | 28.4 / 43.4 | 37.9 / 42.3 | 44.4 / 45.2 | 25.9 / 36.3 | 39.8 / 41.0 | 50.1 / 45.4 |
+    | **…and limit +1 (adopted)** | **23.5 / 35.9** | **28.7 / 33.5** | **27.3 / 27.1** | **20.3 / 29.2** | **30.4 / 30.9** | **29.3 / 26.8** |
+
+  - Adopted (all percentages): faction win rates stay fair at 4–5 players (16 rounds: 21–31% at 4p, 17–24% at 5p). At 3 players the Mariners stay strong (41–43%).
+  - The winning Legacy rises to about 40 (16 rounds) and 44 (20 rounds).
+  - **Watch in play-tests:**
+    - Late-game surplus: production lost to storage reaches 7–14% (16 rounds) and 12–19% (20 rounds), because by then there is nothing left to build. Longer matches may need new things to spend on, such as a fourth building level, more landmarks or rebuilding sunk land.
+    - Snowballing stays high: the round-6 leader wins 44–56%.
 - [x] **3 players: only relevant disasters** (the designers' idea, adopted 4 December 2026; section 9.1). Simulator, 1,000 three-player matches on the same seeds, today's bots:
 
   | | Full deck | Relevant disasters only | Relevant only + Collapse limit 14 |
@@ -829,9 +860,25 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 
   - The rule fixes the long-standing 3-player Salvager problem (below) and evens out the factions, especially the Mariners (42% → 39%).
   - Collapses fall slightly below target, because fewer defenses need funding.
-  - A 3-player Collapse limit of 14 brings collapses back to 29% but undoes the Salvager fix, so the limit stays **15**.
+  - A 3-player Collapse limit of 14 on its own brings collapses back to 29% but undoes the Salvager fix. Later that day it was adopted together with the Calm-era Omen ban (next entry), which keeps the fix.
   - Production lost to storage rises from 1.6% to 2.8%, since there are fewer projects to pour surplus into.
-- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target; 44.2% with today's bots). *Largely solved by the relevant-disasters rule above (38.8%); re-check after real play-tests.* Simulator experiments, 1,000 three-player games each, not adopted:
+- [x] **3-player Salvager nerf** (asked for by the designers; adopted 4 December 2026, verdict pending real play-tests). **With 3 players the Salvager can't cast an Omen in the Calm era** (2 Omens per game instead of 3), and the **Collapse limit is 14** (was 15).
+  - Simulator: 1,000 three-player matches each, same seeds, with the relevant-disasters rule on.
+
+    | Variant | Collapse | Salvager wins (present) | Notes |
+    |---|---|---|---|
+    | Before (relevant disasters only) | 23.2% | 38.8% | |
+    | Scavenge max 2 / 1 / 0 (was 3) | 23.3–23.9% | 38.8–40.4% | Stealing barely matters |
+    | Salvager chance 40% / 35% (was 50%) | 19.4% / 16.1% | 39.5% / 38.4% | Fewer Salvagers, but almost every collapse needs one |
+    | No Rotten Pledge (reference) | 23.9% | 45.6% | Rotten Pledges are what get Salvagers exposed (0% without) |
+    | Omen once per game | 11.3% | 18.5% | Too strong a nerf |
+    | No Omen in the Calm era | 16.1% | 27.7% | |
+    | **No Calm Omen + limit 14 (adopted)** | **21.9%** | **35.0% ✅** | Factions 29–40% |
+    | No Calm Omen + limit 13 | 28.7% | 44.6% | |
+
+  - The Salvager wins through Omens, not through Scavenge. Lowering how often a Salvager is dealt makes the island too safe, because collapses mostly happen in games with one.
+  - 4 and 5 players are unchanged: there the Salvager is already at 29.7% / 36.3%.
+- [ ] **3-player Salvager is strong** (wins 47.7% when present vs a 30–40% target; 44.2% with today's bots). *Addressed by the two entries above (35.0%); re-check after real play-tests.* Simulator experiments, 1,000 three-player games each, not adopted:
   - Note: "a vote passes with 1 Yes plus the accuser" is already the rule, because the accuser is one of the 2 voters and votes Yes automatically. The real alternative is **ties pass** (the accuser's Yes alone exposes). With bots it changes **nothing**: bots read the same public evidence, so the second voter always agrees. Only play-tests can judge it.
   - **Omen once per game** (instead of once per era) in 3-player games: Salvager wins 39.7% ✓, but collapses fall to 21% (target 25–35%) and Honor wins to 1.7%.
   - Omen once per game **plus** a 3-player Collapse limit of 14: collapses 26.6% ✓, but the Salvager is back to 49.6%.

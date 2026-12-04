@@ -4,6 +4,7 @@ import 'package:game_core/game_core.dart';
 import '../game_controller.dart';
 import '../net_session.dart';
 import '../prefs.dart';
+import 'common.dart';
 import 'game_screen.dart';
 import 'online_screen.dart';
 import 'rules_dialog.dart';
@@ -21,6 +22,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   _Mode mode = _Mode.solo;
   int players = 4;
+  int rounds = Rules.defaultRounds;
   int humans = 2;
   final seedField = TextEditingController();
 
@@ -74,12 +76,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final seed = typed ?? DateTime.now().millisecondsSinceEpoch & 0x7fffffff;
     final name = _name(defaultPlayerName);
     final setup = mode == _Mode.solo
-        ? MatchSetup.solo(players: players, seed: seed, name: name)
+        ? MatchSetup.solo(players: players, seed: seed, name: name, rounds: rounds)
         : MatchSetup.passAndPlay(
             humans: humans.clamp(2, players),
             players: players,
             seed: seed,
             humanNames: [for (final f in humanFields) f.text],
+            rounds: rounds,
           );
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GameScreen(setup: setup)));
   }
@@ -106,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text('Stormbound Isles', textAlign: TextAlign.center, style: theme.textTheme.displaySmall),
                 const SizedBox(height: 6),
                 Text(
-                  'Trade, build and hold the island together through ${Rules.totalRounds} rounds of disasters. '
+                  'Trade, build and hold the island together through ${Rules.defaultRounds} rounds of disasters (or longer, if you choose). '
                   'Someone at the table may want it to sink.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white70),
@@ -235,18 +238,37 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                   ]),
                 ],
-                const SizedBox(height: 16),
-                TextField(
-                  controller: seedField,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Seed (optional)',
-                    helperText: 'Same seed = same island and disasters. Leave empty for a random game.',
-                    helperMaxLines: 2,
-                    border: OutlineInputBorder(),
+                const SizedBox(height: 8),
+                // Play-test settings, folded away so the main buttons stay on a phone's screen.
+                Theme(
+                  data: theme.copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 8),
+                    title: const Text('Match options'),
+                    subtitle: Text(
+                      '$rounds rounds (${roundsLabel(rounds)})'
+                      '${seedField.text.trim().isEmpty ? '' : ' · seed ${seedField.text.trim()}'}',
+                      style: const TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                    children: [
+                      RoundsPicker(value: rounds, onChanged: (r) => setState(() => rounds = r)),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: seedField,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Seed (optional)',
+                          helperText: 'Same seed = same island and disasters. Leave empty for a random game.',
+                          helperMaxLines: 2,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: _start,
                   icon: const Icon(Icons.play_arrow),

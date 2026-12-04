@@ -56,6 +56,7 @@ class Room {
     required this.size,
     required this.seed,
     required this.timers,
+    this.rounds = Rules.defaultRounds,
     required DateTime Function() now,
     math.Random? random,
     this.onFinished,
@@ -77,6 +78,9 @@ class Room {
 
   /// 1 for the first match in this room, 2 after one rematch, and so on.
   int matchNumber = 1;
+
+  /// Match length in rounds, for every match in this room.
+  final int rounds;
 
   /// Seconds per phase group: setup, forecast, negotiate, act.
   final Map<String, int> timers;
@@ -217,7 +221,7 @@ class Room {
       for (final m in _seats) m?.name ?? botNames[botIndex++ % botNames.length],
     ];
     host = MatchHost(
-      GameConfig(seed: seed, playerNames: names),
+      GameConfig(seed: seed, playerNames: names, rounds: rounds),
       [for (var i = 0; i < size; i++) _seats[i] == null ? BotKind.heuristic.create(i, seed + i) : null],
     );
     _touch();
@@ -250,6 +254,7 @@ class Room {
       'seed': seed,
       'matchNumber': matchNumber,
       'timers': timers,
+      'rounds': rounds,
       'hostSeat': hostSeat,
       'names': _names,
       'members': [
@@ -280,6 +285,7 @@ class Room {
       size: j['size'] as int,
       seed: j['seed'] as int,
       timers: (j['timers'] as Map).cast<String, int>(),
+      rounds: j['rounds'] as int? ?? Rules.defaultRounds,
       now: now,
       random: random,
       onFinished: onFinished,
@@ -457,7 +463,7 @@ class Room {
     final seats = [for (final s in seatInfo()) s.toJson()];
     final h = host;
     if (h == null) {
-      final msg = {'type': 'lobby', 'code': code, 'host': hostSeat, 'players': size, 'seats': seats};
+      final msg = {'type': 'lobby', 'code': code, 'host': hostSeat, 'players': size, 'rounds': rounds, 'seats': seats};
       for (final m in members) {
         m.link?.send(msg);
       }

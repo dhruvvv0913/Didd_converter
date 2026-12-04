@@ -24,7 +24,7 @@ void main() {
       expect(disastersInPlay(s), relevant);
       expect(relevant.length, inInclusiveRange(4, 6), reason: 'any three factions touch 4-6 disasters');
       final rounds = s.schedule.keys.toList()..sort();
-      expect(rounds, [for (var r = 3; r <= Rules.totalRounds; r++) r], reason: 'seed $seed: a disaster every round from 3');
+      expect(rounds, [for (var r = 3; r <= s.rounds; r++) r], reason: 'seed $seed: a disaster every round from 3');
       expect(s.schedule.values.where((c) => c.ominous).length, Rules.ominousCards);
       for (final r in rounds) {
         final card = s.schedule[r]!;

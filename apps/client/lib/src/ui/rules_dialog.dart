@@ -8,9 +8,9 @@ class RulesDialog extends StatelessWidget {
   static final List<(String, String)> sections = [
     (
       'The goal',
-      'A storm-battered island must survive ${Rules.totalRounds} rounds of disasters. Every disaster that gets '
+      'A storm-battered island must survive ${Rules.defaultRounds} rounds of disasters (16 or 20 in a long match). Every disaster that gets '
           'through the defenses raises the Collapse meter. If it reaches the limit '
-          '(${Rules.collapseLimit(3)} / ${Rules.collapseLimit(4)} / ${Rules.collapseLimit(5)} for 3 / 4 / 5 players), '
+          '(${Rules.collapseLimit(3)} / ${Rules.collapseLimit(4)} / ${Rules.collapseLimit(5)} for 3 / 4 / 5 players; 1 more in a long match), '
           'the island collapses and the game ends at once.',
     ),
     (
@@ -36,7 +36,9 @@ class RulesDialog extends StatelessWidget {
       'Eras',
       'Calm (rounds 1–3): the first disaster arrives in round 3.\n'
           'Unrest (4–8): stronger disasters.\n'
-          'Great Tide (9–12): the strongest disasters, and Collapse +1 every round unless the Sea Wall is complete.',
+          'Great Tide (9–12): the strongest disasters, and Collapse +1 every round unless the Sea Wall is complete.\n'
+          'Long matches (16 or 20 rounds) stretch the Unrest and the Great Tide, and after round 12 every '
+          'second disaster is 1 Severity stronger.',
     ),
     (
       'Shared defenses',
@@ -60,7 +62,7 @@ class RulesDialog extends StatelessWidget {
     (
       'The Salvager',
       'In most games one player is secretly the Salvager (more likely with more players). They gain from '
-          'ruins, can secretly strengthen a disaster with an Omen once per era, and can make one Rotten Pledge '
+          'ruins, can secretly strengthen a disaster with an Omen once per era (with 3 players, not in the Calm era), and can make one Rotten Pledge '
           'that looks real but adds nothing. A strike can reveal a rotten defense: it "crumbles" and everyone '
           'sees who pledged to it.\n'
           'Accusations: each player may accuse once per game. The others vote; a majority exposes a Salvager. '

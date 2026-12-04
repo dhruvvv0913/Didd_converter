@@ -38,6 +38,9 @@ class NetSession extends MatchSession {
   String? _token;
   int hostSeat = 0;
   int players = 0;
+
+  /// Match length the host chose, shown in the lobby.
+  int rounds = Rules.defaultRounds;
   List<SeatInfo> seats = const [];
   PlayerView? _view;
   final ViewAssembler _views = ViewAssembler();
@@ -126,8 +129,14 @@ class NetSession extends MatchSession {
 
   // ---- Joining -------------------------------------------------------------------------------
 
-  void create({required String name, required int players, String timers = 'normal', int? seed}) =>
-      _open({'type': 'create', 'name': name, 'players': players, 'timers': timers, 'seed': ?seed});
+  void create({
+    required String name,
+    required int players,
+    String timers = 'normal',
+    int rounds = Rules.defaultRounds,
+    int? seed,
+  }) =>
+      _open({'type': 'create', 'name': name, 'players': players, 'timers': timers, 'rounds': rounds, 'seed': ?seed});
 
   void join({required String code, required String name}) =>
       _open({'type': 'join', 'code': code.trim().toUpperCase(), 'name': name});
@@ -247,6 +256,7 @@ class NetSession extends MatchSession {
       case 'lobby':
         hostSeat = msg['host'] as int;
         players = msg['players'] as int;
+        rounds = msg['rounds'] as int? ?? Rules.defaultRounds;
         seats = _seats(msg['seats']);
       case 'view':
         final v = _views.accept(msg);

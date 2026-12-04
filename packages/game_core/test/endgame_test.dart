@@ -59,7 +59,7 @@ void main() {
   group('survival', () {
     GameState finalRound() {
       final s = sandbox(res: ResourceBag.of(grain: 5));
-      s.round = Rules.totalRounds;
+      s.round = s.rounds;
       s.schedule.clear();
       s.projects[ProjectType.seaWall]!
         ..trueLevel = 2

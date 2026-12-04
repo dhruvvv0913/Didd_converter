@@ -172,7 +172,7 @@ void _strike(_Ctx c) {
   }
   _flowLava(c, flowing);
   s.previousStrike = struck;
-  if (Rules.isTideRound(s.round)) {
+  if (s.isTideRound) {
     if (s.projects[ProjectType.seaWall]!.trueLevel >= ProjectType.maxLevel) {
       c.log('tide', 'The Sea Wall holds back the Great Tide.');
     } else {

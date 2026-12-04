@@ -20,7 +20,7 @@ void _startRound(_Ctx c, int round) {
     s.current = _makeActiveDisaster(c, card);
     c.log('forecast', 'Round $round ($era): forecast ${card.type.label}, severity ${card.severity}.');
   }
-  if (Rules.isTideRound(round)) {
+  if (Rules.isTideRound(round, s.rounds)) {
     c.log('tide', 'The Great Tide is rising: Collapse +1 at the end of this round unless the Sea Wall is at level 2.');
   }
   _sendPrivateForecasts(c);
@@ -77,7 +77,7 @@ void _finishRound(_Ctx c) {
   _strike(c);
   if (s.isOver) return;
   _upkeep(c);
-  if (s.round >= Rules.totalRounds) {
+  if (s.round >= s.rounds) {
     _endGame(c, collapsed: false);
   } else {
     _startRound(c, s.round + 1);
@@ -115,7 +115,7 @@ void _produce(_Ctx c) {
 
 void _upkeep(_Ctx c) {
   final s = c.s;
-  if (Rules.isEraEnd(s.round)) {
+  if (s.isEraEnd) {
     for (final p in s.players) {
       _feed(c, p);
     }

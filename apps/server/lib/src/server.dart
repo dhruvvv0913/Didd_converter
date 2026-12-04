@@ -38,9 +38,12 @@ class Lobby {
   /// Rooms nobody is connected to are kept this long (so a whole table can reconnect).
   static const abandonedLifetime = Duration(minutes: 10);
 
-  Room create({required int players, int? seed, String timers = 'normal'}) {
+  Room create({required int players, int? seed, String timers = 'normal', int rounds = Rules.defaultRounds}) {
     if (players < Rules.minPlayers || players > Rules.maxPlayers) {
       throw RoomException('A match needs ${Rules.minPlayers} to ${Rules.maxPlayers} players.');
+    }
+    if (!Rules.roundOptions.contains(rounds)) {
+      throw RoomException('A match lasts ${Rules.roundOptions.join(', ')} rounds.');
     }
     if (rooms.length >= maxRooms) throw RoomException('The server is full. Try again later.');
     final preset = Protocol.timerPresets[timers] ?? Protocol.timerPresets['normal']!;
@@ -55,6 +58,7 @@ class Lobby {
       size: players,
       seed: seed ?? _random.nextInt(1 << 31),
       timers: preset,
+      rounds: rounds,
       now: now,
       random: _random,
       onFinished: onMatchFinished,
@@ -210,6 +214,7 @@ class Connection implements ClientLink {
             players: msg['players'] as int? ?? 4,
             seed: msg['seed'] as int?,
             timers: msg['timers'] as String? ?? 'normal',
+            rounds: msg['rounds'] as int? ?? Rules.defaultRounds,
           );
           room = r;
           member = r.join(name, this);

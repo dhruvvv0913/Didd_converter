@@ -25,7 +25,7 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
   final cur = s.current;
   final f = me.faction;
   final salvager = me.isActiveSalvager;
-  final feedingNow = Rules.isEraEnd(s.round);
+  final feedingNow = s.isEraEnd;
   final food = foodUpkeepFor(s, me.id);
   final pressure = s.collapseLimit == 0 ? 0.0 : s.collapse / s.collapseLimit;
 

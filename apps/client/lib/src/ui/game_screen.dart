@@ -149,7 +149,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       return;
     }
     if (s.phase.index < Phase.forecast.index) return; // nothing worth keeping yet
-    Prefs.savedMatchLabel.value = 'Round ${s.round} of ${Rules.totalRounds} · ${s.playerCount} players'
+    Prefs.savedMatchLabel.value = 'Round ${s.round} of ${s.rounds} · ${s.playerCount} players'
         '${g.isPassAndPlay ? ' · pass & play' : ''}';
     Prefs.savedMatch.value = g.saveJson();
   }
@@ -719,7 +719,7 @@ class StatusStrip extends StatelessWidget {
             child: LayoutBuilder(builder: (context, box) {
               const titleStyle = TextStyle(fontWeight: FontWeight.w600);
               final phase = Style.phaseName(s.phase);
-              final round = 'Round ${s.round}/${Rules.totalRounds}';
+              final round = 'Round ${s.round}/${s.rounds}';
               final full = s.round == 0 ? phase : '$round · $phase';
               // On a narrow phone the round moves to the second line rather than cutting the phase.
               final painter = TextPainter(

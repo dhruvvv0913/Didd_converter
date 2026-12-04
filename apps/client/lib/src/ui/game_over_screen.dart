@@ -147,7 +147,7 @@ class GameOverScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               Text(
-                'Final Collapse ${state.collapse}/${state.collapseLimit} after round ${math.min(state.round, Rules.totalRounds)}.',
+                'Final Collapse ${state.collapse}/${state.collapseLimit} after round ${math.min(state.round, state.rounds)}.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70),
               ),

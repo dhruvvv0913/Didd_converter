@@ -271,8 +271,8 @@ class HeuristicBot extends Bot {
     final plan = _Plan();
     final budget = _uncommitted(s, me);
     final salvager = me.isActiveSalvager;
-    final lastRound = s.round >= Rules.totalRounds;
-    final eraEnd = Rules.isEraEnd(s.round);
+    final lastRound = s.round >= s.rounds;
+    final eraEnd = s.isEraEnd;
     var foodReserve = eraEnd ? foodUpkeepFor(s, seat) : 0;
     ResourceBag? saving;
     final claimed = <Hex>{};
@@ -296,7 +296,7 @@ class HeuristicBot extends Bot {
     final threatened = _threatened(s, e, danger);
     final cur = s.current;
     final defense = cur == null ? null : s.projects[ProjectType.forDisaster(cur.card.type)]!;
-    final tide = Rules.isTideRound(s.round) && s.projects[ProjectType.seaWall]!.trueLevel < ProjectType.maxLevel ? 1 : 0;
+    final tide = s.isTideRound && s.projects[ProjectType.seaWall]!.trueLevel < ProjectType.maxLevel ? 1 : 0;
     final pressure = (s.collapse + e + tide) / s.collapseLimit;
 
     // 1. Cures.
@@ -340,7 +340,7 @@ class HeuristicBot extends Bot {
         if (give == need) pay(RottenPledge(defense.type, give), give);
       }
     }
-    if (salvager && cur != null && me.omenEra != s.era && e >= 1 && (e >= 2 || eraEnd || pressure >= 0.6)) {
+    if (salvager && cur != null && me.omenEra != s.era && (s.era > 0 || s.config.omenInCalm) && e >= 1 && (e >= 2 || eraEnd || pressure >= 0.6)) {
       plan.orders.add(const CastOmen());
     }
     if (!salvager && pressure >= 0.7 && me.restoredRound != s.round) {
@@ -398,7 +398,7 @@ class HeuristicBot extends Bot {
       }
       if (me.faction == Faction.stormcallers &&
           !me.improvements.containsKey(Improvement.weatherTower) &&
-          s.round <= 8 &&
+          s.round < Rules.tideStart(s.rounds) &&
           budget.basicTotal >= 7) {
         pay(BuildImprovement(Improvement.weatherTower, anyBuilding.hex),
             Rules.improvementCost(Improvement.weatherTower));
@@ -434,7 +434,7 @@ class HeuristicBot extends Bot {
     // 7. What's left: keep some for trading and for saving up, pledge the rest.
     final keepFor = saving ?? ResourceBag();
     plan.surplus = keepFor.lacking(_spendable(budget, foodReserve));
-    final hoarding = me.objective == Objective.hoarder && s.round >= Rules.totalRounds - 1;
+    final hoarding = me.objective == Objective.hoarder && s.round >= s.rounds - 1;
     final keep = lastRound ? (hoarding ? 10 : 0) : (hoarding ? 10 : 3);
     var excess = salvager ? budget.basicTotal - me.storageLimit : budget.basicTotal - keep;
     final overflow = budget.basicTotal - me.storageLimit;
@@ -709,7 +709,7 @@ class HeuristicBot extends Bot {
     if (left.basicTotal <= me.storageLimit) return null;
     final rite = Rules.restorationCost();
     final keep = me.isActiveSalvager || me.restoredRound == s.round ? ResourceBag() : rite.copy();
-    if (Rules.isEraEnd(s.round)) {
+    if (s.isEraEnd) {
       final food = foodUpkeepFor(s, seat);
       keep[Resource.grain] += food;
       keep[Resource.fish] += food;

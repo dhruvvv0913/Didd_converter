@@ -81,6 +81,20 @@ void main() {
     lobby = Lobby(now: clock.now, random: math.Random(1));
   });
 
+  test('the host chooses the match length; it reaches the match, the lobby and a restart', () {
+    expect(() => lobby.create(players: 3, rounds: 13), throwsA(isA<RoomException>()));
+    final room = lobby.create(players: 3, seed: 5, rounds: 16);
+    final a = FakeLink();
+    final ma = room.join('Asha', a);
+    expect(a.last('lobby')!['rounds'], 16);
+    room.start(ma);
+    expect(room.host!.state.config.rounds, 16);
+    expect(room.host!.state.collapseLimit, 15);
+    final rebuilt = Room.fromSnapshot(room.toSnapshot(), now: clock.now);
+    expect(rebuilt.rounds, 16);
+    expect(rebuilt.host!.state.config.rounds, 16);
+  });
+
   test('lobby: join, unique names, host start, bots fill open seats', () {
     final room = lobby.create(players: 4, seed: 77);
     final a = FakeLink();

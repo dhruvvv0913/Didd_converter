@@ -15,6 +15,47 @@ void goHome(BuildContext context) {
   }
 }
 
+/// Name and rough duration of a match length, for the setup screens and the lobby.
+String roundsLabel(int rounds) => switch (rounds) {
+      12 => 'Standard',
+      16 => 'Long',
+      _ => 'Epic',
+    };
+
+/// About how long a match of [rounds] takes on standard timers (2 min 40 s a round + setup).
+int roundsMinutes(int rounds) => (rounds * 160 / 60 + 3).round();
+
+/// Chooses the match length: 12 (the designed game), 16 or 20 rounds.
+class RoundsPicker extends StatelessWidget {
+  const RoundsPicker({super.key, required this.value, required this.onChanged});
+
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Match length (rounds)', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 6),
+      SegmentedButton<int>(
+        segments: [
+          for (final r in Rules.roundOptions) ButtonSegment(value: r, label: Text('$r')),
+        ],
+        selected: {value},
+        onSelectionChanged: (v) => onChanged(v.first),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          '${roundsLabel(value)}: about ${roundsMinutes(value)} min on standard timers.'
+          '${value > Rules.defaultRounds ? ' After round 12 the storms keep growing (play-test option).' : ''}',
+          style: const TextStyle(color: Colors.white60, fontSize: 12),
+        ),
+      ),
+    ]);
+  }
+}
+
 void showError(BuildContext context, String? error) {
   if (error == null) return;
   ScaffoldMessenger.of(context)

@@ -1,7 +1,7 @@
 /// The online protocol: JSON objects with a `type`, one per WebSocket text frame.
 ///
 /// Client → server:
-///   create {name, players, seed?, timers?, protocol}   make a room and sit in seat 0 as its host
+///   create {name, players, seed?, timers?, rounds?, protocol}   make a room and sit in seat 0 as its host
 ///                                            (create, join and rejoin carry `protocol`)
 ///   join {code, name}                        take the next open seat in a lobby
 ///   rejoin {code, token}                     come back to your seat (after a disconnect)

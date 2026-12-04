@@ -8,23 +8,45 @@ abstract final class Rules {
   // ---- Players, rounds, eras -------------------------------------------
   static const int minPlayers = 3;
   static const int maxPlayers = 5;
-  static const int totalRounds = 12;
+  /// Match length ([GameConfig.rounds]). 12 is the designed game; 16 and 20 are being
+  /// play-tested (December 2026, GDD 11).
+  static const int defaultRounds = 12;
+  static const List<int> roundOptions = [12, 16, 20];
 
-  /// 0 = Calm (rounds 1-3), 1 = Unrest (4-8), 2 = Great Tide (9-12).
-  static int eraOf(int round) => round <= 3 ? 0 : (round <= 8 ? 1 : 2);
-  static bool isEraEnd(int round) => round == 3 || round == 8 || round == 12;
-  static bool isTideRound(int round) => round >= 9;
+  /// The first Great Tide round of a [rounds]-round match. The Calm is always rounds 1-3;
+  /// the Unrest gets 5/9 of the rest: 12 rounds -> Unrest 4-8, Tide 9-12; 16 -> 4-10, 11-16;
+  /// 20 -> 4-12, 13-20.
+  static int tideStart(int rounds) => 4 + ((rounds - 3) * 5 + 4) ~/ 9;
+
+  /// Extra Severity on round [round]'s disaster in a long match: +1 in every even round after
+  /// 12. Without it the island gets safer after round 12, because the defenses are complete
+  /// by then; +1 in every round overshoots (simulator, December 2026; GDD 11).
+  static int escalation(int round) => round > defaultRounds && round.isEven ? 1 : 0;
+
+  /// 0 = Calm, 1 = Unrest, 2 = Great Tide.
+  static int eraOf(int round, int rounds) => round <= 3 ? 0 : (round < tideStart(rounds) ? 1 : 2);
+  static bool isEraEnd(int round, int rounds) => round == 3 || round == tideStart(rounds) - 1 || round == rounds;
+  static bool isTideRound(int round, int rounds) => round >= tideStart(rounds);
   static const List<String> eraNames = ['Calm', 'Unrest', 'Great Tide'];
 
   // ---- Collapse ------------------------------------------------------
-  static int collapseLimit(int players) => switch (players) {
-        3 => 15,
+  /// The default for new matches ([GameConfig.collapseLimit]). 3 players went from 15 to 14
+  /// in December 2026, together with the Calm-era Omen ban (GDD 8.3 and 19). Long matches
+  /// (more than 12 rounds) get 1 more (simulator, December 2026; GDD 11).
+  static int collapseLimit(int players, [int rounds = defaultRounds]) =>
+      switch (players) {
+        3 => 14,
         4 => 12,
         5 => 9,
         _ => throw ArgumentError.value(players, 'players'),
-      };
+      } +
+      (rounds > defaultRounds ? 1 : 0);
 
   // ---- Hidden Salvager --------------------------------------------------
+  /// Whether the Salvager may cast an Omen in the Calm era (round 3's disaster). Not with 3
+  /// players since December 2026, where the Salvager won too often (GDD 19).
+  static bool omenInCalmByDefault(int players) => players != 3;
+
   static int salvagerChancePercent(int players) => switch (players) {
         3 => 50,
         4 => 70,
@@ -145,8 +167,8 @@ abstract final class Rules {
   static bool relevantDisastersByDefault(int players) => players == 3;
 
   /// Severity pile drawn from in [round], or null if no disaster that round.
-  static int? severityForRound(int round) =>
-      round <= 2 ? null : (round == 3 ? 1 : (round <= 8 ? 2 : 3));
+  static int? severityForRound(int round, int rounds) =>
+      round <= 2 ? null : (round == 3 ? 1 : (round < tideStart(rounds) ? 2 : 3));
 
   // ---- Scoring ------------------------------------------------------------
   static const int factionGoalLegacy = 3;

@@ -1,5 +1,4 @@
 import '../content/enums.dart';
-import '../content/rules.dart';
 import '../model/game_state.dart';
 
 /// Rules that must hold in every reachable state. Returns a description of each violation.
@@ -9,7 +8,7 @@ List<String> checkInvariants(GameState s) {
   final out = <String>[];
   void fail(String m) => out.add('R${s.round} ${s.phase.name}: $m');
 
-  if (s.round < 0 || s.round > Rules.totalRounds) fail('round ${s.round} out of range');
+  if (s.round < 0 || s.round > s.rounds) fail('round ${s.round} out of range');
   if (s.collapse < 0) fail('negative collapse ${s.collapse}');
   if (!s.isOver && s.collapse >= s.collapseLimit) fail('collapse ${s.collapse} reached the limit but the game goes on');
   if (s.isOver != (s.result != null)) fail('gameOver phase and result disagree');

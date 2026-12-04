@@ -131,6 +131,7 @@ String? _validateOrder(GameState s, Player p, ActOrder o) {
     case CastOmen():
       if (!p.isActiveSalvager) return 'not available';
       if (p.omenEra == s.era) return 'already used this era';
+      if (s.era == 0 && !s.config.omenInCalm) return 'no Omens in the Calm era';
       return s.current == null ? 'there is no disaster this round' : null;
   }
 }
@@ -319,7 +320,7 @@ void _resolveAct(_Ctx c) {
           }
         case CastOmen():
           final cur = s.current;
-          if (cur != null && p.isActiveSalvager && p.omenEra != s.era) {
+          if (cur != null && p.isActiveSalvager && p.omenEra != s.era && (s.era > 0 || s.config.omenInCalm)) {
             cur.omen = true;
             p.omenEra = s.era;
             c.log('omen', 'You whisper a dark Omen. This disaster will be stronger.', to: {pid});

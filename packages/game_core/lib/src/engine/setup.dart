@@ -11,12 +11,12 @@ GameState _newGame(GameConfig config) {
     config: config,
     tiles: tiles,
     players: [for (var i = 0; i < n; i++) Player(i, config.playerNames[i])],
-    collapseLimit: Rules.collapseLimit(n),
+    collapseLimit: config.collapseLimit,
   );
   for (final t in ProjectType.values) {
     s.projects[t] = Project(t);
   }
-  s.schedule = _buildSchedule(rng);
+  s.schedule = _buildSchedule(rng, config.rounds);
   s.draftOrder = [for (var i = 0; i < n; i++) i];
   rng.shuffle(s.draftOrder);
   s.phase = Phase.factionDraft;
@@ -28,12 +28,12 @@ GameState _newGame(GameConfig config) {
 /// Rounds 3-12 each get a card; two random cards from rounds 4-12 are secretly Ominous.
 /// With fewer than seven [types], a pile repeats them (each type once before any repeats),
 /// never the same type twice in a row.
-Map<int, DisasterCard> _buildSchedule(Rng rng, [List<DisasterType> types = DisasterType.values]) {
+Map<int, DisasterCard> _buildSchedule(Rng rng, int rounds, [List<DisasterType> types = DisasterType.values]) {
   // Cards are drawn from the end of a pile, so later batches go in front.
   List<DisasterCard> pile(int severity) {
     final need = [
-      for (var r = 1; r <= Rules.totalRounds; r++)
-        if (Rules.severityForRound(r) == severity) r,
+      for (var r = 1; r <= rounds; r++)
+        if (Rules.severityForRound(r, rounds) == severity) r,
     ].length;
     var cards = <DisasterCard>[];
     do {
@@ -53,8 +53,8 @@ Map<int, DisasterCard> _buildSchedule(Rng rng, [List<DisasterType> types = Disas
   final unrest = pile(2);
   final tide = pile(3);
   final schedule = <int, DisasterCard>{};
-  for (var r = 1; r <= Rules.totalRounds; r++) {
-    switch (Rules.severityForRound(r)) {
+  for (var r = 1; r <= rounds; r++) {
+    switch (Rules.severityForRound(r, rounds)) {
       case 1:
         schedule[r] = calm.removeLast();
       case 2:
@@ -64,6 +64,9 @@ Map<int, DisasterCard> _buildSchedule(Rng rng, [List<DisasterType> types = Disas
       default:
         break;
     }
+    // Long matches: past the designed 12 rounds the storms keep growing (GDD 11).
+    final extra = Rules.escalation(r);
+    if (extra > 0) schedule[r] = DisasterCard(schedule[r]!.type, schedule[r]!.severity + extra);
   }
   final candidates = [
     for (final r in schedule.keys)
@@ -92,7 +95,7 @@ void _pickFaction(_Ctx c, int player, Faction faction) {
     // Only now is it known which disasters matter to the factions at the table.
     final inPlay = disastersInPlay(s);
     if (inPlay.length < DisasterType.values.length) {
-      s.schedule = _buildSchedule(c.rng, [for (final t in DisasterType.values) if (inPlay.contains(t)) t]);
+      s.schedule = _buildSchedule(c.rng, s.rounds, [for (final t in DisasterType.values) if (inPlay.contains(t)) t]);
       c.log('setup', 'Disasters on this island: ${inPlay.map((t) => t.label).join(', ')}. '
           'The others cannot strike, and their defenses are not needed.');
     }

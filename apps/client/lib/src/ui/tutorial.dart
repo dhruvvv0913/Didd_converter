@@ -47,7 +47,7 @@ Lesson? lessonFor(PlayerView view, Set<String> seen) {
         me.loyalty == Loyalty.salvager
             ? 'You win only if the island collapses while nobody has exposed you. Look helpful, and look at the '
                 'You tab for your secret powers.'
-            : 'Work with the others to keep the island alive for ${Rules.totalRounds} rounds. But one player may '
+            : 'Work with the others to keep the island alive for ${Rules.defaultRounds} rounds. But one player may '
                 'secretly be the Salvager, who wins only if the island collapses. Watch who pledges and who doesn\'t.',
       ),
     if (s.phase == Phase.forecast && s.current == null)
@@ -73,7 +73,7 @@ Lesson? lessonFor(PlayerView view, Set<String> seen) {
             '${Rules.aidHonorCapPerRound} a round), and the Market swaps ${Rules.marketRate} of one resource for 1 '
             'of another. Press Done when you have finished.',
       ),
-    if (s.phase == Phase.negotiate && Rules.isEraEnd(s.round))
+    if (s.phase == Phase.negotiate && s.isEraEnd)
       Lesson(
         'feeding',
         'Feeding time',

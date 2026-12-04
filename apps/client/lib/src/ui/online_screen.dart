@@ -42,6 +42,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
   bool creating = true;
   int players = 4;
   String timers = 'normal';
+  int rounds = Rules.defaultRounds;
 
   @override
   void initState() {
@@ -89,7 +90,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
     final session = _newSession(url);
     _resuming = null;
     if (creating) {
-      session.create(name: name, players: players, timers: timers);
+      session.create(name: name, players: players, timers: timers, rounds: rounds);
     } else {
       session.join(code: codeField.text, name: name);
     }
@@ -196,6 +197,8 @@ class _OnlineScreenState extends State<OnlineScreen> {
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
               ),
+              const SizedBox(height: 12),
+              RoundsPicker(value: rounds, onChanged: (r) => setState(() => rounds = r)),
             ] else
               TextField(
                 controller: codeField,
@@ -287,6 +290,8 @@ class _OnlineScreenState extends State<OnlineScreen> {
               ),
             ]),
             const Text('Friends join with this code from "Play online".', textAlign: TextAlign.center),
+            Text('${s.players} seats · ${s.rounds} rounds (${roundsLabel(s.rounds)})',
+                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
             if (_joinLink(s) case final link?)
               TextButton.icon(
                 onPressed: () {

@@ -22,6 +22,8 @@ Options:
   --replay FILE     re-run a saved replay and print its log
   --real DIR        summarize real matches the server saved (replays of online games)
   --no-invariants   skip invariant checks (faster)
+  --rounds N        match length: 12, 16 or 20 (default 12)
+  --limit N         Collapse limit (default: the rules' default for the player count)
   --relevant on|off only the disasters the factions in play profit from or fear
                     (default: the rules' default, on for 3 players)
 ''';
@@ -49,6 +51,8 @@ void main(List<String> argv) {
   final watch = args.containsKey('watch');
   final verify = !args.containsKey('no-invariants');
   final relevant = switch (args['relevant']) { 'on' => true, 'off' => false, _ => null };
+  final rounds = args['rounds'] == null ? null : int.parse(args['rounds']!);
+  final limit = args['limit'] == null ? null : int.parse(args['limit']!);
 
   var failures = 0;
   for (final n in counts) {
@@ -57,7 +61,7 @@ void main(List<String> argv) {
     for (var i = 0; i < games; i++) {
       final gameSeed = seed + i;
       final config = GameConfig(
-          seed: gameSeed, playerNames: [for (var p = 0; p < n; p++) 'Bot ${p + 1}'], relevantDisasters: relevant);
+          seed: gameSeed, playerNames: [for (var p = 0; p < n; p++) 'Bot ${p + 1}'], relevantDisasters: relevant, rounds: rounds, collapseLimit: limit);
       final bots = [
         for (var p = 0; p < n; p++)
           switch (botArg) {
@@ -112,7 +116,7 @@ Map<String, String?> _parse(List<String> argv) {
     final a = argv[i];
     if (!a.startsWith('--')) continue;
     final key = a.substring(2);
-    final takesValue = const {'games', 'players', 'seed', 'bot', 'out', 'replay', 'real', 'relevant'}.contains(key);
+    final takesValue = const {'games', 'players', 'seed', 'bot', 'out', 'replay', 'real', 'relevant', 'rounds', 'limit'}.contains(key);
     out[key] = takesValue && i + 1 < argv.length ? argv[++i] : null;
   }
   return out;
@@ -214,6 +218,7 @@ class _Tracker {
 int _bagTotal(String text) => RegExp(r'(\d+) [A-Z]').allMatches(text).fold(0, (a, m) => a + int.parse(m[1]!));
 
 class _Stats {
+  int limit = 0;
   _Stats(this.players);
 
   final int players;
@@ -250,6 +255,7 @@ class _Stats {
 
   void add(MatchReport r, _Tracker t) {
     games++;
+    limit = r.state.collapseLimit;
     illegal += r.illegalActions;
     accusations += t.accusations;
     if (!r.ok) {
@@ -329,7 +335,7 @@ class _Stats {
       ..writeln('Won by Honor (collapse)        ${_pct(honorWins, ok)}   (target 10-20%)')
       ..writeln('Won by Legacy (survival)       ${_pct(legacyWins, ok)}')
       ..writeln('Shared wins (ties)             ${_pct(sharedWins, ok)}')
-      ..writeln('Final Collapse (limit ${Rules.collapseLimit(players)})       ${_histogram(finalCollapse, prefix: '')}')
+      ..writeln('Final Collapse (limit $limit)       ${_histogram(finalCollapse, prefix: '')}')
       ..writeln('Winning Legacy (survival)      ${_summary(winningLegacy)}   (target ~28-38)')
       ..writeln('  average winner breakdown     ${winnerParts.entries.where((e) => e.key != 'total').map((e) => '${e.key} ${(e.value / (legacyWins == 0 ? 1 : legacyWins)).toStringAsFixed(1)}').join(', ')}')
       ..writeln('Round-6 leader went on to win  ${_pct(leaderWon, leaderTracked)}   (target < 45%)')

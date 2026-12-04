@@ -138,7 +138,7 @@ class IslandPanel extends StatelessWidget {
     final upcoming = s.schedule.entries.where((e) => e.key > s.round).toList()..sort((a, b) => a.key - b.key);
     return ListView(padding: const EdgeInsets.all(12), children: [
       CurrentDisasterCard(state: s),
-      if (Rules.isTideRound(s.round))
+      if (s.isTideRound)
         const Card(
           child: ListTile(
             leading: Icon(Icons.tsunami),
