@@ -304,8 +304,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         if (tabs.index == _chatTab && c.unreadChat > 0) {
           WidgetsBinding.instance.addPostFrameCallback((_) => c.markChatRead());
         }
-        return Scaffold(
-          body: SafeArea(
+        return PopScope(
+          canPop: !c.isOnline,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _confirmBack(context);
+          },
+          child: Scaffold(
+            body: SafeArea(
             bottom: false,
             child: Column(children: [
               StatusStrip(view: view, busy: c.busy, deadline: c.deadline, onMenu: () => _menu(context)),
@@ -349,6 +354,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               },
               perform: (a) => showError(context, perform(a)),
             ),
+          ),
           ),
         );
       },
@@ -442,6 +448,31 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (ok == true && mounted) showError(context, perform(Accuse(view.viewer, target)));
   }
 
+  /// Gives up the seat (online) or abandons the saved match (offline), then goes home.
+  void _leave(BuildContext context) {
+    _left = true;
+    if (c is GameController) Prefs.savedMatch.value = '';
+    c.leave();
+    goHome(context);
+  }
+
+  /// The phone's Back button during an online match: leaving costs the seat, so ask first.
+  /// (Offline, Back simply goes home: the match is saved and can be continued.)
+  Future<void> _confirmBack(BuildContext context) async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Leave the match?'),
+        content: const Text('A bot plays your seat for the rest of this match.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Stay')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Leave')),
+        ],
+      ),
+    );
+    if (leave == true && context.mounted) _leave(context);
+  }
+
   void _menu(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -458,10 +489,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           SimpleDialogOption(
             onPressed: () {
               Navigator.pop(dialogContext);
-              _left = true;
-              if (c is GameController) Prefs.savedMatch.value = '';
-              c.leave();
-              goHome(context);
+              _leave(context);
             },
             child: ListTile(
               leading: const Icon(Icons.logout),
