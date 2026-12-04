@@ -6,6 +6,7 @@ import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
 import 'package:stormbound_client/src/ui/coach.dart';
 import 'package:stormbound_client/src/ui/game_screen.dart';
+import 'package:stormbound_client/src/ui/trade_panel.dart';
 import 'package:stormbound_client/src/ui/tutorial.dart';
 
 
@@ -180,6 +181,29 @@ void main() {
     expect(c.state.players[0].loyalty, Loyalty.islander);
     expect(c.state.players.where((p) => p.loyalty == Loyalty.salvager), hasLength(1));
     await tester.pump();
+  });
+
+  testWidgets('Counter fills the offer form with the reversed deal', (tester) async {
+    await setSize(tester, const Size(1400, 900));
+    final c = GameController(MatchSetup.solo(players: 4, seed: 77), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 5, untilPhase: Phase.negotiate);
+    expect(c.state.phase, Phase.negotiate);
+    final state = c.state.copy();
+    state.players[0].res = ResourceBag.of(stone: 1, grain: 3);
+    state.offers
+      ..clear()
+      ..add(TradeOffer(id: 900, from: 1, to: 0, give: ResourceBag.of(timber: 2), get: ResourceBag.of(stone: 2)));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: TradePanel(view: PlayerView.of(state, 0), perform: (_) => null)),
+    ));
+    await tester.tap(find.text('Counter'));
+    await tester.pumpAndSettle();
+    // Kai is picked, you ask for their 2 Timber, and you give the Stone you have (1, not 2).
+    final kai = tester.widget<ChoiceChip>(find.ancestor(of: find.textContaining('Kai'), matching: find.byType(ChoiceChip)));
+    expect(kai.selected, isTrue);
+    expect(find.text('Propose'), findsOneWidget);
+    expect(find.text('1/1'), findsOneWidget); // Stone you give, of what you hold
   });
 
   testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {

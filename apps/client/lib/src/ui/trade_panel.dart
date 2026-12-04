@@ -30,6 +30,29 @@ class _TradePanelState extends State<TradePanel> {
 
   static final _askMax = ResourceBag.of(timber: 6, stone: 6, grain: 6, fish: 6, coal: 6, obsidian: 2);
 
+  /// The "Make an offer" section, scrolled to when countering.
+  final _composer = GlobalKey();
+
+  /// Starts a reply to [o]: the same deal from your side, ready to adjust (the original stays open).
+  void _counter(TradeOffer o) {
+    final my = view.me;
+    setState(() {
+      partner = o.from;
+      give = o.get.minWith(my.res);
+      get = o.give.minWith(_askMax);
+      giveCures = o.getCures.clamp(0, my.cures.length);
+      getCures = o.giveCures.clamp(0, 3);
+      smuggle = false;
+      forecast = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _composer.currentContext;
+      if (target != null && target.mounted) {
+        Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300), alignment: 0.05);
+      }
+    });
+  }
+
   PlayerView get view => widget.view;
   int get me => view.viewer;
 
@@ -77,14 +100,14 @@ class _TradePanelState extends State<TradePanel> {
         ),
       if (incoming.isNotEmpty) ...[
         const SectionTitle('Offers to you'),
-        for (final o in incoming) _OfferCard(view: view, offer: o, incoming: true, onAction: _do),
+        for (final o in incoming) _OfferCard(view: view, offer: o, incoming: true, onAction: _do, onCounter: () => _counter(o)),
       ],
       if (outgoing.isNotEmpty) ...[
         const SectionTitle('Your open offers'),
         for (final o in outgoing) _OfferCard(view: view, offer: o, incoming: false, onAction: _do),
       ],
-      const SectionTitle('Make an offer',
-          trailing: Text('(n) = resources held', style: TextStyle(fontSize: 11, color: Colors.white38))),
+      SectionTitle('Make an offer',
+          key: _composer, trailing: const Text('(n) = resources held', style: TextStyle(fontSize: 11, color: Colors.white38))),
       Wrap(spacing: 6, runSpacing: 4, children: [
         for (final p in others)
           ChoiceChip(
@@ -185,12 +208,15 @@ class _TradePanelState extends State<TradePanel> {
 }
 
 class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.view, required this.offer, required this.incoming, required this.onAction});
+  const _OfferCard({required this.view, required this.offer, required this.incoming, required this.onAction, this.onCounter});
 
   final PlayerView view;
   final TradeOffer offer;
   final bool incoming;
   final bool Function(GameAction) onAction;
+
+  /// Incoming offers: answer with a different deal.
+  final VoidCallback? onCounter;
 
   @override
   Widget build(BuildContext context) {
@@ -238,6 +264,7 @@ class _OfferCard extends StatelessWidget {
                 onPressed: () => onAction(CancelTrade(me, o.id)),
                 child: Text(incoming ? 'Decline' : 'Withdraw'),
               ),
+              if (onCounter case final counter?) OutlinedButton(onPressed: counter, child: const Text('Counter')),
               if (incoming)
                 FilledButton(
                   onPressed: acceptError == null ? () => onAction(AcceptTrade(me, o.id)) : null,
