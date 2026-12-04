@@ -707,7 +707,7 @@ One JSON object per WebSocket text frame, defined in `packages/game_core/lib/src
 app → server:   create{name, players, timers, seed?} · join{code, name} · rejoin{code, token}
                 start · action{GameAction} · finishForecast · leave · chat{text, to?} · resync · restart · ping
 server → app:   joined{code, seat, token} · lobby{code, host, players, seats}
-                view{PlayerView without log, logFrom, log, seats, forecastDone, deadline, botPlaying}
+                view{PlayerView without log, logFrom, log, seats, forecastDone, deadline, now, botPlaying}
                 chat{line} · chatHistory{lines} · error{message} · pong
 ```
 - **The server is in charge.** It validates every action with the same `Engine` and sends each player only their own `PlayerView` after every change. Votes and Ready are ordinary actions.

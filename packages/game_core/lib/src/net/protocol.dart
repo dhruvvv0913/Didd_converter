@@ -17,7 +17,7 @@
 /// Server → client:
 ///   joined {code, seat, token}               your seat; keep the token to rejoin
 ///   lobby {code, host, players, seats}       the waiting room changed
-///   view {view, logFrom, log, host, seats, forecastDone, deadline?, botPlaying}
+///   view {view, logFrom, log, host, seats, forecastDone, deadline?, now, botPlaying}
 ///                                            your PlayerView after every change, its log left
 ///                                            out: `log` holds the lines from index `logFrom` on
 ///                                            (0 = the whole log). See [ViewAssembler].

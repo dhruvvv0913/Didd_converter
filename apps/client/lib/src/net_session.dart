@@ -258,7 +258,9 @@ class NetSession extends MatchSession {
         players = seats.length;
         _forecastDone = {for (final s in msg['forecastDone'] as List<dynamic>) s as int};
         final d = msg['deadline'] as int?;
-        _deadline = d == null ? null : DateTime.fromMillisecondsSinceEpoch(d);
+        // Shift the server's deadline onto this device's clock (phones are not always right).
+        final skew = msg['now'] is int ? DateTime.now().millisecondsSinceEpoch - (msg['now'] as int) : 0;
+        _deadline = d == null ? null : DateTime.fromMillisecondsSinceEpoch(d + skew);
         botPlaying = msg['botPlaying'] as bool? ?? false;
         _waiting = false;
       case 'chat':

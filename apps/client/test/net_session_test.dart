@@ -203,6 +203,21 @@ void main() {
     expect(stale.inMatch, isFalse);
   });
 
+  test('the countdown follows the server, even when the clocks disagree', () async {
+    // A server whose clock runs an hour ahead of this device.
+    final skewed = Lobby(now: () => DateTime.now().add(const Duration(hours: 1)), messagesPerSecond: 100000);
+    final other = await serveLobby(skewed, port: 0, address: InternetAddress.loopbackIPv4);
+    addTearDown(() => other.close(force: true));
+    final s = NetSession(Uri.parse('ws://localhost:${other.port}/ws'));
+    addTearDown(s.dispose);
+    s.create(name: 'Asha', players: 3, timers: 'normal');
+    await waitFor(() => s.inLobby);
+    s.start();
+    await waitFor(() => s.inMatch && s.deadline != null);
+    final left = s.deadline!.difference(DateTime.now());
+    expect(left.inSeconds, inInclusiveRange(30, 41)); // the setup timer, not an hour and 40 seconds
+  });
+
   test('joining a missing room reports an error', () async {
     final s = NetSession(url);
     addTearDown(s.dispose);

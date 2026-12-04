@@ -404,6 +404,8 @@ class Room {
       'seats': seats,
       'forecastDone': [for (var i = 0; i < size; i++) if (h.forecastFinished(i)) i],
       'deadline': deadline?.millisecondsSinceEpoch,
+      // The server's clock, so apps on phones with a wrong clock still count down correctly.
+      'now': _now().millisecondsSinceEpoch,
       'botPlaying': !h.isHuman(m.seat),
     });
   }
