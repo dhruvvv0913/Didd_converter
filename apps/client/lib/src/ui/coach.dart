@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import '../prefs.dart';
 import 'common.dart';
 
-/// App-wide preferences (kept for the session; saved settings come with accounts in M4).
-abstract final class Prefs {
-  static final showTips = ValueNotifier<bool>(true);
-}
+export '../prefs.dart' show Prefs;
+
 
 /// The tiles this round's disaster will probably hit, as far as [s] shows.
 Set<Hex> likelyHits(GameState s) {

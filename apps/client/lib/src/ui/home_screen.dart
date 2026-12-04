@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
 import '../game_controller.dart';
+import '../prefs.dart';
 import 'game_screen.dart';
 import 'online_screen.dart';
 import 'rules_dialog.dart';
@@ -21,7 +22,15 @@ class _HomeScreenState extends State<HomeScreen> {
   int players = 4;
   int humans = 2;
   final seedField = TextEditingController();
-  final nameField = TextEditingController(text: 'You');
+  final nameField = TextEditingController(text: Prefs.nameOr('You'));
+
+  /// The typed name (remembered for next time), or [fallback].
+  String _name(String fallback) {
+    final typed = nameField.text.trim();
+    if (typed.isEmpty) return fallback;
+    if (typed != 'You') Prefs.name.value = typed;
+    return typed;
+  }
 
   @override
   void dispose() {
@@ -30,10 +39,19 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  void _tutorial() => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => GameScreen(
+            setup: MatchSetup.tutorial(name: _name('You')),
+            botDelay: const Duration(milliseconds: 450),
+          ),
+        ),
+      );
+
   void _start() {
     final typed = int.tryParse(seedField.text.trim());
     final seed = typed ?? DateTime.now().millisecondsSinceEpoch & 0x7fffffff;
-    final name = nameField.text.trim().isEmpty ? 'You' : nameField.text.trim();
+    final name = _name('You');
     final setup = mode == _Mode.solo
         ? MatchSetup.solo(players: players, seed: seed, name: name)
         : MatchSetup.passAndPlay(humans: humans.clamp(2, players), players: players, seed: seed);
@@ -67,7 +85,25 @@ class _HomeScreenState extends State<HomeScreen> {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white70),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 20),
+                ValueListenableBuilder<bool>(
+                  valueListenable: Prefs.tutorialDone,
+                  builder: (context, done, _) => done
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: Card(
+                            color: const Color(0xFF2B2A4A),
+                            child: ListTile(
+                              leading: const Icon(Icons.school, color: Colors.amberAccent),
+                              title: const Text('New here?'),
+                              subtitle: const Text('Play a guided first game: 3 players, with tips at every step.'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: _tutorial,
+                            ),
+                          ),
+                        ),
+                ),
                 SegmentedButton<_Mode>(
                   segments: const [
                     ButtonSegment(value: _Mode.solo, icon: Icon(Icons.smart_toy), label: Text('Solo vs bots')),
@@ -126,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 FilledButton.tonalIcon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => OnlineScreen(name: nameField.text.trim().isEmpty ? 'Player' : nameField.text.trim()),
+                      builder: (_) => OnlineScreen(name: _name('Player')),
                     ),
                   ),
                   icon: const Icon(Icons.public),
@@ -134,14 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => GameScreen(
-                        setup: MatchSetup.tutorial(name: nameField.text.trim().isEmpty ? 'You' : nameField.text.trim()),
-                        botDelay: const Duration(milliseconds: 450),
-                      ),
-                    ),
-                  ),
+                  onPressed: _tutorial,
                   icon: const Icon(Icons.school),
                   label: const Text('First game? Guided tutorial'),
                 ),

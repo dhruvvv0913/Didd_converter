@@ -397,10 +397,13 @@ class LogPanel extends StatelessWidget {
 
 /// The public highlights of the round that just ended.
 class RoundReport extends StatelessWidget {
-  const RoundReport({super.key, required this.view, required this.round});
+  const RoundReport({super.key, required this.view, required this.round, this.expanded = false});
 
   final PlayerView view;
   final int round;
+
+  /// Open at first (right after the strike); otherwise a one-line summary to tap open.
+  final bool expanded;
 
   static const _kinds = {
     'strike', 'omen', 'chain', 'crumble', 'flood', 'quake', 'volcano', 'cyclone', 'fire', 'plague', 'drought',
@@ -414,12 +417,15 @@ class RoundReport extends StatelessWidget {
         if (e.round == round && _kinds.contains(e.kind)) e,
     ];
     if (events.isEmpty) return const SizedBox.shrink();
+    final headline = (events.where((e) => e.kind == 'strike').firstOrNull ?? events.first).text;
     return Card(
       color: const Color(0xFF26323A),
       child: ExpansionTile(
-        initiallyExpanded: true,
+        key: PageStorageKey('report-$round-$expanded'),
+        initiallyExpanded: expanded,
         leading: const Icon(Icons.history),
         title: Text('What happened in round $round'),
+        subtitle: expanded ? null : Text(headline, maxLines: 1, overflow: TextOverflow.ellipsis),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
           for (final e in events)

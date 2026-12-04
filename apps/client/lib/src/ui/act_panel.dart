@@ -363,8 +363,8 @@ class ForecastPanel extends StatelessWidget {
     final hasAbility = steers.isNotEmpty || canGust || quarantineTargets.isNotEmpty || canProclaim;
 
     return ListView(padding: const EdgeInsets.all(12), children: [
-      if (s.round > 1) RoundReport(view: view, round: s.round - 1),
       CurrentDisasterCard(state: s),
+      if (s.round > 1) RoundReport(view: view, round: s.round - 1, expanded: true),
       if (!hasAbility)
         const Padding(
           padding: EdgeInsets.all(8),

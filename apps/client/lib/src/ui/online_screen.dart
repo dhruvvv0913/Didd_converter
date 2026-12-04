@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:game_core/game_core.dart';
 
 import '../net_session.dart';
+import '../prefs.dart';
 import 'common.dart';
 import 'chat_panel.dart';
 import 'game_screen.dart';
@@ -10,9 +12,12 @@ import 'style.dart';
 
 /// Create or join a room on a game server, wait in the lobby, then play.
 class OnlineScreen extends StatefulWidget {
-  const OnlineScreen({super.key, this.name = 'Player', this.connector, this.joinCode});
+  const OnlineScreen({super.key, this.name = 'Player', this.connector, this.joinCode, this.autoJoin = true});
 
   final String name;
+
+  /// With [joinCode]: join without waiting for the player to press Join.
+  final bool autoJoin;
 
   /// Opened from a join link: fill in this room code and join straight away.
   final String? joinCode;
@@ -25,7 +30,9 @@ class OnlineScreen extends StatefulWidget {
 }
 
 class _OnlineScreenState extends State<OnlineScreen> {
-  late final urlField = TextEditingController(text: NetSession.defaultUrl());
+  late final urlField = TextEditingController(
+    text: !kIsWeb && Prefs.serverUrl.value.isNotEmpty ? Prefs.serverUrl.value : NetSession.defaultUrl(),
+  );
   late final nameField = TextEditingController(text: widget.name);
   late final codeField = TextEditingController(text: widget.joinCode ?? '');
   NetSession? net;
@@ -38,6 +45,7 @@ class _OnlineScreenState extends State<OnlineScreen> {
     super.initState();
     if (widget.joinCode != null && widget.joinCode!.length == Protocol.codeLength) {
       creating = false;
+      if (!widget.autoJoin) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _go();
       });
@@ -62,6 +70,8 @@ class _OnlineScreenState extends State<OnlineScreen> {
     net?.dispose();
     final session = NetSession(url, connector: widget.connector);
     final name = nameField.text.trim().isEmpty ? 'Player' : nameField.text.trim();
+    if (nameField.text.trim().isNotEmpty) Prefs.name.value = name;
+    if (!kIsWeb) Prefs.serverUrl.value = url.toString();
     if (creating) {
       session.create(name: name, players: players, timers: timers);
     } else {

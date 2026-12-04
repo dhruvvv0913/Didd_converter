@@ -24,6 +24,8 @@ void main() {
     await tester.tap(find.text('Pass & play'));
     await tester.pump();
     expect(find.textContaining('Humans sharing this device'), findsOneWidget);
+    expect(find.text('New here?'), findsOneWidget); // the tutorial is offered until played
+    await tester.scrollUntilVisible(find.text('How to play'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('How to play'));
     await tester.pumpAndSettle();
     expect(find.text('The goal'), findsOneWidget);

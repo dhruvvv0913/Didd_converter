@@ -15,6 +15,7 @@ dependencies:
   web_socket_channel: ^3.0.3
   game_core:
     path: ../../packages/game_core
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   stormbound_server:

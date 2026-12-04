@@ -156,6 +156,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       builder: (context, _) {
         final view = c.view;
         if (view.state.isOver) {
+          if (c.tutorial && !Prefs.tutorialDone.value) {
+            // After the frame: the home screen underneath listens to this.
+            WidgetsBinding.instance.addPostFrameCallback((_) => Prefs.tutorialDone.value = true);
+          }
           return GameOverScreen(
             state: view.state,
             viewer: c.viewer,

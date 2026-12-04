@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dev_launch.dart';
+import 'prefs.dart';
 import 'ui/game_screen.dart';
 import 'ui/home_screen.dart';
 import 'ui/online_screen.dart';
@@ -31,7 +32,12 @@ class StormboundApp extends StatelessWidget {
       home: launch != null
           ? _Launched(launch: launch)
           : joinCode != null
-              ? OnlineScreen(joinCode: joinCode, name: name ?? 'Player')
+              ? OnlineScreen(
+                  joinCode: joinCode,
+                  name: name ?? Prefs.nameOr('Player'),
+                  // Join at once only if we know who this is; otherwise ask for a name first.
+                  autoJoin: name != null || Prefs.name.value.trim().isNotEmpty,
+                )
               : const HomeScreen(),
     );
   }
