@@ -215,6 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Seed (optional)',
                     helperText: 'Same seed = same island and disasters. Leave empty for a random game.',
+                    helperMaxLines: 2,
                     border: OutlineInputBorder(),
                   ),
                 ),
