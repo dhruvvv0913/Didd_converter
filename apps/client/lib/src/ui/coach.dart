@@ -81,18 +81,31 @@ List<String> coachTips(PlayerView view) {
 }
 
 /// A dismissible hint card shown above the phase panel.
-class CoachCard extends StatelessWidget {
+class CoachCard extends StatefulWidget {
   const CoachCard({super.key, required this.view});
 
   final PlayerView view;
+
+  @override
+  State<CoachCard> createState() => _CoachCardState();
+}
+
+class _CoachCardState extends State<CoachCard> {
+  /// The tips the player opened with "more"; a different set starts folded again.
+  String? _expandedFor;
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: Prefs.showTips,
       builder: (context, show, _) {
-        final tips = show ? coachTips(view) : const <String>[];
+        final tips = show ? coachTips(widget.view) : const <String>[];
         if (tips.isEmpty) return const SizedBox.shrink();
+        // On a phone the panel under the map is short: show one tip and fold the rest away.
+        final short = MediaQuery.sizeOf(context).height < 900;
+        final key = tips.join('|');
+        final folded = short && tips.length > 1 && _expandedFor != key;
+        final shown = folded ? tips.take(1) : tips;
         return Container(
           margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
           padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
@@ -106,7 +119,18 @@ class CoachCard extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final t in tips) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(t)),
+                for (final t in shown) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(t)),
+                if (folded)
+                  InkWell(
+                    onTap: () => setState(() => _expandedFor = key),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        tips.length == 2 ? 'Show 1 more tip' : 'Show ${tips.length - 1} more tips',
+                        style: const TextStyle(color: Colors.tealAccent, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
               ]),
             ),
             IconButton(

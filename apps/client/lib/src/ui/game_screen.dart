@@ -592,17 +592,26 @@ class StatusStrip extends StatelessWidget {
         child: Row(children: [
           CircleAvatar(radius: 7, backgroundColor: Style.player(me.id)),
           const SizedBox(width: 6),
+          // Phase first: it is what you need at a glance; who you are and the era come second.
           Expanded(
-            child: Text(
-              '${me.name} · ${s.round == 0 ? 'Setup' : 'Round ${s.round}/${Rules.totalRounds} · ${Rules.eraNames[s.era]}'}'
-              ' · ${Style.phaseName(s.phase)}',
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                '${s.round == 0 ? 'Setup' : 'Round ${s.round}/${Rules.totalRounds}'} · ${Style.phaseName(s.phase)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                s.round == 0 ? me.name : '${me.name} · ${Rules.eraNames[s.era]}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: Colors.white60),
+              ),
+            ]),
           ),
           const SizedBox(width: 10),
           SizedBox(
-            width: 150,
+            width: MediaQuery.sizeOf(context).width < 480 ? 104 : 150,
             child: Tooltip(
               message: 'Collapse: the island falls at ${s.collapseLimit}.',
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

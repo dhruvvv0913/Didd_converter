@@ -120,7 +120,7 @@ class CurrentDisasterCard extends StatelessWidget {
             'Defense: ${defense.label} level ${s.projects[defense]!.pledgedLevel}. '
             'Expected: Collapse +${estimatedSeverity(s)}'
             '${chainBonus(s, cur.card.type) > 0 ? ' (chain reaction +1)' : ''}. '
-            'Red tiles will be hit; orange ones are next in line.'),
+            '${cur.targets.isNotEmpty ? 'Red tiles will be hit; orange ones are next in line.' : cur.card.type == DisasterType.plague ? 'It strikes players, not tiles, so nothing is marked on the map.' : 'It strikes the whole island, so nothing is marked on the map.'}'),
       ),
     );
   }
