@@ -400,11 +400,23 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Widget _actionsPanel(PlayerView view) {
     final panel = _phasePanel(view);
     final lesson = c.tutorial && lessonFor(view, c.lessonsSeen) != null;
-    return Column(children: [
-      if (lesson) TutorialCard(session: c, view: view)
-      else if (view.state.phase.index >= Phase.forecast.index) CoachCard(view: view, queuedOrders: draft.length),
-      Expanded(child: panel),
-    ]);
+    final Widget? note = lesson
+        ? TutorialCard(session: c, view: view)
+        : view.state.phase.index >= Phase.forecast.index
+            ? CoachCard(view: view, queuedOrders: draft.length)
+            : null;
+    if (note == null) return panel;
+    // On a small phone with large text the note could fill the whole panel: cap it, and let it
+    // scroll inside that space.
+    return LayoutBuilder(
+      builder: (context, box) => Column(children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: box.maxHeight * 0.45),
+          child: SingleChildScrollView(child: note),
+        ),
+        Expanded(child: panel),
+      ]),
+    );
   }
 
   /// Fills the draft with what the heuristic bot would order in this seat.

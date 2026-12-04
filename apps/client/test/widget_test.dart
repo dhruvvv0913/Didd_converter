@@ -33,13 +33,35 @@ void main() {
     expect(find.text('Who wins'), findsOneWidget);
   });
 
-  for (final (label, size) in [('phone', const Size(420, 860)), ('desktop', const Size(1400, 900))]) {
+  testWidgets('home and online screens fit a small phone with large text', (tester) async {
+    await setSize(tester, const Size(360, 740));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(const StormboundApp());
+    await tester.pump();
+    await tester.scrollUntilVisible(find.text('Pass & play'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Pass & play'));
+    await tester.pump();
+    await tester.scrollUntilVisible(find.text('Play online (room code)'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Play online (room code)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create a room'), findsOneWidget);
+  });
+
+  for (final (label, size, textScale) in [
+    ('phone', const Size(420, 860), 1.0),
+    // A small phone with the system font size turned up.
+    ('small phone with large text', const Size(360, 740), 1.3),
+    ('desktop', const Size(1400, 900), 1.0),
+  ]) {
     testWidgets('every phase of a solo match renders on $label', (tester) async {
       await setSize(tester, size);
       final c = GameController(MatchSetup.solo(players: 4, seed: 321), botDelay: Duration.zero)..start();
       addTearDown(c.dispose);
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
+        builder: (context, child) =>
+            MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)), child: child!),
         home: GameScreen(session: c),
       ));
       final seen = <Phase>{};
