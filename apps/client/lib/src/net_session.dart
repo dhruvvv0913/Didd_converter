@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:game_core/game_core.dart';
@@ -13,7 +14,7 @@ typedef Connector = WebSocketChannel Function(Uri url);
 
 /// An online seat: talks to the game server over a WebSocket and mirrors what it sends.
 class NetSession extends MatchSession {
-  NetSession(this.url, {Connector? connector, this.reconnectDelays = _defaultDelays})
+  NetSession(this.url, {Connector? connector, this.reconnectDelays = _defaultDelays, this.maxReconnectAttempts = 60})
       : _connector = connector ?? WebSocketChannel.connect;
 
   static const _defaultDelays = [1, 2, 3, 5, 8, 13, 20];
@@ -21,8 +22,11 @@ class NetSession extends MatchSession {
   final Uri url;
   final Connector _connector;
 
-  /// Seconds to wait before each reconnect attempt; after the last one we give up.
+  /// Seconds to wait before each reconnect attempt; the last delay repeats.
   final List<int> reconnectDelays;
+
+  /// Attempts before giving up (60 × 20 s ≈ 20 minutes: a phone asleep in a pocket).
+  final int maxReconnectAttempts;
 
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _sub;
@@ -182,7 +186,7 @@ class NetSession extends MatchSession {
       notifyListeners();
       return;
     }
-    if (_attempt >= reconnectDelays.length) {
+    if (_attempt >= maxReconnectAttempts) {
       status = NetStatus.closed;
       _errors.add('Could not reconnect to the server.');
       notifyListeners();
@@ -190,7 +194,7 @@ class NetSession extends MatchSession {
     }
     status = NetStatus.reconnecting;
     notifyListeners();
-    final delay = Duration(seconds: reconnectDelays[_attempt++]);
+    final delay = Duration(seconds: reconnectDelays[math.min(_attempt++, reconnectDelays.length - 1)]);
     _retry?.cancel();
     _retry = Timer(delay, () => _connect({'type': 'rejoin', 'code': room, 'token': token}));
   }
@@ -199,11 +203,16 @@ class NetSession extends MatchSession {
   @visibleForTesting
   void debugDropConnection() => _channel?.sink.close();
 
-  /// Try to come back now (after the automatic attempts gave up).
+  @override
+  bool get canReconnect => !_left && _token != null && code != null && status != NetStatus.connected;
+
+  /// Try to come back now: the app returned to the screen, or the player pressed Reconnect.
+  @override
   void reconnect() {
     final token = _token;
     final room = code;
-    if (token == null || room == null) return;
+    if (token == null || room == null || _left || status == NetStatus.connected) return;
+    _retry?.cancel();
     _attempt = 0;
     _connect({'type': 'rejoin', 'code': room, 'token': token});
   }

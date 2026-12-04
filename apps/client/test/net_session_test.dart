@@ -149,6 +149,29 @@ void main() {
     expect(b.chat.last.isWhisper, isTrue);
   });
 
+  test('keeps trying to reconnect past the delay list, and comes back when the server does', () async {
+    final s = NetSession(url, reconnectDelays: const [0], maxReconnectAttempts: 100000);
+    addTearDown(s.dispose);
+    s.create(name: 'Sleepy', players: 3);
+    await waitFor(() => s.inLobby);
+    expect(s.canReconnect, isFalse);
+
+    // The server goes away (a phone asleep, Wi-Fi gone): many attempts fail, none give up.
+    final port = server.port;
+    await server.close(force: true); // upgraded sockets survive this, so drop ours too
+    s.debugDropConnection();
+    await waitFor(() => s.status == NetStatus.reconnecting);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(s.status, NetStatus.reconnecting);
+    expect(s.canReconnect, isTrue);
+
+    server = await serveLobby(lobby, port: port, address: InternetAddress.loopbackIPv4);
+    s.reconnect(); // what the app does when it comes back to the screen
+    await waitFor(() => s.status == NetStatus.connected && s.inLobby, timeout: const Duration(seconds: 10));
+    expect(s.canReconnect, isFalse);
+    expect(s.seat, 0);
+  });
+
   test('joining a missing room reports an error', () async {
     final s = NetSession(url);
     addTearDown(s.dispose);

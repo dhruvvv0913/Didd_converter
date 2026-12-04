@@ -41,6 +41,10 @@ abstract class MatchSession extends ChangeNotifier {
   bool get canRestart => false;
   void restart() {}
 
+  /// Online: the connection is down and [reconnect] may bring it back.
+  bool get canReconnect => false;
+  void reconnect() {}
+
   /// Give up the seat (online, a bot takes over).
   void leave() {}
 

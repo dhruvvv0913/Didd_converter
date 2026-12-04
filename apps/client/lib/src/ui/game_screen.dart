@@ -71,11 +71,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       if (mounted) showError(context, e);
     });
     _sounds = MatchSounds(c);
+    // Phones put the browser or app to sleep; on waking, reconnect at once instead of waiting.
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (c.canReconnect) c.reconnect();
+    });
     _prevState = c.view.state;
     c.addListener(_onSessionChange);
   }
 
   late MatchSounds _sounds;
+  late final AppLifecycleListener _lifecycle;
 
   /// Tiles hurt by the latest change pulse red for a moment (see [hurtTiles]).
   late final AnimationController _flashAnim =
@@ -135,6 +140,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (widget.session == null || widget.ownsSession) c.dispose();
     tabs.dispose();
     _flashAnim.dispose();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -304,7 +310,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 MaterialBanner(
                   content: Text(banner),
                   leading: const Icon(Icons.wifi_off),
-                  actions: const [SizedBox.shrink()],
+                  actions: [
+                    if (c.canReconnect)
+                      TextButton(onPressed: c.reconnect, child: const Text('Reconnect now'))
+                    else
+                      const SizedBox.shrink(),
+                  ],
                 ),
               Expanded(
                 child: wide
