@@ -175,7 +175,12 @@ class ActPanel extends StatelessWidget {
         for (final (o, status) in general) _OrderTile(view: view, order: o, status: status, onAdd: onAdd),
       ],
       const SectionTitle('Pledge to the shared defenses'),
-      for (final type in ProjectType.values)
+      // This round's defense first: it is the one that changes what the strike does.
+      for (final type in [
+        if (s.current case final cur?) ProjectType.forDisaster(cur.card.type),
+        for (final t in ProjectType.values)
+          if (s.current == null || t != ProjectType.forDisaster(s.current!.card.type)) t,
+      ])
         if (s.projects[type]!.pledgedLevel < ProjectType.maxLevel) _PledgeRow(view: view, type: type, left: left, onAdd: onAdd),
     ]);
   }
@@ -238,11 +243,22 @@ class _PledgeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = view.state.projects[type]!;
     final max = _clamp(p.pledgedRemaining.minWith(left));
+    final cur = view.state.current;
+    final urgent = cur != null && ProjectType.forDisaster(cur.card.type) == type;
     return ListTile(
       dense: true,
-      leading: Icon(Style.projectIcon(type)),
+      tileColor: urgent ? const Color(0xFF3A2226) : null,
+      shape: urgent ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)) : null,
+      leading: Icon(Style.projectIcon(type), color: urgent ? Colors.orangeAccent : null),
       title: Text('${type.label} (level ${p.pledgedLevel} → ${p.pledgedLevel + 1})'),
-      subtitle: BagView(p.pledgedRemaining, dense: true, size: 14),
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        BagView(p.pledgedRemaining, dense: true, size: 14),
+        if (urgent)
+          Text(
+            "Finish this level now to weaken this round's ${cur.card.type.label} by 1",
+            style: const TextStyle(fontSize: 12, color: Colors.orangeAccent),
+          ),
+      ]),
       trailing: OutlinedButton(
         onPressed: max.isEmpty
             ? null
