@@ -126,6 +126,11 @@ bots have already played up to round 5's Act phase.
   - online play keeps reconnecting through a phone's sleep (about 20 minutes), reconnects as
     soon as the app is back on screen, and takes the seat back after a reload;
   - the Back button asks before leaving an online match;
-  - LAN play without internet, and the web app gzipped (about 3 MB instead of 8.5 MB).
+  - LAN play without internet, and the web app gzipped (about 3 MB instead of 8.5 MB);
+  - live rooms survive a server restart (players' apps reconnect into the same match);
+  - a **Suggest** button for trading, and a storehouse card with a one-tap Market trade when
+    your hand is over the limit;
+  - bots that sell their late-game surplus instead of discarding it, and never spend what
+    their open offers promised (no refused moves in simulation).
 
   Next: real play-tests with friends.
