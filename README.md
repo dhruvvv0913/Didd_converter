@@ -14,7 +14,7 @@ packages/game_core/   Pure-Dart rules engine: state, rules, bots, player views, 
 tools/simulator/      Bot-only matches for balance and stress testing
 apps/client/          Flutter app: solo, pass & play, online
 apps/server/          Dart game server: rooms, timers, bots, WebSocket
-docs/                 Game design document
+docs/                 Game design document; ART_BRIEF.md (what every image must show, prompts, file specs)
 ```
 
 ## Requirements

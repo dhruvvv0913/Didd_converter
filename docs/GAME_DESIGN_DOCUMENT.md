@@ -743,7 +743,8 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 ├─ apps/client/             # Flutter app
 ├─ apps/server/             # Dart WebSocket server and Dockerfile
 ├─ tools/simulator/         # bot-only balance runs
-└─ docs/GAME_DESIGN_DOCUMENT.md   # this file
+├─ docs/GAME_DESIGN_DOCUMENT.md   # this file
+└─ docs/ART_BRIEF.md             # what every picture must show, with prompts and file specs
 ```
 
 ### 16.8 Hosting and costs
@@ -800,7 +801,7 @@ Bots see only their own `PlayerView`, exactly like a human's phone.
 
 ## 19. Open decisions
 - [ ] **Game name** (deferred)
-- [ ] Art style: flat and minimal, or painterly? This affects how much time art takes.
+- [x] **Art style:** decided on 4 December 2026: **stylised hand-painted 2D ("painterly-lite")**, made with free AI image tools. There is one leader character per faction, plus the hooded Salvager. The full asset list, prompts and file specs are in **[ART_BRIEF.md](ART_BRIEF.md)**.
 - [ ] The free hosting provider for the M2 server. Until then, run it on one PC and join from phones on the same Wi-Fi. As checked in December 2026 (details in the README):
   - **Cloudflare quick tunnel** from a home PC: ₹0, no account; a new address each time; for testing only. Best for M3 play-test evenings. `play.bat -Internet` (repo root) builds, serves and opens the tunnel in one step.
   - **Render free web service:** a fixed address, but it sleeps after about 15 idle minutes and drops live rooms.
