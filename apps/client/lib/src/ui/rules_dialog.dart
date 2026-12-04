@@ -21,8 +21,8 @@ class RulesDialog extends StatelessWidget {
     ),
     (
       'A round',
-      '1. Produce: each building yields its tile\'s resource (Outpost 1, Settlement 2, Citadel 3).\n'
-          '2. Forecast: see this round\'s disaster and the tiles it targets (red on the map). Use forecast abilities.\n'
+      '1. Forecast: see this round\'s disaster and the tiles it targets (red on the map). Use forecast abilities.\n'
+          '2. Produce: each building yields its tile\'s resource (Outpost 1, Settlement 2, Citadel 3).\n'
           '3. Negotiate: trade with anyone (completed deals are public), give gifts for Honor, use the '
           'Market (${Rules.marketRate}:1), or accuse someone of being the Salvager.\n'
           '4. Act: secretly queue orders: build, upgrade, pledge to shared defenses, perform the Rite of '
