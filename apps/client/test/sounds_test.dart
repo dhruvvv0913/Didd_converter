@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
 import 'package:game_core/game_core.dart';
+import 'package:stormbound_client/src/ui/coach.dart';
 import 'package:stormbound_client/src/ui/hex_board.dart';
 import 'package:stormbound_client/src/ui/sounds.dart';
 
@@ -47,6 +48,32 @@ void main() {
     for (final hexes in flashes.values) {
       expect(hexes.every(c.state.tiles.containsKey), isTrue);
     }
+  });
+
+  test('the storehouse tip counts production once, and only when something would be lost', () {
+    final c = GameController(MatchSetup.solo(players: 4, seed: 11), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.forecast);
+    expect(c.state.phase, Phase.forecast);
+    final forecast = PlayerView.of(c.state.copy(), 0);
+    final me = forecast.me;
+    final incoming = (me.res + productionFor(forecast.state, 0)).basicTotal;
+    final warns = coachTips(forecast).any((t) => t.startsWith('Production brings you to $incoming'));
+    expect(warns, incoming > me.storageLimit);
+
+    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.negotiate);
+    final s = c.state.copy();
+    final held = s.players[0].res;
+    for (final r in Resource.values) {
+      held[r] = 0;
+    }
+    held[Resource.timber] = s.players[0].storageLimit + 3;
+    final tips = coachTips(PlayerView.of(s, 0));
+    final tip = tips.singleWhere((t) => t.contains('storehouses'));
+    expect(tip, contains('You hold ${held.basicTotal} resources'));
+    expect(tip, contains('spend 3'));
+    held[Resource.timber] = s.players[0].storageLimit;
+    expect(coachTips(PlayerView.of(s, 0)).join(), isNot(contains('storehouses')));
   });
 
   test('player initials on the map stay unique', () {

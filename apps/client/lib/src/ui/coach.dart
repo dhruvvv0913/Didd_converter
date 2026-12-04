@@ -51,15 +51,20 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
           tips.add('The Plague infects the busiest traders. A Cure or the Hospital protects you.');
         }
       }
+      final next = (me.res + productionFor(s, me.id)).basicTotal;
+      if (next > me.storageLimit) {
+        tips.add('Production brings you to $next resources, and your storehouses keep ${me.storageLimit} '
+            'at the end of the round. Plan to trade, gift or spend ${next - me.storageLimit}.');
+      }
     case Phase.negotiate:
       if (feedingNow && me.res.food < food) {
         tips.add('Feeding at the end of this round: you need $food Food (Grain or Fish) and have '
             '${me.res.food}. Trade for it or your buildings shrink.');
       }
-      final next = me.res + productionFor(s, me.id);
-      if (next.basicTotal > me.storageLimit) {
-        tips.add('After production you would hold ${next.basicTotal} of ${me.storageLimit}: '
-            'trade or give away the extra, or spend it on orders.');
+      // Production already came in when the Forecast ended; the storehouse limit applies at
+      // the end of the round, after orders are paid.
+      if (me.res.basicTotal > me.storageLimit) {
+        tips.add(_overflowTip(me));
       }
       tips.add('Completed trades are public. Gifts earn Honor (up to ${Rules.aidHonorCapPerRound} a round), '
           'which decides the winner if the island collapses.');
@@ -71,6 +76,7 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
       if (feedingNow && me.res.food < food) {
         tips.add('Feeding at the end of this round: keep $food Food or your buildings shrink.');
       }
+      if (queuedOrders == 0 && me.res.basicTotal > me.storageLimit) tips.add(_overflowTip(me));
       if (salvager) {
         tips.add('As the Salvager, you win only if Collapse reaches ${s.collapseLimit} while you are unexposed. '
             'Pledging too little looks suspicious.');
@@ -79,6 +85,12 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
       break;
   }
   return tips.take(2).toList();
+}
+
+String _overflowTip(Player me) {
+  final extra = me.res.basicTotal - me.storageLimit;
+  return 'You hold ${me.res.basicTotal} resources and your storehouses keep ${me.storageLimit}: '
+      'unless you trade, gift or spend $extra, the extra is lost at the end of the round.';
 }
 
 /// A dismissible hint card shown above the phase panel.

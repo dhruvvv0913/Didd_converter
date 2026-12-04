@@ -154,7 +154,7 @@ class ActPanel extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   'Storage limit ${me.storageLimit}: the extra ${left.basicTotal - me.storageLimit} will be lost '
-                  'at the end of the round (production comes first, so plan ahead).',
+                  'at the end of the round. Queue more orders, such as a pledge, to use it.',
                   style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
                 ),
               ),
