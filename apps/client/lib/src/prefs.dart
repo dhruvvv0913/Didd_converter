@@ -20,6 +20,10 @@ abstract final class Prefs {
   static final savedMatch = ValueNotifier<String>('');
   static final savedMatchLabel = ValueNotifier<String>('');
 
+  /// Write each owner's initial on their buildings, for players who find the colours hard
+  /// to tell apart.
+  static final boardLetters = ValueNotifier<bool>(false);
+
   /// The guided tutorial was played to the end at least once.
   static final tutorialDone = ValueNotifier<bool>(false);
 
@@ -36,6 +40,7 @@ abstract final class Prefs {
       sound.value = store.getBool('sound') ?? sound.value;
       serverUrl.value = store.getString('serverUrl') ?? serverUrl.value;
       tutorialDone.value = store.getBool('tutorialDone') ?? tutorialDone.value;
+      boardLetters.value = store.getBool('boardLetters') ?? boardLetters.value;
       savedMatch.value = store.getString('savedMatch') ?? savedMatch.value;
       savedMatchLabel.value = store.getString('savedMatchLabel') ?? savedMatchLabel.value;
       showTips.addListener(() => store.setBool('showTips', showTips.value));
@@ -43,6 +48,7 @@ abstract final class Prefs {
       sound.addListener(() => store.setBool('sound', sound.value));
       serverUrl.addListener(() => store.setString('serverUrl', serverUrl.value));
       tutorialDone.addListener(() => store.setBool('tutorialDone', tutorialDone.value));
+      boardLetters.addListener(() => store.setBool('boardLetters', boardLetters.value));
       savedMatch.addListener(() => store.setString('savedMatch', savedMatch.value));
       savedMatchLabel.addListener(() => store.setString('savedMatchLabel', savedMatchLabel.value));
     } on Object catch (e) {

@@ -489,6 +489,17 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             ),
           ),
           SimpleDialogOption(
+            onPressed: () {
+              Prefs.boardLetters.value = !Prefs.boardLetters.value;
+              Navigator.pop(dialogContext);
+            },
+            child: ListTile(
+              leading: const Icon(Icons.text_fields),
+              title: Text(Prefs.boardLetters.value ? 'Hide initials on buildings' : 'Show initials on buildings'),
+              subtitle: const Text('Helps if player colours are hard to tell apart'),
+            ),
+          ),
+          SimpleDialogOption(
             onPressed: () => Navigator.pop(dialogContext),
             child: const ListTile(leading: Icon(Icons.close), title: Text('Back to the game')),
           ),

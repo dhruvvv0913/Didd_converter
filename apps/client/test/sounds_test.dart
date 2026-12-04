@@ -48,4 +48,10 @@ void main() {
       expect(hexes.every(c.state.tiles.containsKey), isTrue);
     }
   });
+
+  test('player initials on the map stay unique', () {
+    expect(playerInitials(['Captain', 'Kai (bot)', 'Mira (bot)']), ['C', 'K', 'M']);
+    expect(playerInitials(['Kai (bot)', 'Kira', 'Asha']), ['Ka', 'Ki', 'A']);
+    expect(playerInitials(['Ann', 'Ann', '42']), ['1', '2', '3']);
+  });
 }

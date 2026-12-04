@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import '../prefs.dart';
 import 'style.dart';
 
 /// What the board should emphasise right now.
@@ -53,7 +54,13 @@ class HexBoard extends StatelessWidget {
                     final h = layout.hexAt(d.localPosition);
                     if (state.tiles.containsKey(h)) onTap!(h);
                   },
-            child: CustomPaint(size: area, painter: _BoardPainter(state, marks, layout)),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: Prefs.boardLetters,
+              builder: (context, letters, _) => CustomPaint(
+                size: area,
+                painter: _BoardPainter(state, marks, layout, letters ? playerInitials(state.players.map((p) => p.name).toList()) : null),
+              ),
+            ),
           ),
         ),
       );
@@ -128,11 +135,14 @@ class BoardLayout {
 }
 
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.s, this.marks, this.l);
+  _BoardPainter(this.s, this.marks, this.l, this.initials);
 
   final GameState s;
   final BoardMarks marks;
   final BoardLayout l;
+
+  /// Each player's initial, drawn on their buildings; null when the setting is off.
+  final List<String>? initials;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -206,7 +216,7 @@ class _BoardPainter extends CustomPainter {
 
   void _building(Canvas c, Tile t) {
     final ctr = l.center(t.hex) + Offset(0, l.size * 0.18);
-    final u = l.size * 0.22;
+    final u = l.size * (initials == null ? 0.22 : 0.28); // room for a readable letter
     final fill = Paint()..color = Style.player(t.owner!);
     final edge = Paint()
       ..style = PaintingStyle.stroke
@@ -240,6 +250,12 @@ class _BoardPainter extends CustomPainter {
     p.close();
     c.drawPath(p, fill);
     c.drawPath(p, edge);
+    if (initials case final names?) {
+      final label = names[t.owner!];
+      final ink = fill.color.computeLuminance() > 0.4 ? Colors.black : Colors.white;
+      // The triangle's middle sits low; the wider shapes are centred.
+      _text(c, label, ctr + Offset(0, t.level == 1 ? u * 0.25 : u * 0.05), u * (label.length > 1 ? 0.9 : 1.2), ink);
+    }
     if (t.stilt) _icon(c, Icons.waves, ctr + Offset(0, u * 1.6), u * 1.3, Colors.white);
   }
 
@@ -378,6 +394,25 @@ class _BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BoardPainter old) => true;
+}
+
+/// Short labels for players on the map: initials, or two letters (then the seat number) where
+/// initials clash. Bots' "(bot)" suffix is ignored.
+List<String> playerInitials(List<String> names) {
+  final letters = [for (final n in names) n.replaceAll(RegExp(r'[^A-Za-z]'), '')];
+  String take(String s, int n) => s.isEmpty ? '' : s[0].toUpperCase() + s.substring(1, math.min(n, s.length)).toLowerCase();
+  final out = [for (final l in letters) take(l, 1)];
+  for (final width in [2, 0]) {
+    final counts = <String, int>{};
+    for (final o in out) {
+      counts[o] = (counts[o] ?? 0) + 1;
+    }
+    for (var i = 0; i < out.length; i++) {
+      if (out[i].isNotEmpty && counts[out[i]] == 1) continue;
+      out[i] = width == 0 ? '${i + 1}' : take(letters[i], width);
+    }
+  }
+  return out;
 }
 
 /// Tiles that got worse between two moments of the same match: a building lost or shrunk,
