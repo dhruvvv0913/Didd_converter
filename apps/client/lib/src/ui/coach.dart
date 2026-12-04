@@ -61,11 +61,7 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
         tips.add('Feeding at the end of this round: you need $food Food (Grain or Fish) and have '
             '${me.res.food}. Trade for it or your buildings shrink.');
       }
-      // Production already came in when the Forecast ended; the storehouse limit applies at
-      // the end of the round, after orders are paid.
-      if (me.res.basicTotal > me.storageLimit) {
-        tips.add(_overflowTip(me));
-      }
+      // (A hand over the storehouse limit gets its own card in the Trade tab.)
       tips.add('Completed trades are public. Gifts earn Honor (up to ${Rules.aidHonorCapPerRound} a round), '
           'which decides the winner if the island collapses.');
     case Phase.act:
@@ -76,6 +72,7 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
       if (feedingNow && me.res.food < food) {
         tips.add('Feeding at the end of this round: keep $food Food or your buildings shrink.');
       }
+      // Production already came in when the Forecast ended; the limit applies after orders.
       if (queuedOrders == 0 && me.res.basicTotal > me.storageLimit) tips.add(_overflowTip(me));
       if (salvager) {
         tips.add('As the Salvager, you win only if Collapse reaches ${s.collapseLimit} while you are unexposed. '
@@ -90,7 +87,7 @@ List<String> coachTips(PlayerView view, {int queuedOrders = 0}) {
 String _overflowTip(Player me) {
   final extra = me.res.basicTotal - me.storageLimit;
   return 'You hold ${me.res.basicTotal} resources and your storehouses keep ${me.storageLimit}: '
-      'unless you trade, gift or spend $extra, the extra is lost at the end of the round.';
+      'queue orders that spend $extra, or the extra is lost at the end of the round.';
 }
 
 /// A dismissible hint card shown above the phase panel.

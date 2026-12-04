@@ -61,7 +61,7 @@ void main() {
     final warns = coachTips(forecast).any((t) => t.startsWith('Production brings you to $incoming'));
     expect(warns, incoming > me.storageLimit);
 
-    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.negotiate);
+    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.act);
     final s = c.state.copy();
     final held = s.players[0].res;
     for (final r in Resource.values) {
@@ -72,6 +72,8 @@ void main() {
     final tip = tips.singleWhere((t) => t.contains('storehouses'));
     expect(tip, contains('You hold ${held.basicTotal} resources'));
     expect(tip, contains('spend 3'));
+    // Once orders are queued the Act panel itself shows what will be lost.
+    expect(coachTips(PlayerView.of(s, 0), queuedOrders: 1).join(), isNot(contains('storehouses')));
     held[Resource.timber] = s.players[0].storageLimit;
     expect(coachTips(PlayerView.of(s, 0)).join(), isNot(contains('storehouses')));
   });

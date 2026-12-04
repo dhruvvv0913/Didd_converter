@@ -56,6 +56,60 @@ class _TradePanelState extends State<TradePanel> {
   PlayerView get view => widget.view;
   int get me => view.viewer;
 
+  /// Shown while the hand is over the storehouse limit: what is at stake, and the quickest
+  /// fix (a Market trade from what you hold most of to what you hold least of).
+  Widget? _overflowCard() {
+    final my = view.me;
+    final extra = my.res.basicTotal - my.storageLimit;
+    if (extra <= 0) return null;
+    // What can go without harm: at an era's end, Feeding Food is set aside first.
+    final spare = my.res.copy();
+    if (Rules.isEraEnd(view.state.round)) {
+      var food = foodUpkeepFor(view.state, me);
+      for (final r in [Resource.grain, Resource.fish]) {
+        final keep = food < spare[r] ? food : spare[r];
+        spare[r] -= keep;
+        food -= keep;
+      }
+    }
+    Resource? pay;
+    for (final r in Resource.basics) {
+      if (spare[r] < marketRateFor(view.state, me, r)) continue;
+      if (pay == null || spare[r] > spare[pay]) pay = r;
+    }
+    final trade = pay == null
+        ? null
+        : MarketTrade(me, give: pay, get: Resource.basics.where((r) => r != pay).reduce((a, b) => my.res[a] <= my.res[b] ? a : b));
+    final ok = trade != null && view.validate(trade) == null;
+    return Card(
+      key: const Key('overflow'),
+      color: const Color(0xFF3D3014),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Storehouses full: $extra too many', style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(
+            'You hold ${my.res.basicTotal} and keep ${my.storageLimit}. Whatever is still over at the end of the round '
+            'is lost: give it away for Honor, trade it, spend it on orders, or use the Market.',
+            style: const TextStyle(fontSize: 13, color: Colors.white70),
+          ),
+          if (ok)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: FilledButton.tonal(
+                  onPressed: () => _do(trade),
+                  child: Text('Market: ${marketRateFor(view.state, me, trade.give)} ${trade.give.label} for 1 ${trade.get.label}'),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
   bool _do(GameAction a) {
     final error = widget.perform(a);
     showError(context, error);
@@ -89,6 +143,7 @@ class _TradePanelState extends State<TradePanel> {
 
     return ListView(padding: const EdgeInsets.all(12), children: [
       if (s.round > 1) RoundReport(view: view, round: s.round - 1),
+      ?_overflowCard(),
       if (blocked)
         const Card(
           color: Color(0xFF4A2A10),

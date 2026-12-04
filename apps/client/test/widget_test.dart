@@ -229,6 +229,52 @@ void main() {
     expect(find.text('1/1'), findsOneWidget); // Stone you give, of what you hold
   });
 
+  testWidgets('a hand over the storehouse limit gets a card with a one-tap Market trade', (tester) async {
+    await setSize(tester, const Size(1400, 900));
+    final c = GameController(MatchSetup.solo(players: 4, seed: 77), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 5, untilPhase: Phase.negotiate);
+    final state = c.state.copy();
+    state.players[0]
+      ..res = ResourceBag.of(coal: 9, stone: 4, grain: 2, timber: 1)
+      ..improvements.remove(Improvement.warehouse);
+    final done = <GameAction>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: TradePanel(
+          view: PlayerView.of(state, 0),
+          perform: (a) {
+            done.add(a);
+            return null;
+          },
+        ),
+      ),
+    ));
+    expect(find.text('Storehouses full: 4 too many'), findsOneWidget);
+    final rate = marketRateFor(state, 0, Resource.coal);
+    await tester.tap(find.text('Market: $rate Coal for 1 Fish'));
+    final trade = done.single as MarketTrade;
+    expect([trade.give, trade.get], [Resource.coal, Resource.fish]);
+
+    // At an era's end Feeding comes first: Grain the buildings will eat is not offered.
+    state
+      ..round = 8
+      ..players[0].res = ResourceBag.of(grain: 9, coal: 4, stone: 2);
+    final food = foodUpkeepFor(state, 0);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: TradePanel(view: PlayerView.of(state, 0), perform: (_) => null)),
+    ));
+    final offersGrain = find.textContaining('Grain for 1').evaluate().isNotEmpty;
+    expect(offersGrain, 9 - food >= 4, reason: 'Feeding needs $food');
+
+    // Within the limit there is no card.
+    state.players[0].res = ResourceBag.of(coal: 6, stone: 4);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: TradePanel(view: PlayerView.of(state, 0), perform: (_) => null)),
+    ));
+    expect(find.byKey(const Key('overflow')), findsNothing);
+  });
+
   testWidgets('players show public evidence, and accusing shows it before confirming', (tester) async {
     await setSize(tester, const Size(1400, 900));
     final c = GameController(MatchSetup.solo(players: 4, seed: 77), botDelay: Duration.zero)..start();
