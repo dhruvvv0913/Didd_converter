@@ -337,28 +337,43 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  void _icon(Canvas c, IconData icon, Offset center, double size, Color color) {
-    final tp = TextPainter(
+  // Laid-out glyphs are cached: the board repaints every frame while tiles flash, and laying
+  // out the same icon at the same size again is the costliest part of a frame on slow phones.
+  static final Map<(String, String?, String?, double, int, bool), TextPainter> _glyphs = {};
+
+  static TextPainter _glyph(String text, String? family, String? package, double size, Color color, {bool bold = false}) {
+    final key = (text, family, package, (size * 4).roundToDouble() / 4, color.toARGB32(), bold);
+    final cached = _glyphs[key];
+    if (cached != null) return cached;
+    if (_glyphs.length > 400) {
+      for (final tp in _glyphs.values) {
+        tp.dispose();
+      }
+      _glyphs.clear();
+    }
+    return _glyphs[key] = TextPainter(
       text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size, color: color),
+        text: text,
+        style: TextStyle(
+          fontFamily: family,
+          package: package,
+          fontSize: key.$4,
+          color: color,
+          fontWeight: bold ? FontWeight.w800 : null,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+  }
+
+  void _icon(Canvas c, IconData icon, Offset center, double size, Color color) {
+    final tp = _glyph(String.fromCharCode(icon.codePoint), icon.fontFamily, icon.fontPackage, size, color);
     tp.paint(c, center - Offset(tp.width / 2, tp.height / 2));
-    tp.dispose();
   }
 
   void _text(Canvas c, String text, Offset center, double size, Color color) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(fontSize: size, color: color, fontWeight: FontWeight.w800),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = _glyph(text, null, null, size, color, bold: true);
     tp.paint(c, center - Offset(tp.width / 2, tp.height / 2));
-    tp.dispose();
   }
 
   @override
