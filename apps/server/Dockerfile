@@ -1,6 +1,8 @@
 # Build from the repository root (not tested on this machine yet: Docker is not installed):
 #   docker build -f apps/server/Dockerfile -t stormbound-server .
 #   docker run -p 8080:8080 stormbound-server
+# Keep replays and live rooms when the container is replaced (rooms come back on restart):
+#   docker run -p 8080:8080 -v stormbound-data:/data -e SAVE_DIR=/data stormbound-server
 FROM dart:stable AS build
 WORKDIR /src
 COPY pubspec.yaml ./
