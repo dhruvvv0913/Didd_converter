@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:game_core/game_core.dart';
 
@@ -21,6 +22,20 @@ class MatchSetup {
       );
 
   static const int tutorialSeed = 7;
+
+  factory MatchSetup.fromJson(Map<String, dynamic> j) => MatchSetup(
+        seed: j['seed'] as int,
+        names: [for (final n in j['names'] as List<dynamic>) n as String],
+        seats: [for (final k in j['seats'] as List<dynamic>) SeatKind.values.byName(k as String)],
+        tutorial: j['tutorial'] as bool? ?? false,
+      );
+
+  Map<String, Object?> toJson() => {
+        'seed': seed,
+        'names': names,
+        'seats': [for (final k in seats) k.name],
+        if (tutorial) 'tutorial': true,
+      };
 
   /// One human against bots.
   factory MatchSetup.solo({required int players, required int seed, String name = 'You'}) => MatchSetup(
@@ -102,6 +117,35 @@ class GameController extends MatchSession {
   bool get viewerMustAct => host.needsInput(_viewer);
 
   void start() => unawaited(_pump());
+
+  /// The match so far (setup and every action), to resume it after the app was closed.
+  String saveJson() => jsonEncode({
+        'version': saveVersion,
+        'setup': setup.toJson(),
+        'actions': [for (final a in actions) a.toJson()],
+      });
+
+  static const int saveVersion = 1;
+
+  /// Rebuilds a match saved by [saveJson], or returns null if it cannot (an older format, or
+  /// rules that changed since). Call [start] to let the bots carry on.
+  static GameController? restore(String text, {Duration botDelay = const Duration(milliseconds: 300)}) {
+    try {
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      if (j['version'] != saveVersion) return null;
+      final c = GameController(MatchSetup.fromJson((j['setup'] as Map).cast<String, dynamic>()), botDelay: botDelay);
+      for (final a in j['actions'] as List<dynamic>) {
+        final action = GameAction.fromJson((a as Map).cast<String, dynamic>());
+        if (Engine.validate(c.host.state, action) != null) return null;
+        c.host.apply(action);
+      }
+      c._viewer = c._pendingHuman() ?? c.humans.first;
+      c.handoffPending = c.isPassAndPlay;
+      return c;
+    } on Object {
+      return null;
+    }
+  }
 
   /// A human action from the UI. Returns an error message, or null on success.
   @override

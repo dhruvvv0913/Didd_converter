@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/game_core.dart';
+import 'package:stormbound_client/src/dev_launch.dart';
 import 'package:stormbound_client/src/game_controller.dart';
 
 /// Plays the human seats of [c] with heuristic bots, the way a person would through the UI:
@@ -73,5 +74,38 @@ void main() {
     final again = Replay.decode(replay.encode()).run();
     expect(again.toJson(), c.state.toJson());
     c.dispose();
+  });
+
+  for (final passAndPlay in [false, true]) {
+    test('a ${passAndPlay ? 'pass and play' : 'solo'} match saved mid-way restores exactly and plays on', () {
+      final setup = passAndPlay
+          ? MatchSetup.passAndPlay(humans: 2, players: 4, seed: 91)
+          : MatchSetup.solo(players: 4, seed: 91, name: 'Asha');
+      final c = GameController(setup, botDelay: Duration.zero)..start();
+      addTearDown(c.dispose);
+      autoPlayHumans(c, 100000, untilRound: 5, untilPhase: Phase.act);
+      final saved = c.saveJson();
+
+      final back = GameController.restore(saved, botDelay: Duration.zero)!;
+      addTearDown(back.dispose);
+      expect(back.state.toJson(), c.state.toJson());
+      expect(back.setup.names, setup.names);
+      expect(back.humans, c.humans);
+      expect(back.handoffPending, passAndPlay);
+      back.start();
+      autoPlayHumans(back, 100000);
+      expect(back.state.isOver, isTrue);
+      expect(checkInvariants(back.state), isEmpty);
+    });
+  }
+
+  test('a save that does not fit the rules any more is refused, not half-loaded', () {
+    expect(GameController.restore('not json'), isNull);
+    expect(GameController.restore('{"version": 99}'), isNull);
+    final c = GameController(MatchSetup.solo(players: 3, seed: 5), botDelay: Duration.zero)..start();
+    addTearDown(c.dispose);
+    autoPlayHumans(c, 100000, untilRound: 2);
+    final broken = c.saveJson().replaceFirst('"seed":5', '"seed":6'); // a different island
+    expect(GameController.restore(broken), isNull);
   });
 }

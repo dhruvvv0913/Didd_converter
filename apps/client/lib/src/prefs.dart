@@ -16,6 +16,10 @@ abstract final class Prefs {
   /// A server address typed by hand (apps only; the web app always uses its own server).
   static final serverUrl = ValueNotifier<String>('');
 
+  /// The offline match in progress (GameController.saveJson), '' if none, and a short label.
+  static final savedMatch = ValueNotifier<String>('');
+  static final savedMatchLabel = ValueNotifier<String>('');
+
   /// The guided tutorial was played to the end at least once.
   static final tutorialDone = ValueNotifier<bool>(false);
 
@@ -32,11 +36,15 @@ abstract final class Prefs {
       sound.value = store.getBool('sound') ?? sound.value;
       serverUrl.value = store.getString('serverUrl') ?? serverUrl.value;
       tutorialDone.value = store.getBool('tutorialDone') ?? tutorialDone.value;
+      savedMatch.value = store.getString('savedMatch') ?? savedMatch.value;
+      savedMatchLabel.value = store.getString('savedMatchLabel') ?? savedMatchLabel.value;
       showTips.addListener(() => store.setBool('showTips', showTips.value));
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
       serverUrl.addListener(() => store.setString('serverUrl', serverUrl.value));
       tutorialDone.addListener(() => store.setBool('tutorialDone', tutorialDone.value));
+      savedMatch.addListener(() => store.setString('savedMatch', savedMatch.value));
+      savedMatchLabel.addListener(() => store.setString('savedMatchLabel', savedMatchLabel.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }

@@ -30,11 +30,15 @@ class GameScreen extends StatefulWidget {
     this.setup,
     this.botDelay = const Duration(milliseconds: 350),
     this.session,
+    this.ownsSession = false,
   }) : assert(setup != null || session != null);
 
   final MatchSetup? setup;
   final Duration botDelay;
   final MatchSession? session;
+
+  /// Dispose [session] with the screen (a restored match nobody else holds).
+  final bool ownsSession;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -79,7 +83,29 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Set<Hex> _flash = const {};
   GameState? _prevState;
 
+  Timer? _saveTimer;
+  bool _left = false;
+
+  /// Offline matches are saved as they go, so closing the app does not lose them.
+  void _autosave() {
+    final g = c;
+    if (g is! GameController) return;
+    final s = g.state;
+    if (s.isOver) {
+      Prefs.savedMatch.value = '';
+      return;
+    }
+    if (s.phase.index < Phase.forecast.index) return; // nothing worth keeping yet
+    Prefs.savedMatchLabel.value = 'Round ${s.round} of ${Rules.totalRounds} · ${s.playerCount} players'
+        '${g.isPassAndPlay ? ' · pass & play' : ''}';
+    Prefs.savedMatch.value = g.saveJson();
+  }
+
   void _onSessionChange() {
+    if (c is GameController) {
+      _saveTimer?.cancel();
+      _saveTimer = Timer(const Duration(seconds: 1), _autosave);
+    }
     _sounds.react();
     final s = c.view.state;
     final prev = _prevState;
@@ -103,7 +129,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   void dispose() {
     unawaited(_errors?.cancel());
     c.removeListener(_onSessionChange);
-    if (widget.session == null) c.dispose();
+    _saveTimer?.cancel();
+    // After this frame: the home screen listens to the save, and the tree is locked now.
+    if (!_left) scheduleMicrotask(_autosave);
+    if (widget.session == null || widget.ownsSession) c.dispose();
     tabs.dispose();
     _flashAnim.dispose();
     super.dispose();
@@ -411,6 +440,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           SimpleDialogOption(
             onPressed: () {
               Navigator.pop(dialogContext);
+              _left = true;
+              if (c is GameController) Prefs.savedMatch.value = '';
               c.leave();
               goHome(context);
             },

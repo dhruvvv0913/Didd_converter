@@ -39,6 +39,20 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  void _resume() {
+    final c = GameController.restore(Prefs.savedMatch.value, botDelay: const Duration(milliseconds: 350));
+    if (c == null) {
+      Prefs.savedMatch.value = '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('That match was saved by an older version and cannot continue.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => GameScreen(session: c..start(), ownsSession: true)),
+    );
+  }
+
   void _tutorial() => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => GameScreen(
@@ -86,6 +100,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white70),
                 ),
                 const SizedBox(height: 20),
+                ValueListenableBuilder<String>(
+                  valueListenable: Prefs.savedMatch,
+                  builder: (context, saved, _) => saved.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Card(
+                            color: const Color(0xFF1C3B36),
+                            child: ListTile(
+                              leading: const Icon(Icons.play_circle, color: Colors.tealAccent),
+                              title: const Text('Continue your match'),
+                              subtitle: Text(Prefs.savedMatchLabel.value),
+                              onTap: _resume,
+                              trailing: IconButton(
+                                tooltip: 'Discard it',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => Prefs.savedMatch.value = '',
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
                 ValueListenableBuilder<bool>(
                   valueListenable: Prefs.tutorialDone,
                   builder: (context, done, _) => done

@@ -193,4 +193,26 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('a saved match is offered on the home screen and resumes', (tester) async {
+    await setSize(tester, const Size(500, 1000));
+    final c = GameController(MatchSetup.solo(players: 3, seed: 12), botDelay: Duration.zero)..start();
+    autoPlayHumans(c, 100000, untilRound: 4, untilPhase: Phase.negotiate);
+    Prefs.savedMatchLabel.value = 'Round 4 of 12 · 3 players';
+    Prefs.savedMatch.value = c.saveJson();
+    c.dispose();
+    addTearDown(() => Prefs.savedMatch.value = '');
+
+    await tester.pumpWidget(const StormboundApp());
+    expect(find.text('Continue your match'), findsOneWidget);
+    expect(find.text('Round 4 of 12 · 3 players'), findsOneWidget);
+    await tester.tap(find.text('Continue your match'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(GameScreen), findsOneWidget);
+    expect(find.textContaining('Round 4/12'), findsOneWidget);
+    // Leave the screen so its timers stop.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+  });
 }
