@@ -1,11 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:game_core/game_core.dart';
-
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:game_core/game_core.dart';
+
 import '../game_controller.dart';
+import '../presentation/bloc/game/game_bloc.dart';
+import '../presentation/bloc/game/game_event.dart';
+import '../presentation/bloc/game/game_state.dart';
 import '../session.dart';
 import 'act_panel.dart';
 import 'chat_panel.dart';
@@ -22,9 +26,6 @@ import 'trade_panel.dart';
 import 'tutorial.dart';
 
 /// One match on screen: the board, the panels and the viewer's unsent choices.
-///
-/// Give it a [setup] to start an offline match (it owns that controller), or a running
-/// [session] (offline or online) that the caller owns and disposes.
 class GameScreen extends StatefulWidget {
   const GameScreen({
     super.key,
@@ -37,47 +38,71 @@ class GameScreen extends StatefulWidget {
   final MatchSetup? setup;
   final Duration botDelay;
   final MatchSession? session;
-
-  /// Dispose [session] with the screen (a restored match nobody else holds).
   final bool ownsSession;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
-  late final MatchSession c = widget.session ?? (GameController(widget.setup!, botDelay: widget.botDelay)..start());
-  StreamSubscription<String>? _errors;
-  late final TabController tabs = TabController(length: c.hasChat ? 6 : 5, vsync: this)..addListener(_onTab);
+class _GameScreenState extends State<GameScreen> {
+  late final MatchSession _session = widget.session ?? (GameController(widget.setup!, botDelay: widget.botDelay)..start());
+  late final GameBloc _bloc = GameBloc(_session, ownsSession: widget.ownsSession || widget.session == null);
 
-  Hex? selected;
+  @override
+  void dispose() {
+    _bloc.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider.value(
+      value: _bloc,
+      child: _GameScreenContent(
+        session: _session,
+        ownsSession: widget.ownsSession || widget.session == null,
+      ),
+    );
+  }
+}
+
+class _GameScreenContent extends StatefulWidget {
+  const _GameScreenContent({
+    required this.session,
+    required this.ownsSession,
+  });
+
+  final MatchSession session;
+  final bool ownsSession;
+
+  @override
+  State<_GameScreenContent> createState() => _GameScreenContentState();
+}
+
+class _GameScreenContentState extends State<_GameScreenContent> with TickerProviderStateMixin {
+  late final MatchSession c = widget.session;
+  late final TabController tabs = TabController(length: c.hasChat ? 6 : 5, vsync: this)..addListener(_onTab);
 
   /// Phones: give the panel most of the screen (the map shrinks to a strip).
   bool _bigPanel = false;
   final List<ActOrder> draft = [];
-  bool gustMode = false;
-  Hex? gustFrom;
   String _stageKey = '';
 
   static const _chatTab = 5;
 
   void _onTab() {
-    if (tabs.index == _chatTab) c.markChatRead();
+    context.read<GameBloc>().add(GameTabChanged(tabs.index));
   }
 
   @override
   void initState() {
     super.initState();
-    _errors = c.errors.listen((e) {
-      if (mounted) showError(context, e);
-    });
     _sounds = MatchSounds(c);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _updateTitle();
     });
-    // Phones put the browser or app to sleep; on waking, reconnect at once instead of waiting.
     _lifecycle = AppLifecycleListener(onResume: () {
-      if (c.canReconnect) c.reconnect();
+      if (c.canReconnect) context.read<GameBloc>().add(const GameReconnectRequested());
     });
     _prevState = c.view.state;
     c.addListener(_onSessionChange);
@@ -86,7 +111,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late MatchSounds _sounds;
   late final AppLifecycleListener _lifecycle;
 
-  /// Tiles hurt by the latest change pulse red for a moment (see [hurtTiles]).
+  /// Tiles hurt by the latest change pulse red for a moment.
   late final AnimationController _flashAnim =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
   Set<Hex> _flash = const {};
@@ -95,14 +120,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Timer? _saveTimer;
   bool _left = false;
 
-  /// Online Act phase: sends queued orders just before time runs out (see [_armAutoSubmit]).
   Timer? _autoSubmit;
   DateTime? _autoSubmitFor;
 
   bool? _titleSaysYourMove;
 
-  /// Online, the browser tab (or app switcher) says when it is this player's move, so someone
-  /// who looked away while others trade knows to come back.
   void _updateTitle({bool reset = false}) {
     if (!c.isOnline) return;
     final yourMove = !reset && !c.view.state.isOver && viewerNeedsInput(c);
@@ -114,8 +136,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     ));
   }
 
-  /// When the phase timer is about to end the Act phase, orders still sitting in the list would
-  /// count as a pass. Send them instead: they are what the player meant to do.
   void _armAutoSubmit() {
     final deadline = c.deadline;
     final s = c.view.state;
@@ -125,21 +145,23 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       _autoSubmitFor = null;
       return;
     }
-    if (_autoSubmitFor == deadline) return;
+    if (_autoSubmitFor == deadline && _autoSubmit != null) return;
     _autoSubmitFor = deadline;
     _autoSubmit?.cancel();
     final wait = deadline.difference(DateTime.now()) - const Duration(seconds: 4);
     _autoSubmit = Timer(wait.isNegative ? Duration.zero : wait, () {
       final v = c.view;
-      if (!mounted || draft.isEmpty || v.state.phase != Phase.act || v.state.submittedActs.containsKey(v.viewer)) return;
+      if (!mounted || v.state.phase != Phase.act || v.state.submittedActs.containsKey(v.viewer)) return;
       final error = c.perform(SubmitAct(v.viewer, List.of(draft)));
-      if (error != null) return; // e.g. no longer affordable: the timer's pass stands
-      setState(draft.clear);
-      showError(context, 'Time was nearly up, so your queued orders were sent.');
+      if (error != null) return;
+      if (mounted) {
+        setState(draft.clear);
+        context.read<GameBloc>().add(const GameDraftCleared());
+        showError(context, 'Time was nearly up, so your queued orders were sent.');
+      }
     });
   }
 
-  /// Offline matches are saved as they go, so closing the app does not lose them.
   void _autosave() {
     final g = c;
     if (g is! GameController) return;
@@ -148,7 +170,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       Prefs.savedMatch.value = '';
       return;
     }
-    if (s.phase.index < Phase.forecast.index) return; // nothing worth keeping yet
+    if (s.phase.index < Phase.forecast.index) return;
     Prefs.savedMatchLabel.value = 'Round ${s.round} of ${Rules.totalRounds} · ${s.playerCount} players'
         '${g.isPassAndPlay ? ' · pass & play' : ''}';
     Prefs.savedMatch.value = g.saveJson();
@@ -165,15 +187,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final s = c.view.state;
     final prev = _prevState;
     _prevState = s;
-    // Skip a new match (rematch): its island has nothing to do with the old one.
-    if (prev == null || s.round < prev.round || (prev.isOver && !s.isOver)) return;
-    final hurt = hurtTiles(prev, s);
-    if (hurt.isEmpty) return;
-    _flash = hurt;
-    _flashAnim.forward(from: 0);
+    if (prev != null && s.round >= prev.round && (!prev.isOver || s.isOver)) {
+      final hurt = hurtTiles(prev, s);
+      if (hurt.isNotEmpty) {
+        _flash = hurt;
+        _flashAnim.forward(from: 0);
+      }
+    }
+    if (mounted) setState(() {});
   }
 
-  /// Three fading pulses.
   double get _flashLevel {
     final v = _flashAnim.value;
     if (!_flashAnim.isAnimating) return 0;
@@ -182,14 +205,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    unawaited(_errors?.cancel());
     c.removeListener(_onSessionChange);
     _saveTimer?.cancel();
     _autoSubmit?.cancel();
     _updateTitle(reset: true);
-    // After this frame: the home screen listens to the save, and the tree is locked now.
     if (!_left) scheduleMicrotask(_autosave);
-    if (widget.session == null || widget.ownsSession) c.dispose();
+    if (widget.ownsSession) c.dispose();
     tabs.dispose();
     _flashAnim.dispose();
     _lifecycle.dispose();
@@ -197,70 +218,81 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   String? perform(GameAction a) {
+    final bloc = context.read<GameBloc>();
     final error = c.perform(a);
-    if (error == null) setState(() {});
+    if (error == null) {
+      bloc.add(GameSessionChanged(c));
+    }
     return error;
   }
 
-  /// Clears per-phase choices whenever the round, phase or viewer changes.
-  void _syncStage(GameState s) {
+  void _syncStage(GameState s, GameBlocState blocState) {
     final key = '${s.round}:${s.phase.name}:${c.viewer}';
     if (key == _stageKey) return;
     final viewerChanged = !_stageKey.endsWith(':${c.viewer}');
     _stageKey = key;
+
     draft.clear();
-    gustMode = false;
-    gustFrom = null;
-    if (viewerChanged || s.phase != Phase.act) selected = null;
-    if (s.phase == Phase.placement) _bigPanel = false; // placing is done on the map
+    final bloc = context.read<GameBloc>();
+    bloc.add(const GameDraftCleared());
+    bloc.add(const GameGustModeToggled(enabled: false));
+    if (viewerChanged || s.phase != Phase.act) {
+      bloc.add(const GameHexSelected(null));
+    }
+    if (s.phase == Phase.placement) {
+      _bigPanel = false;
+    }
     if (tabs.index != 0 && tabs.index != _chatTab) {
       WidgetsBinding.instance.addPostFrameCallback((_) => tabs.animateTo(0));
     }
   }
 
-  void _onTap(PlayerView view, Hex h) {
+  void _onTap(PlayerView view, Hex h, GameBlocState blocState) {
+    final bloc = context.read<GameBloc>();
     final s = view.state;
     final me = view.viewer;
     if (s.phase == Phase.placement && s.placementOrder[s.placementIndex].player == me) {
       showError(context, perform(PlaceStart(me, h)));
       return;
     }
-    if (s.phase == Phase.forecast && gustMode) {
+    if (s.phase == Phase.forecast && blocState.gustMode) {
       final cur = s.current;
-      if (gustFrom == null) {
-        if (cur != null && cur.targets.contains(h)) setState(() => gustFrom = h);
+      if (blocState.gustFrom == null) {
+        if (cur != null && cur.targets.contains(h)) {
+          bloc.add(GameGustModeToggled(enabled: true, from: h));
+        }
         return;
       }
-      if (h == gustFrom) {
-        setState(() => gustFrom = null);
+      if (h == blocState.gustFrom) {
+        bloc.add(GameGustModeToggled(enabled: true, from: null));
         return;
       }
-      final error = perform(Gust(me, gustFrom!, h));
+      final error = perform(Gust(me, blocState.gustFrom!, h));
       showError(context, error);
       if (error == null) {
-        setState(() {
-          gustMode = false;
-          gustFrom = null;
-        });
+        bloc.add(const GameGustModeToggled(enabled: false));
       }
       return;
     }
-    setState(() => selected = selected == h ? null : h);
-    if (s.phase == Phase.act && selected != null && MediaQuery.sizeOf(context).width < 900) tabs.animateTo(0);
+    final nextSelected = blocState.selected == h ? null : h;
+    bloc.add(GameHexSelected(nextSelected));
+    if (s.phase == Phase.act && nextSelected != null && MediaQuery.sizeOf(context).width < 900) {
+      tabs.animateTo(0);
+    }
   }
 
-  BoardMarks _marks(PlayerView view) {
+  BoardMarks _marks(PlayerView view, GameBlocState blocState) {
     final s = view.state;
     final me = view.viewer;
     var highlights = <Hex>{};
     if (s.phase == Phase.placement && s.placementOrder[s.placementIndex].player == me) {
       highlights = startSites(s, me, settlement: s.placementOrder[s.placementIndex].settlement).toSet();
-    } else if (s.phase == Phase.forecast && gustMode) {
-      highlights = gustFrom == null
+    } else if (s.phase == Phase.forecast && blocState.gustMode) {
+      highlights = blocState.gustFrom == null
           ? s.current?.targets.toSet() ?? {}
           : {
-              for (final n in gustFrom!.neighbors)
-                if (view.validate(Gust(me, gustFrom!, n)) == null) n,
+              for (final n in blocState.gustFrom!.neighbors)
+                if (view.validate(Gust(me, blocState.gustFrom!, n)) == null) n,
             };
     } else if (s.phase == Phase.act && !s.submittedActs.containsKey(me)) {
       highlights = {
@@ -270,7 +302,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     }
     return BoardMarks(
       highlights: highlights,
-      selected: gustFrom ?? selected,
+      selected: blocState.gustFrom ?? blocState.selected,
       queued: {for (final o in draft) ?orderHex(o)},
       flash: _flash,
       flashLevel: _flashLevel,
@@ -279,150 +311,177 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: c,
-      builder: (context, _) {
-        final view = c.view;
-        if (view.state.isOver) {
-          if (c.tutorial && !Prefs.tutorialDone.value) {
-            // After the frame: the home screen underneath listens to this.
-            WidgetsBinding.instance.addPostFrameCallback((_) => Prefs.tutorialDone.value = true);
+    return BlocListener<GameBloc, GameBlocState>(
+      listenWhen: (prev, curr) => prev.errorMessage != curr.errorMessage && curr.errorMessage != null,
+      listener: (context, state) {
+        if (state.errorMessage case final err?) {
+          showError(context, err);
+        }
+      },
+      child: BlocBuilder<GameBloc, GameBlocState>(
+        builder: (context, blocState) {
+          final view = c.view;
+          _armAutoSubmit();
+          if (view.state.isOver) {
+            if (c.tutorial && !Prefs.tutorialDone.value) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => Prefs.tutorialDone.value = true);
+            }
+            return GameOverScreen(
+              state: view.state,
+              viewer: c.viewer,
+              markViewer: !(c is GameController && (c as GameController).isPassAndPlay),
+              rematch: c.rematch,
+              onRestart: c.canRestart ? c.restart : null,
+              note: !c.isOnline
+                  ? null
+                  : c.canRestart
+                      ? 'Play again starts a new island with everyone still here.'
+                      : 'Stay here: the host can start another match for this table.',
+            );
           }
-          return GameOverScreen(
-            state: view.state,
-            viewer: c.viewer,
-            // Pass & play: one screen for everyone, so no card is "you".
-            markViewer: !(c is GameController && (c as GameController).isPassAndPlay),
-            rematch: c.rematch,
-            onRestart: c.canRestart ? c.restart : null,
-            note: !c.isOnline
-                ? null
-                : c.canRestart
-                    ? 'Play again starts a new island with everyone still here.'
-                    : 'Stay here: the host can start another match for this table.',
-          );
-        }
-        if (c.handoffPending) {
-          return HandoffScreen(name: view.state.players[c.viewer].name, onReady: c.acknowledgeHandoff);
-        }
-        _syncStage(view.state);
-        // Side by side on wide screens and on phones held sideways.
-        final screen = MediaQuery.sizeOf(context);
-        final wide = screen.width >= 900 || (screen.width >= 600 && screen.width > screen.height * 1.2);
-        final panelWidth = math.min(430.0, screen.width * 0.55);
-        final sel = selected;
-        final board = Stack(children: [
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _flashAnim,
-              builder: (context, _) => HexBoard(state: view.state, marks: _marks(view), onTap: (h) => _onTap(view, h)),
+          if (c.handoffPending) {
+            return HandoffScreen(
+              name: view.state.players[c.viewer].name,
+              onReady: () => context.read<GameBloc>().add(const GameHandoffAcknowledged()),
+            );
+          }
+          _syncStage(view.state, blocState);
+
+          final screen = MediaQuery.sizeOf(context);
+          final wide = screen.width >= 900 || (screen.width >= 600 && screen.width > screen.height * 1.2);
+          final panelWidth = math.min(430.0, screen.width * 0.55);
+          final sel = blocState.selected;
+
+          final board = Stack(children: [
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _flashAnim,
+                builder: (context, _) => HexBoard(
+                  state: view.state,
+                  marks: _marks(view, blocState),
+                  onTap: (h) => _onTap(view, h, blocState),
+                ),
+              ),
             ),
-          ),
-          if (sel != null && view.state.tiles[sel] != null)
-            Positioned(
-              left: 8,
-              right: 8,
-              bottom: 8,
-              child: Center(
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Text(
-                      tileDescription(view.state, sel) +
-                          (likelyHits(view.state).contains(sel) ? " · in the path of this round's disaster" : ''),
-                      textAlign: TextAlign.center,
+            if (sel != null && view.state.tiles[sel] != null)
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: 8,
+                child: Center(
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      child: Text(
+                        tileDescription(view.state, sel) +
+                            (likelyHits(view.state).contains(sel) ? " · in the path of this round's disaster" : ''),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ]);
-        final panel = _Panels(
-          tabs: tabs,
-          actions: _actionsPanel(view),
-          view: view,
-          onAccuse: (target) => _confirmAccuse(view, target),
-          onVote: (yes) => showError(context, perform(CastVote(view.viewer, yes: yes))),
-          chat: c.hasChat ? ChatPanel(session: c, me: view.viewer) : null,
-          seats: c.seatInfo,
-          trailing: wide
-              ? null
-              : IconButton(
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(minWidth: 34),
-                  padding: EdgeInsets.zero,
-                  tooltip: _bigPanel ? 'Bigger map' : 'Bigger panel',
-                  icon: Icon(_bigPanel ? Icons.unfold_less : Icons.unfold_more),
-                  onPressed: () => setState(() => _bigPanel = !_bigPanel),
-                ),
-          unreadChat: c.unreadChat,
-        );
-        if (tabs.index == _chatTab && c.unreadChat > 0) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => c.markChatRead());
-        }
-        return PopScope(
-          canPop: !c.isOnline,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _confirmBack(context);
-          },
-          child: Scaffold(
-            body: SafeArea(
-            bottom: false,
-            child: Column(children: [
-              StatusStrip(view: view, busy: c.busy, deadline: c.deadline, onMenu: () => _menu(context)),
-              if (c.banner case final banner?)
-                MaterialBanner(
-                  content: Text(banner),
-                  leading: const Icon(Icons.wifi_off),
-                  actions: [
-                    if (c.canReconnect)
-                      TextButton(onPressed: c.reconnect, child: const Text('Reconnect now'))
-                    else if (c.seatLost)
-                      TextButton(onPressed: () => goHome(context), child: const Text('Main menu'))
-                    else
-                      const SizedBox.shrink(),
-                  ],
-                ),
-              Expanded(
-                child: wide
-                    ? Row(children: [
-                        Expanded(child: board),
-                        const VerticalDivider(width: 1),
-                        SizedBox(width: panelWidth, child: panel),
-                      ])
-                    : Column(children: [
-                        Expanded(flex: _bigPanel ? 2 : 5, child: board),
-                        const Divider(height: 1),
-                        Expanded(flex: _bigPanel ? 9 : 6, child: panel),
-                      ]),
+          ]);
+
+          final panel = _Panels(
+            tabs: tabs,
+            actions: _actionsPanel(view, blocState),
+            view: view,
+            onAccuse: (target) => _confirmAccuse(view, target),
+            onVote: (yes) => showError(context, perform(CastVote(view.viewer, yes: yes))),
+            chat: c.hasChat ? ChatPanel(session: c, me: view.viewer) : null,
+            seats: c.seatInfo,
+            trailing: wide
+                ? null
+                : IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 34),
+                    padding: EdgeInsets.zero,
+                    tooltip: _bigPanel ? 'Bigger map' : 'Bigger panel',
+                    icon: Icon(_bigPanel ? Icons.unfold_less : Icons.unfold_more),
+                    onPressed: () => setState(() => _bigPanel = !_bigPanel),
+                  ),
+            unreadChat: c.unreadChat,
+          );
+
+          if (tabs.index == _chatTab && c.unreadChat > 0) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => context.read<GameBloc>().add(const GameChatRead()));
+          }
+
+          return PopScope(
+            canPop: !c.isOnline,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _confirmBack(context);
+            },
+            child: Scaffold(
+              body: SafeArea(
+                bottom: false,
+                child: Column(children: [
+                  StatusStrip(
+                    view: view,
+                    busy: c.busy,
+                    deadline: c.deadline,
+                    onMenu: () => _menu(context),
+                  ),
+                  if (c.banner case final banner?)
+                    MaterialBanner(
+                      content: Text(banner),
+                      leading: const Icon(Icons.wifi_off),
+                      actions: [
+                        if (c.canReconnect)
+                          TextButton(
+                            onPressed: () => context.read<GameBloc>().add(const GameReconnectRequested()),
+                            child: const Text('Reconnect now'),
+                          )
+                        else if (c.seatLost)
+                          TextButton(onPressed: () => goHome(context), child: const Text('Main menu'))
+                        else
+                          const SizedBox.shrink(),
+                      ],
+                    ),
+                  Expanded(
+                    child: wide
+                        ? Row(children: [
+                            Expanded(child: board),
+                            const VerticalDivider(width: 1),
+                            SizedBox(width: panelWidth, child: panel),
+                          ])
+                        : Column(children: [
+                            Expanded(flex: _bigPanel ? 2 : 5, child: board),
+                            const Divider(height: 1),
+                            Expanded(flex: _bigPanel ? 9 : 6, child: panel),
+                          ]),
+                  ),
+                ]),
               ),
-            ]),
-          ),
-          // As the bottom bar, notices float above it instead of covering Submit.
-          bottomNavigationBar: SafeArea(
-            top: false,
-            child: PhaseBar(
-              view: view,
-              controller: c,
-              draft: draft,
-              onSubmit: () {
-                final error = perform(SubmitAct(view.viewer, List.of(draft)));
-                showError(context, error);
-                if (error == null) setState(draft.clear);
-              },
-              perform: (a) => showError(context, perform(a)),
+              bottomNavigationBar: SafeArea(
+                top: false,
+                child: PhaseBar(
+                  view: view,
+                  controller: c,
+                  draft: draft,
+                  onSubmit: () {
+                    final error = perform(SubmitAct(view.viewer, List.of(draft)));
+                    showError(context, error);
+                    if (error == null) {
+                      setState(draft.clear);
+                      context.read<GameBloc>().add(const GameDraftCleared());
+                    }
+                  },
+                  perform: (a) => showError(context, perform(a)),
+                ),
+              ),
             ),
-          ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
-  Widget _actionsPanel(PlayerView view) {
-    final panel = _phasePanel(view);
+  Widget _actionsPanel(PlayerView view, GameBlocState blocState) {
+    final panel = _phasePanel(view, blocState);
     final lesson = c.tutorial && lessonFor(view, c.lessonsSeen) != null;
     final Widget? note = lesson
         ? TutorialCard(session: c, view: view)
@@ -430,8 +489,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             ? CoachCard(view: view, queuedOrders: draft.length)
             : null;
     if (note == null) return panel;
-    // On a small phone with large text the note could fill the whole panel: cap it, and let it
-    // scroll inside that space.
     return LayoutBuilder(
       builder: (context, box) => Column(children: [
         ConstrainedBox(
@@ -443,7 +500,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Fills the draft with what the heuristic bot would order in this seat.
   void _advise(PlayerView view) {
     final suggestion = HeuristicBot(view.viewer, view.state.round * 101 + 7).decide(view);
     if (suggestion is! SubmitAct || view.validate(suggestion) != null) {
@@ -455,33 +511,48 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         ..clear()
         ..addAll(suggestion.orders);
     });
-    showError(context, suggestion.orders.isEmpty
-        ? 'The advisor suggests saving your resources this round.'
-        : 'The advisor suggested ${suggestion.orders.length} order${suggestion.orders.length > 1 ? 's' : ''}. Review them before you submit.');
+    _armAutoSubmit();
+    final bloc = context.read<GameBloc>();
+    bloc.add(const GameDraftCleared());
+    for (final order in suggestion.orders) {
+      bloc.add(GameDraftActionAdded(order));
+    }
+    showError(
+      context,
+      suggestion.orders.isEmpty
+          ? 'The advisor suggests saving your resources this round.'
+          : 'The advisor suggested ${suggestion.orders.length} order${suggestion.orders.length > 1 ? 's' : ''}. Review them before you submit.',
+    );
   }
 
-  Widget _phasePanel(PlayerView view) {
+  Widget _phasePanel(PlayerView view, GameBlocState blocState) {
     final s = view.state;
+    final bloc = context.read<GameBloc>();
     return switch (s.phase) {
       Phase.factionDraft || Phase.objectives || Phase.placement => SetupPanel(view: view, perform: perform),
       Phase.forecast => ForecastPanel(
           view: view,
           perform: perform,
-          gustMode: gustMode,
-          gustFrom: gustFrom,
+          gustMode: blocState.gustMode,
+          gustFrom: blocState.gustFrom,
           done: c.forecastFinished(view.viewer),
-          onGustMode: (on) => setState(() {
-            gustMode = on;
-            gustFrom = null;
-          }),
+          onGustMode: (on) => bloc.add(GameGustModeToggled(enabled: on, from: null)),
         ),
       Phase.negotiate => TradePanel(key: ValueKey('trade-${view.viewer}'), view: view, perform: perform),
       Phase.act => ActPanel(
           view: view,
           draft: draft,
-          selected: selected,
-          onAdd: (o) => setState(() => draft.add(o)),
-          onRemove: (i) => setState(() => draft.removeAt(i)),
+          selected: blocState.selected,
+          onAdd: (o) {
+            setState(() => draft.add(o));
+            _armAutoSubmit();
+            bloc.add(GameDraftActionAdded(o));
+          },
+          onRemove: (i) {
+            setState(() => draft.removeAt(i));
+            _armAutoSubmit();
+            bloc.add(GameDraftActionRemoved(i));
+          },
           onAdvise: () => _advise(view),
         ),
       Phase.gameOver => const SizedBox.shrink(),
@@ -520,7 +591,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (ok == true && mounted) showError(context, perform(Accuse(view.viewer, target)));
   }
 
-  /// Gives up the seat (online) or abandons the saved match (offline), then goes home.
   void _leave(BuildContext context) {
     _left = true;
     if (c is GameController) Prefs.savedMatch.value = '';
@@ -529,8 +599,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     goHome(context);
   }
 
-  /// The phone's Back button during an online match: leaving costs the seat, so ask first.
-  /// (Offline, Back simply goes home: the match is saved and can be continued.)
   Future<void> _confirmBack(BuildContext context) async {
     final leave = await showDialog<bool>(
       context: context,
@@ -624,10 +692,7 @@ class _Panels extends StatelessWidget {
   });
 
   final List<SeatInfo> seats;
-
   final Widget? chat;
-
-  /// Shown at the end of the tab row (the phone's map/panel size toggle).
   final Widget? trailing;
   final int unreadChat;
 
@@ -648,34 +713,36 @@ class _Panels extends StatelessWidget {
       Phase.act => 'Orders',
       Phase.gameOver => 'End',
     };
-    // The panel is at most 430 px wide beside the map, and a phone's width below it: tight tabs
-    // so all six (Chat included) fit without scrolling.
     final tabBar = TabBar(
-        controller: tabs,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-        tabs: [
-          Tab(text: actionsLabel),
-          const Tab(text: 'You'),
-          const Tab(text: 'Island'),
-          Tab(
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Players'),
-              if (voteWaiting) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.how_to_vote, size: 16, color: Colors.amber)),
-            ]),
-          ),
-          const Tab(text: 'Log'),
-          if (chat != null)
-            Tab(
-              child: Badge(
-                isLabelVisible: unreadChat > 0,
-                label: Text('$unreadChat'),
-                child: const Padding(padding: EdgeInsets.only(right: 4), child: Text('Chat')),
+      controller: tabs,
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+      tabs: [
+        Tab(text: actionsLabel),
+        const Tab(text: 'You'),
+        const Tab(text: 'Island'),
+        Tab(
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Players'),
+            if (voteWaiting)
+              const Padding(
+                padding: EdgeInsets.only(left: 4),
+                child: Icon(Icons.how_to_vote, size: 16, color: Colors.amber),
               ),
+          ]),
+        ),
+        const Tab(text: 'Log'),
+        if (chat != null)
+          Tab(
+            child: Badge(
+              isLabelVisible: unreadChat > 0,
+              label: Text('$unreadChat'),
+              child: const Padding(padding: EdgeInsets.only(right: 4), child: Text('Chat')),
             ),
-        ],
-      );
+          ),
+      ],
+    );
     return Column(children: [
       if (trailing case final t?) Row(children: [Expanded(child: tabBar), t]) else tabBar,
       Expanded(
@@ -692,7 +759,6 @@ class _Panels extends StatelessWidget {
   }
 }
 
-/// Round, era, phase and the Collapse meter.
 class StatusStrip extends StatelessWidget {
   const StatusStrip({super.key, required this.view, required this.busy, required this.onMenu, this.deadline});
 
@@ -714,14 +780,12 @@ class StatusStrip extends StatelessWidget {
         child: Row(children: [
           CircleAvatar(radius: 7, backgroundColor: Style.player(me.id)),
           const SizedBox(width: 6),
-          // Phase first: it is what you need at a glance; who you are and the era come second.
           Expanded(
             child: LayoutBuilder(builder: (context, box) {
               const titleStyle = TextStyle(fontWeight: FontWeight.w600);
               final phase = Style.phaseName(s.phase);
               final round = 'Round ${s.round}/${Rules.totalRounds}';
               final full = s.round == 0 ? phase : '$round · $phase';
-              // On a narrow phone the round moves to the second line rather than cutting the phase.
               final painter = TextPainter(
                 text: TextSpan(text: full, style: DefaultTextStyle.of(context).style.merge(titleStyle)),
                 textDirection: TextDirection.ltr,
@@ -772,7 +836,6 @@ class StatusStrip extends StatelessWidget {
   }
 }
 
-/// Seconds left in an online phase.
 class Countdown extends StatefulWidget {
   const Countdown({super.key, required this.deadline});
 
@@ -815,7 +878,6 @@ class _CountdownState extends State<Countdown> {
   }
 }
 
-/// The main button for the current phase.
 class PhaseBar extends StatelessWidget {
   const PhaseBar({
     super.key,
@@ -916,7 +978,6 @@ class PhaseBar extends StatelessWidget {
   }
 }
 
-/// Pass-and-play: hides the previous player's secrets until the next one is holding the device.
 class HandoffScreen extends StatelessWidget {
   const HandoffScreen({super.key, required this.name, required this.onReady});
 
