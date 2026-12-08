@@ -8,6 +8,13 @@ analyzer:
   exclude:
     - "**/build/**"
     - "**/.dart_tool/**"
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
 
 linter:
   rules:

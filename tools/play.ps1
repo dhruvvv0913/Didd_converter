@@ -15,9 +15,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$client = Join-Path $root 'apps\client'
-$server = Join-Path $root 'apps\server'
-$web = Join-Path $client 'build\web'
+# One Flutter package at the repo root: the app, the engine (lib/core) and the server (bin/server.dart).
+$client = $root
+$server = $root
+$web = Join-Path $root 'build\web'
 
 function Say($text, $color = 'Gray') { Write-Host $text -ForegroundColor $color }
 
@@ -31,7 +32,7 @@ foreach ($tool in 'flutter', 'dart') {
 # ---- 1. The web app: rebuild only when the code changed since the last build ----------------
 $sources = @(
   (Join-Path $client 'lib'), (Join-Path $client 'web'), (Join-Path $client 'assets'),
-  (Join-Path $client 'pubspec.yaml'), (Join-Path $root 'packages\game_core\lib')
+  (Join-Path $client 'pubspec.yaml')
 )
 $newest = $sources | ForEach-Object { Get-ChildItem $_ -Recurse -File -ErrorAction SilentlyContinue } |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1

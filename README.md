@@ -10,10 +10,15 @@ The full rules, numbers and plans are in **[docs/GAME_DESIGN_DOCUMENT.md](docs/G
 ## Layout
 
 ```
-packages/game_core/   Pure-Dart rules engine: state, rules, bots, player views, replays, tests
-tools/simulator/      Bot-only matches for balance and stress testing
-apps/client/          Flutter app: solo, pass & play, online
-apps/server/          Dart game server: rooms, timers, bots, WebSocket
+One Flutter package at the repo root:
+
+lib/core/engine/      Pure-Dart rules engine: state, rules, bots, player views, replays
+lib/data/, lib/domain/  Match sessions: offline (GameController) and online (NetSession)
+lib/presentation/     Screens and their BLoC state management
+lib/server/           Game server: rooms, timers, bots, WebSocket (started by bin/server.dart)
+bin/simulator.dart    Bot-only matches for balance and stress testing
+test/engine/          Rules tests; the other files in test/ cover the app and the server
+tools/play.ps1        What play.bat runs
 docs/                 Game design document; ART_BRIEF.md (what every image must show, prompts, file specs)
 ```
 
@@ -24,21 +29,17 @@ docs/                 Game design document; ART_BRIEF.md (what every image must 
 ## Common commands
 
 ```sh
-dart pub get                                  # once, from the repo root
+# everything from the repo root
+flutter pub get                               # once
+flutter test                                  # all tests: rules, app, server
+flutter test test/engine                      # just the rules
 
-cd packages/game_core
-dart test                                     # all rules tests
-dart test -p chrome test/core_test.dart       # check determinism when compiled to the web
+dart run bin/simulator.dart --games 1000 --players all # balance stats vs the design targets
+dart run bin/simulator.dart --games 1 --players 4 --seed 42 --watch   # print one match's log
+dart run bin/simulator.dart --replay sim_out/<file>.json              # re-run a saved failure
+dart run bin/simulator.dart --real matches                            # summarize real online matches
 
-cd tools/simulator
-dart run simulator --games 1000 --players all # balance stats vs the design targets
-dart run simulator --games 1 --players 4 --seed 42 --watch   # print one match's log
-dart run simulator --replay sim_out/<file>.json              # re-run a saved failure
-dart run simulator --real ../../apps/server/matches          # summarize real online matches
-
-cd apps/client
 flutter run -d chrome                         # play in the browser (solo vs bots or pass & play)
-flutter test                                  # controller and screen tests (full matches)
 flutter build web                             # static site in build/web
 flutter build apk                             # Android (needs the Android SDK licenses accepted)
 ```
@@ -58,16 +59,15 @@ Everyone opens the address, chooses **Play online**, and one person creates a ro
 its code or join link. Empty seats are filled with bots when the host starts. Allow "dart"
 through the Windows firewall the first time it asks. Stop with **Ctrl+C**: rooms in progress
 are saved and come back the next time you start. Afterwards,
-`dart run simulator --real ../../apps/server/matches` (from `tools/simulator`) summarizes the
-real matches you played.
+`dart run bin/simulator.dart --real matches` summarizes the real matches you played.
 
 ### Play online on your own network
 
 What `play.bat` does, by hand (on any OS):
 
 ```sh
-cd apps/client && flutter clean && flutter build web    # clean build: incremental web builds can drop assets
-cd ../server && dart run bin/server.dart --web ../client/build/web
+flutter clean && flutter build web            # clean build: incremental web builds can drop assets
+dart run bin/server.dart --web build/web
 ```
 
 Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, choose
@@ -75,9 +75,9 @@ Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, ch
 lobby). Allow port 8080 through the Windows firewall if other devices can't connect.
 The Wi-Fi doesn't need internet access: the app's engine and fonts load from your PC (about
 3 MB compressed the first time; browsers then reuse their copy until you rebuild).
-Every finished online match is saved as a replay in `apps/server/matches/` (turn this off
+Every finished online match is saved as a replay in `matches/` (turn this off
 with `--no-save`), so balance can be checked against real games. Rooms in progress are
-written to `apps/server/matches/live_rooms.json` every 10 seconds and when you stop the
+written to `matches/live_rooms.json` every 10 seconds and when you stop the
 server, so if the PC restarts the server (or you close it by mistake), start it again and
 everyone's app reconnects into the same matches. `--state FILE` keeps them elsewhere;
 `--no-state` turns this off.
@@ -98,8 +98,8 @@ pricing page first. (Notes checked December 2026.)
   flight, which is plenty for a few tables. Your PC must stay on for the whole match.
   Tested on 4 December 2026: a full online match with a dropped and restored connection ran
   through a quick tunnel over HTTP/2.
-- **Render free web service (Docker, always the same address).** Point it at
-  `apps/server/Dockerfile` (still untested: Docker isn't installed on the dev machine). Free
+- **Render free web service (Docker, always the same address).** Needs a Dockerfile again:
+  the old `apps/server/Dockerfile` was removed with the move to one package (it was never tested). Free
   services sleep after about 15 minutes without traffic. The first visitor then waits for it
   to wake, and a sleep or redeploy drops rooms in progress (the free plan's disk is wiped each time). Free
   bandwidth is small, but one player uses about 1.6 MB per match, so it covers many matches.
@@ -114,7 +114,7 @@ bots have already played up to round 5's Act phase.
 - Every random choice comes from a seeded generator stored in the state, so a match is fully
   described by its seed and its list of actions (a `Replay`).
 - `PlayerView.of(state, player)` is all a client or bot may see.
-- Every tunable number lives in `packages/game_core/lib/src/content/rules.dart`.
+- Every tunable number lives in `lib/core/engine/content/rules.dart`.
 
 ## Status
 
@@ -135,7 +135,7 @@ bots have already played up to round 5's Act phase.
   - saved replays of real matches, summarized by `simulator --real`;
   - free-hosting notes (above), with a quick tunnel tested end to end;
   - online **Play again** at the same table;
-  - sound effects (synthesized by `apps/client/tool/make_sounds.dart`) and vibration on phones;
+  - sound effects (in `assets/sounds/`) and vibration on phones;
   - the map flashes tiles a strike just hurt;
   - settings remembered on the device (name, tips, sound, tutorial progress);
   - a bigger-panel toggle on phones;

@@ -15,6 +15,7 @@ sim_out/
 
 # Replays of real online matches (players' names) and live rooms saved by the server
 apps/server/matches/
+/matches/
 
 # Local Claude Code settings (personal permissions)
 .claude/settings.local.json
