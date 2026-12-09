@@ -164,11 +164,18 @@ abstract final class Rules {
   static bool isWarningRound(int round) => round % eventEvery == eventEvery - 1;
   static bool isEventRound(int round) => round % eventEvery == 0;
 
+  /// How much likelier the Apocalypse gets with each disaster that is not one, in percent.
+  static const apocalypseStep = 40;
+  static const apocalypseCap = 80;
+
+  /// Right after an Apocalypse, the chance that the next event is another one.
+  static const apocalypseAgain = 5;
+
   /// Chance in percent that the next event is the Apocalypse. Never the first event;
-  /// +20% for each event without one (at most 80%); only 5% right after one.
+  /// +40% for each disaster since the last one (at most 80%); only 5% right after one.
   static int apocalypseChance({required int eventsSinceApocalypse, required bool hadApocalypse}) {
-    if (eventsSinceApocalypse == 0) return hadApocalypse ? 5 : 0;
-    return (20 * eventsSinceApocalypse).clamp(0, 80);
+    if (eventsSinceApocalypse == 0) return hadApocalypse ? apocalypseAgain : 0;
+    return (apocalypseStep * eventsSinceApocalypse).clamp(0, apocalypseCap);
   }
 
   /// Where a Volcano erupts: centre tiles are likelier. Weight by ring (centre, middle, coast).

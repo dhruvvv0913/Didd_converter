@@ -118,7 +118,7 @@ class _Rules extends StatelessWidget {
         const Text('The Apocalypse', style: h),
         p(
           'Instead of a disaster, the Apocalypse can come. It is never first, grows likelier with every disaster '
-          'without one (+20% each), and rarely comes twice in a row. When it strikes, every Stronghold drops to a Bunker '
+          'without one (+${Rules.apocalypseStep}% each, up to ${Rules.apocalypseCap}%), and has only a ${Rules.apocalypseAgain}% chance to come twice in a row. When it strikes, every Stronghold drops to a Bunker '
           'and every other Bunker is destroyed, except Homes. Tunnels stay.',
         ),
       ],

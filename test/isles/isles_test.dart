@@ -229,8 +229,8 @@ void main() {
 
     test('the Apocalypse grows likelier until it strikes', () {
       int c(int since, bool had) => Rules.apocalypseChance(eventsSinceApocalypse: since, hadApocalypse: had);
-      expect([c(0, false), c(1, false), c(2, false), c(3, false), c(4, false), c(9, false)], [0, 20, 40, 60, 80, 80]);
-      expect([c(0, true), c(1, true), c(2, true)], [5, 20, 40]);
+      expect([c(0, false), c(1, false), c(2, false), c(3, false), c(4, false), c(9, false)], [0, 40, 80, 80, 80, 80]);
+      expect([c(0, true), c(1, true), c(2, true)], [5, 40, 80]);
     });
   });
 
