@@ -1,17 +1,29 @@
 # Stormbound Isles (working title)
 
-A semi-cooperative trading and survival game for 3–5 players on a disaster-struck island,
-built with Flutter. Everyone must keep the island from collapsing, every faction secretly
-profits from some disasters, and one player may be a hidden Salvager who wins only if the
-island sinks.
+A build-and-trade game for 3–4 players on a small hex island, built with Flutter. Build Tunnels,
+Bunkers and Strongholds to reach 10 points, while Floods and Volcanoes change what the land
+produces and the Apocalypse threatens to flatten what you built.
 
-The full rules, numbers and plans are in **[docs/GAME_DESIGN_DOCUMENT.md](docs/GAME_DESIGN_DOCUMENT.md)**.
+- **Start here:** [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md): the complete gameplay, why each rule
+  exists, what is built, what is next.
+- **Short rulebook:** [docs/GAME_DESIGN_DOCUMENT.md](docs/GAME_DESIGN_DOCUMENT.md).
+
+> The game was redesigned on Dec 9, 2026. The new game is in `lib/isles` and `lib/isles_ui` and is
+> what the app opens on. The old game (factions, Salvager) is still in `lib/core/engine`,
+> `lib/presentation` and `lib/server` only until online play moves to the new rules; it is reachable
+> from the "Old version (online)" link on the home screen.
 
 ## Layout
 
 ```
 One Flutter package at the repo root:
 
+lib/isles/            NEW game: pure-Dart rules engine, bot (all rule numbers in rules.dart)
+lib/isles_ui/         NEW game: home screen, pass & play table, board, rules sheet
+test/isles/, test/isles_ui/   NEW game's tests
+bin/isles_sim.dart    NEW game's balance simulator
+
+Old game (until online play moves to the new rules):
 lib/core/engine/      Pure-Dart rules engine: state, rules, bots, player views, replays
 lib/data/, lib/domain/  Match sessions: offline (GameController) and online (NetSession)
 lib/presentation/     Screens and their BLoC state management
@@ -19,7 +31,7 @@ lib/server/           Game server: rooms, timers, bots, WebSocket (started by bi
 bin/simulator.dart    Bot-only matches for balance and stress testing
 test/engine/          Rules tests; the other files in test/ cover the app and the server
 tools/play.ps1        What play.bat runs
-docs/                 Game design document; ART_BRIEF.md (what every image must show, prompts, file specs)
+docs/                 GAME_GUIDE.md, GAME_DESIGN_DOCUMENT.md; ART_BRIEF.md (still for the old game)
 ```
 
 ## Requirements
@@ -31,15 +43,18 @@ docs/                 Game design document; ART_BRIEF.md (what every image must 
 ```sh
 # everything from the repo root
 flutter pub get                               # once
-flutter test                                  # all tests: rules, app, server
-flutter test test/engine                      # just the rules
+flutter test                                  # all tests
+flutter test test/isles test/isles_ui         # the new game's tests
+dart run bin/isles_sim.dart --games 1000 --players all # the new game's balance report
 
+# old game
+flutter test test/engine
 dart run bin/simulator.dart --games 1000 --players all # balance stats vs the design targets
 dart run bin/simulator.dart --games 1 --players 4 --seed 42 --watch   # print one match's log
 dart run bin/simulator.dart --replay sim_out/<file>.json              # re-run a saved failure
 dart run bin/simulator.dart --real matches                            # summarize real online matches
 
-flutter run -d chrome                         # play in the browser (solo vs bots or pass & play)
+flutter run -d chrome                         # play in the browser (pass & play; any seat can be a bot)
 flutter build web                             # static site in build/web
 flutter build apk                             # Android (needs the Android SDK licenses accepted)
 ```
@@ -55,13 +70,14 @@ starts the game server, and prints the addresses to open:
   put `cloudflared.exe` in `tools\bin\`. The quick-tunnel notes below apply.
 - `play.bat -Port 9000` uses another port; `play.bat -Rebuild` forces a fresh web build.
 
-Everyone opens the address, chooses **Play online**, and one person creates a room and shares
+For the new game, open the address and start a pass & play match. Online play is still the old
+game: everyone opens the address, chooses **Old version (online)**, then **Play online**, and one person creates a room and shares
 its code or join link. Empty seats are filled with bots when the host starts. Allow "dart"
 through the Windows firewall the first time it asks. Stop with **Ctrl+C**: rooms in progress
 are saved and come back the next time you start. Afterwards,
 `dart run bin/simulator.dart --real matches` summarizes the real matches you played.
 
-### Play online on your own network
+### Play online on your own network (old game)
 
 What `play.bat` does, by hand (on any OS):
 
@@ -71,7 +87,7 @@ dart run bin/server.dart --web build/web
 ```
 
 Open `http://<your-PC's-IP>:8080` on every phone or laptop on the same Wi-Fi, choose
-**Play online**, create a room and share the 4-letter code (or the join link shown in the
+**Old version (online)**, then **Play online**, create a room and share the 4-letter code (or the join link shown in the
 lobby). Allow port 8080 through the Windows firewall if other devices can't connect.
 The Wi-Fi doesn't need internet access: the app's engine and fonts load from your PC (about
 3 MB compressed the first time; browsers then reuse their copy until you rebuild).
@@ -105,18 +121,25 @@ pricing page first. (Notes checked December 2026.)
   bandwidth is small, but one player uses about 1.6 MB per match, so it covers many matches.
 - **Fly.io** no longer has a free tier for new accounts, and **Koyeb** now asks for a card hold.
 
-While developing on the web, `?play=4&seed=7&round=5&phase=act` opens a solo match that the
-bots have already played up to round 5's Act phase.
+While developing on the web, `?isles=hbbb&seed=3&auto=120` opens a new-game match directly
+(`h` = person, `b` = bot) with the bots having played the first 120 moves. The old game's
+`?play=4&seed=7&round=5&phase=act` still works too.
 
-## How the engine works
+## How the new engine works
 
-- `Engine.apply(state, action)` is pure: it never changes the state it is given.
-- Every random choice comes from a seeded generator stored in the state, so a match is fully
-  described by its seed and its list of actions (a `Replay`).
-- `PlayerView.of(state, player)` is all a client or bot may see.
-- Every tunable number lives in `lib/core/engine/content/rules.dart`.
+- `Game(GameConfig(seed: …, names: […]))` builds the island; `validate(action)` explains why a
+  move is not allowed; `apply(action)` performs it.
+- Every random choice comes from one seeded generator, so a match is fully described by its seed,
+  names and list of moves: `Game.replay(config, actions)` rebuilds it, and every move is JSON.
+- Every tunable number lives in `lib/isles/rules.dart`.
 
-## Status
+## Status (new game)
+
+See [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md), sections 5–8. In short: the rules engine, bot,
+simulator and a first version of pass & play (with bot seats and saved matches) are done; online
+play, art, sound and a tutorial for the new game are next, after the open rules are settled.
+
+## Status (old game, kept until online play moves over)
 
 - **M0, rules engine: done.** All 5 factions, 7 disasters, chain reactions, Observatory,
   hidden Salvager, accusations and objectives; 85 tests; 6,000+ simulated matches with no

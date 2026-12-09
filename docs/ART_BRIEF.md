@@ -1,5 +1,9 @@
 # Stormbound Isles: Art Brief
 
+> **Out of date (Dec 10, 2026):** this brief was written for the old design (factions, Salvager, seven
+> disasters). The game has been redesigned; a new brief will replace this one. Until then, the list of pieces the
+> new game needs is in [GAME_DESIGN_DOCUMENT.md, section 13](GAME_DESIGN_DOCUMENT.md#13-what-the-art-needs-to-show).
+
 > For the artist making the game's images with free AI image generators. Version 1 · 4 December 2026.
 > The rules live in [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md). This brief covers only what each picture must show and why.
 > "Stormbound Isles" is a working title, so nothing below should spell out the name.
