@@ -1,0 +1,156 @@
+/// Everything a player can do. The engine checks each one with `validate` before `apply`.
+library;
+
+import 'geometry.dart';
+import 'rules.dart';
+
+sealed class Action {
+  const Action(this.player);
+  final int player;
+
+  String get type;
+  Map<String, Object?> toJson();
+
+  static Action fromJson(Map<String, dynamic> j) {
+    final p = (j['player'] as num).toInt();
+    Vertex v() => Vertex.fromJson(j['at'] as List<dynamic>);
+    Edge e() => Edge.fromJson(j['at'] as List<dynamic>);
+    Bag bag(String k) => Bag.fromJson((j[k] as Map).cast<String, dynamic>());
+    return switch (j['type'] as String) {
+      'placeBunker' => PlaceBunker(p, v()),
+      'placeTunnel' => PlaceTunnel(p, e()),
+      'roll' => Roll(p),
+      'expedition' => Expedition(p, v(), Hex.fromJson(j['tile'] as List<dynamic>)),
+      'buildTunnel' => BuildTunnel(p, e()),
+      'buildBunker' => BuildBunker(p, v()),
+      'buildStronghold' => BuildStronghold(p, v()),
+      'bankTrade' => BankTrade(p, Resource.values.byName(j['give'] as String), Resource.values.byName(j['get'] as String)),
+      'offerTrade' => OfferTrade(p, (j['to'] as num).toInt(), bag('give'), bag('get')),
+      'answerOffer' => AnswerOffer(p, accept: j['accept'] as bool),
+      'cancelOffer' => CancelOffer(p),
+      'endTurn' => EndTurn(p),
+      final t => throw FormatException('Unknown action $t'),
+    };
+  }
+}
+
+// ---- Setup: each player places 2 Bunkers, each with a Tunnel, in snake order ---------------
+
+/// A starting Bunker. The first one a player places is their Home, which no Apocalypse destroys.
+class PlaceBunker extends Action {
+  const PlaceBunker(super.player, this.at);
+  final Vertex at;
+  @override
+  String get type => 'placeBunker';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
+}
+
+/// The free Tunnel that goes with a starting Bunker, touching it.
+class PlaceTunnel extends Action {
+  const PlaceTunnel(super.player, this.at);
+  final Edge at;
+  @override
+  String get type => 'placeTunnel';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
+}
+
+// ---- A turn: roll, then expeditions, trades and builds in any order, then end -------------
+
+class Roll extends Action {
+  const Roll(super.player);
+  @override
+  String get type => 'roll';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player};
+}
+
+/// Once per turn per Stronghold: take 1 resource from a tile around it.
+class Expedition extends Action {
+  const Expedition(super.player, this.at, this.tile);
+  final Vertex at;
+  final Hex tile;
+  @override
+  String get type => 'expedition';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson(), 'tile': tile.toJson()};
+}
+
+class BuildTunnel extends Action {
+  const BuildTunnel(super.player, this.at);
+  final Edge at;
+  @override
+  String get type => 'buildTunnel';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
+}
+
+class BuildBunker extends Action {
+  const BuildBunker(super.player, this.at);
+  final Vertex at;
+  @override
+  String get type => 'buildBunker';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
+}
+
+/// Upgrade one of your Bunkers.
+class BuildStronghold extends Action {
+  const BuildStronghold(super.player, this.at);
+  final Vertex at;
+  @override
+  String get type => 'buildStronghold';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
+}
+
+/// [Rules.bankRate] of [give] for 1 [get].
+class BankTrade extends Action {
+  const BankTrade(super.player, this.give, this.get);
+  final Resource give;
+  final Resource get;
+  @override
+  String get type => 'bankTrade';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'give': give.name, 'get': get.name};
+}
+
+/// The player whose turn it is offers [give] for [get] to player [to].
+class OfferTrade extends Action {
+  const OfferTrade(super.player, this.to, this.give, this.get);
+  final int to;
+  final Bag give;
+  final Bag get;
+  @override
+  String get type => 'offerTrade';
+  @override
+  Map<String, Object?> toJson() =>
+      {'type': type, 'player': player, 'to': to, 'give': give.toJson(), 'get': get.toJson()};
+}
+
+/// The player an offer was made to accepts or declines it.
+class AnswerOffer extends Action {
+  const AnswerOffer(super.player, {required this.accept});
+  final bool accept;
+  @override
+  String get type => 'answerOffer';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'accept': accept};
+}
+
+class CancelOffer extends Action {
+  const CancelOffer(super.player);
+  @override
+  String get type => 'cancelOffer';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player};
+}
+
+class EndTurn extends Action {
+  const EndTurn(super.player);
+  @override
+  String get type => 'endTurn';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player};
+}

@@ -1,0 +1,550 @@
+/// The rules engine: a match's state, and the checks and effects of every action.
+///
+/// Deterministic: a match is fully described by its seed, its player names and its list
+/// of actions, because every random choice (map, dice, events) comes from one seeded [Rng].
+library;
+
+import 'actions.dart';
+import 'geometry.dart';
+import 'rng.dart';
+import 'rules.dart';
+
+class GameConfig {
+  GameConfig({required this.seed, required this.names});
+  factory GameConfig.fromJson(Map<String, dynamic> j) => GameConfig(
+        seed: (j['seed'] as num).toInt(),
+        names: [for (final n in j['names'] as List<dynamic>) n as String],
+      );
+
+  final int seed;
+  final List<String> names;
+
+  Map<String, Object?> toJson() => {'seed': seed, 'names': names};
+}
+
+enum Phase { setup, play, over }
+
+/// What a disaster left on a tile: a production pattern that started in [start].
+class TileEffect {
+  const TileEffect(this.cause, this.pattern, this.start);
+  final EventKind cause;
+  final Pattern pattern;
+  final int start;
+}
+
+class Tile {
+  Tile(this.hex, this.terrain, this.number);
+  final Hex hex;
+  final Terrain terrain;
+  final int? number;
+  TileEffect? effect;
+
+  /// How much this tile's output is multiplied by in [round] (0, 1 or 2).
+  int multiplier(int round) {
+    final e = effect;
+    if (e == null) return 1;
+    final i = round - e.start;
+    return i >= 0 && i < e.pattern.boxes.length ? e.pattern.boxes[i] : 1;
+  }
+
+  /// The effect still running in [round], if any.
+  TileEffect? activeEffect(int round) {
+    final e = effect;
+    if (e == null) return null;
+    final i = round - e.start;
+    return i >= 0 && i < e.pattern.boxes.length ? e : null;
+  }
+}
+
+class Building {
+  Building(this.owner, {required this.home});
+  final int owner;
+
+  /// The first starting Bunker. An Apocalypse never destroys it.
+  final bool home;
+  bool stronghold = false;
+}
+
+/// The next event, announced one round before it strikes.
+class Announcement {
+  const Announcement(this.kind, this.round, {this.crater});
+  final EventKind kind;
+  final int round;
+
+  /// Where a Volcano erupts.
+  final Hex? crater;
+
+  /// The tiles it will hit (none for the Apocalypse, which hits buildings).
+  List<Hex> get tiles => switch (kind) {
+        EventKind.flood => Rules.floodTiles(),
+        EventKind.volcano => Rules.volcanoTiles(crater!),
+        EventKind.apocalypse => const [],
+      };
+}
+
+class Offer {
+  const Offer(this.from, this.to, this.give, this.get);
+  final int from, to;
+  final Bag give, get;
+}
+
+class PlayerState {
+  PlayerState(this.name);
+  final String name;
+  final Bag hand = Bag();
+}
+
+class Game {
+  Game(this.config) : _rng = Rng(config.seed) {
+    final n = config.names.length;
+    if (n < Rules.minPlayers || n > Rules.maxPlayers) {
+      throw ArgumentError('${Rules.minPlayers}–${Rules.maxPlayers} players, not $n');
+    }
+    for (final name in config.names) {
+      players.add(PlayerState(name));
+    }
+    _makeIsland();
+    log.add('A new island rises from the sea. ${players[0].name} places first.');
+  }
+
+  /// Rebuilds a match from its seed, names and actions.
+  factory Game.replay(GameConfig config, Iterable<Action> actions) {
+    final g = Game(config);
+    for (final a in actions) {
+      g.apply(a);
+    }
+    return g;
+  }
+
+  final GameConfig config;
+  final Rng _rng;
+
+  final Map<Hex, Tile> tiles = {};
+  final Map<Vertex, Building> buildings = {};
+  final Map<Edge, int> tunnels = {};
+  final List<PlayerState> players = [];
+  final List<String> log = [];
+  final List<Action> history = [];
+
+  Phase phase = Phase.setup;
+
+  /// Setup goes 0, 1, ..., n-1, then back n-1, ..., 0; each step is a Bunker then its Tunnel.
+  int setupStep = 0;
+
+  /// The starting Bunker that still needs its Tunnel.
+  Vertex? setupBunker;
+
+  int round = 0;
+  int current = 0;
+  bool rolled = false;
+  (int, int)? dice;
+  final Set<Vertex> expeditionsUsed = {};
+
+  Announcement? next;
+  int eventsSinceApocalypse = 0;
+  bool hadApocalypse = false;
+
+  /// The most recent event that struck, for the UI.
+  Announcement? lastEvent;
+
+  Offer? offer;
+  int? winner;
+
+  int get playerCount => players.length;
+  bool get isOver => phase == Phase.over;
+
+  /// Whose move it is: during setup the snake order, then the current player
+  /// (or the player answering a trade offer, if there is one).
+  int get actor {
+    if (phase == Phase.setup) return setupOrder[setupStep];
+    return offer?.to ?? current;
+  }
+
+  List<int> get setupOrder => [
+        for (var i = 0; i < playerCount; i++) i,
+        for (var i = playerCount - 1; i >= 0; i--) i,
+      ];
+
+  // ---- Queries ------------------------------------------------------------------------------
+
+  bool onIsland(Vertex v) => v.hexes.any(tiles.containsKey);
+  bool edgeOnIsland(Edge e) => tiles.containsKey(e.a) || tiles.containsKey(e.b);
+
+  /// Every building spot and every tunnel spot on the island.
+  late final List<Vertex> allVertices = {for (final t in tiles.keys) ...t.corners}.toList()..sort();
+  late final List<Edge> allEdges = {for (final t in tiles.keys) ...t.sides}.toList()..sort();
+
+  int bunkers(int p) => buildings.values.where((b) => b.owner == p && !b.stronghold).length;
+  int strongholds(int p) => buildings.values.where((b) => b.owner == p && b.stronghold).length;
+  int tunnelCount(int p) => tunnels.values.where((o) => o == p).length;
+  int points(int p) => bunkers(p) * Rules.bunkerPoints + strongholds(p) * Rules.strongholdPoints;
+
+  /// Free, on the island, and no building on a neighbouring corner.
+  bool spotFree(Vertex v) =>
+      onIsland(v) && !buildings.containsKey(v) && v.neighbors.every((n) => !buildings.containsKey(n));
+
+  bool touchesOwnTunnel(Vertex v, int p) => v.edges.any((e) => tunnels[e] == p);
+
+  /// Where [p] may build a Bunker now (ignoring cost).
+  List<Vertex> bunkerSpots(int p) => [for (final v in allVertices) if (spotFree(v) && touchesOwnTunnel(v, p)) v];
+
+  /// A Tunnel must continue [p]'s network: from their building, or from their Tunnel
+  /// through a corner no rival building blocks.
+  bool tunnelConnects(Edge e, int p) {
+    for (final end in e.ends) {
+      final b = buildings[end];
+      if (b != null && b.owner == p) return true;
+      if (b != null) continue;
+      if (end.edges.any((o) => o != e && tunnels[o] == p)) return true;
+    }
+    return false;
+  }
+
+  List<Edge> tunnelSpots(int p) =>
+      [for (final e in allEdges) if (!tunnels.containsKey(e) && tunnelConnects(e, p)) e];
+
+  /// Tiles [at]'s Stronghold could send an Expedition to this round.
+  List<Hex> expeditionTiles(Vertex at) => [
+        for (final h in at.hexes)
+          if (tiles[h] case final t? when t.terrain.resource != null && t.multiplier(round) > 0) h,
+      ];
+
+  // ---- Validation ---------------------------------------------------------------------------
+
+  /// Why [a] is not allowed now, or null if it is.
+  String? validate(Action a) {
+    if (isOver) return 'The game is over.';
+    if (a.player < 0 || a.player >= playerCount) return 'No such player.';
+    final p = a.player;
+    final hand = players[p].hand;
+
+    if (phase == Phase.setup) {
+      if (p != actor) return 'It is not your move.';
+      switch (a) {
+        case PlaceBunker(:final at):
+          if (setupBunker != null) return 'Place the Tunnel for your Bunker first.';
+          if (!spotFree(at)) return 'Bunkers need a free corner with no building next to it.';
+          return null;
+        case PlaceTunnel(:final at):
+          final b = setupBunker;
+          if (b == null) return 'Place a Bunker first.';
+          if (!b.edges.contains(at)) return 'The Tunnel must touch the Bunker you just placed.';
+          if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
+          return null;
+        default:
+          return 'First place your starting Bunker and Tunnel.';
+      }
+    }
+
+    // An open offer waits for its answer; the player who made it may withdraw it.
+    if (offer case final o?) {
+      if (p == o.to) return a is AnswerOffer ? _validateAnswer(o, a) : 'Answer the trade offer first.';
+      if (p == o.from) return a is CancelOffer ? null : 'Waiting for an answer to your offer.';
+      return 'It is not your move.';
+    }
+    if (p != current) return 'It is not your move.';
+
+    if (a is! Roll && !rolled && a is! CancelOffer) return 'Roll the dice first.';
+    switch (a) {
+      case Roll():
+        return rolled ? 'You have already rolled.' : null;
+      case Expedition(:final at, :final tile):
+        final b = buildings[at];
+        if (b == null || b.owner != p || !b.stronghold) return 'Expeditions leave from your Strongholds.';
+        if (expeditionsUsed.contains(at)) return 'That Stronghold has already sent its Expedition this turn.';
+        if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
+          return 'Pick a resource tile next to the Stronghold.';
+        }
+        if (tiles[tile]!.multiplier(round) == 0) return 'That tile produces nothing this round.';
+        return null;
+      case BuildTunnel(:final at):
+        if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
+        if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
+        if (!tunnelConnects(at, p)) return 'A Tunnel must connect to your buildings or Tunnels.';
+        return _afford(hand, BuildKind.tunnel);
+      case BuildBunker(:final at):
+        if (bunkers(p) >= Rules.maxBunkers) return 'You have no Bunkers left.';
+        if (!spotFree(at)) return 'Bunkers need a free corner with no building next to it.';
+        if (!touchesOwnTunnel(at, p)) return 'A Bunker must touch one of your Tunnels.';
+        return _afford(hand, BuildKind.bunker);
+      case BuildStronghold(:final at):
+        final b = buildings[at];
+        if (b == null || b.owner != p || b.stronghold) return 'Strongholds upgrade one of your Bunkers.';
+        if (strongholds(p) >= Rules.maxStrongholds) return 'You have no Strongholds left.';
+        return _afford(hand, BuildKind.stronghold);
+      case BankTrade(:final give, :final get):
+        if (give == get) return 'Trade for a different resource.';
+        if (hand[give] < Rules.bankRate) return 'The bank takes ${Rules.bankRate} ${give.label}.';
+        return null;
+      case OfferTrade(:final to, :final give, :final get):
+        if (to == p || to < 0 || to >= playerCount) return 'Offer to another player.';
+        if (give.isEmpty && get.isEmpty) return 'An offer needs something in it.';
+        if (!hand.covers(give)) return 'You do not have what you are offering.';
+        return null;
+      case CancelOffer():
+        return 'There is no offer to cancel.';
+      case EndTurn():
+        return null;
+      case AnswerOffer():
+        return 'There is no offer to answer.';
+      case PlaceBunker() || PlaceTunnel():
+        return 'Setup is over.';
+    }
+  }
+
+  String? _afford(Bag hand, BuildKind k) =>
+      hand.covers(Rules.cost(k)) ? null : 'You need ${hand.shortfall(Rules.cost(k))} more.';
+
+  String? _validateAnswer(Offer o, AnswerOffer a) {
+    if (!a.accept) return null;
+    if (!players[o.from].hand.covers(o.give)) return 'They no longer have what they offered.';
+    if (!players[o.to].hand.covers(o.get)) return 'You do not have what they ask for.';
+    return null;
+  }
+
+  // ---- Applying -----------------------------------------------------------------------------
+
+  void apply(Action a) {
+    final error = validate(a);
+    if (error != null) throw StateError(error);
+    history.add(a);
+    final p = a.player;
+    final me = players[p];
+    switch (a) {
+      case PlaceBunker(:final at):
+        final home = setupStep < playerCount;
+        buildings[at] = Building(p, home: home);
+        setupBunker = at;
+        log.add('${me.name} places ${home ? 'their Home Bunker' : 'a Bunker'}.');
+        if (!home) {
+          // The second starting Bunker brings 1 of each resource around it.
+          final got = Bag();
+          for (final h in at.hexes) {
+            final r = tiles[h]?.terrain.resource;
+            if (r != null) got[r] = got[r] + 1;
+          }
+          me.hand.add(got);
+          if (!got.isEmpty) log.add('${me.name} starts with $got.');
+        }
+      case PlaceTunnel(:final at):
+        tunnels[at] = p;
+        setupBunker = null;
+        setupStep++;
+        if (setupStep == setupOrder.length) {
+          phase = Phase.play;
+          round = 1;
+          current = 0;
+          log.add('The settlers are ashore. Round 1 begins.');
+          _startRound();
+        }
+      case Roll():
+        _roll();
+      case Expedition(:final at, :final tile):
+        final r = tiles[tile]!.terrain.resource!;
+        me.hand[r] = me.hand[r] + 1;
+        expeditionsUsed.add(at);
+        log.add('${me.name}\'s Expedition brings back 1 ${r.label}.');
+      case BuildTunnel(:final at):
+        me.hand.subtract(Rules.cost(BuildKind.tunnel));
+        tunnels[at] = p;
+        log.add('${me.name} digs a Tunnel.');
+      case BuildBunker(:final at):
+        me.hand.subtract(Rules.cost(BuildKind.bunker));
+        buildings[at] = Building(p, home: false);
+        log.add('${me.name} builds a Bunker.');
+        _checkWin(p);
+      case BuildStronghold(:final at):
+        me.hand.subtract(Rules.cost(BuildKind.stronghold));
+        buildings[at]!.stronghold = true;
+        log.add('${me.name} raises a Stronghold.');
+        _checkWin(p);
+      case BankTrade(:final give, :final get):
+        me.hand[give] = me.hand[give] - Rules.bankRate;
+        me.hand[get] = me.hand[get] + 1;
+        log.add('${me.name} trades ${Rules.bankRate} ${give.label} with the bank for 1 ${get.label}.');
+      case OfferTrade(:final to, :final give, :final get):
+        offer = Offer(p, to, give.copy(), get.copy());
+        log.add('${me.name} offers ${players[to].name} $give for $get.');
+      case AnswerOffer(:final accept):
+        final o = offer!;
+        offer = null;
+        final from = players[o.from];
+        if (accept) {
+          from.hand.subtract(o.give);
+          me.hand.add(o.give);
+          me.hand.subtract(o.get);
+          from.hand.add(o.get);
+          log.add('${me.name} accepts: ${from.name} gives ${o.give} for ${o.get}.');
+        } else {
+          log.add('${me.name} declines ${from.name}\'s offer.');
+        }
+      case CancelOffer():
+        offer = null;
+      case EndTurn():
+        _endTurn();
+    }
+  }
+
+  void _roll() {
+    final d1 = _rng.nextInt(6) + 1, d2 = _rng.nextInt(6) + 1;
+    dice = (d1, d2);
+    rolled = true;
+    final sum = d1 + d2;
+    final who = players[current].name;
+    if (sum == 7) {
+      log.add('$who rolls 7: nothing grows this time.');
+      return;
+    }
+    log.add('$who rolls $sum.');
+    final gains = production(sum);
+    for (var i = 0; i < playerCount; i++) {
+      if (gains[i].isEmpty) continue;
+      players[i].hand.add(gains[i]);
+      log.add('${players[i].name} gets ${gains[i]}.');
+    }
+  }
+
+  /// What each player would get if [sum] were rolled this round: 1 per Bunker and 2 per
+  /// Stronghold on a corner of each tile with that number, times the tile's disaster pattern.
+  List<Bag> production(int sum) {
+    final gains = [for (var i = 0; i < playerCount; i++) Bag()];
+    for (final t in tiles.values) {
+      final r = t.terrain.resource;
+      if (t.number != sum || r == null) continue;
+      final m = t.multiplier(round);
+      for (final v in t.hex.corners) {
+        final b = buildings[v];
+        if (b == null) continue;
+        final g = gains[b.owner];
+        g[r] = g[r] + (b.stronghold ? 2 : 1) * m;
+      }
+    }
+    return gains;
+  }
+
+  void _endTurn() {
+    rolled = false;
+    dice = null;
+    expeditionsUsed.clear();
+    current = (current + 1) % playerCount;
+    if (current == 0) {
+      round++;
+      _startRound();
+    }
+  }
+
+  void _checkWin(int p) {
+    if (points(p) >= Rules.targetPoints) {
+      winner = p;
+      phase = Phase.over;
+      log.add('${players[p].name} reaches ${points(p)} points and wins!');
+    }
+  }
+
+  // ---- Events -------------------------------------------------------------------------------
+
+  void _startRound() {
+    if (Rules.isEventRound(round) && next?.round == round) _strike(next!);
+    if (Rules.isWarningRound(round)) _announce(round + 1);
+  }
+
+  void _announce(int strikeRound) {
+    final chance = Rules.apocalypseChance(
+      eventsSinceApocalypse: eventsSinceApocalypse,
+      hadApocalypse: hadApocalypse,
+    );
+    final EventKind kind;
+    if (_rng.nextInt(100) < chance) {
+      kind = EventKind.apocalypse;
+    } else {
+      kind = _rng.nextBool() ? EventKind.flood : EventKind.volcano;
+    }
+    final crater = kind == EventKind.volcano ? _pickCrater() : null;
+    next = Announcement(kind, strikeRound, crater: crater);
+    log.add(switch (kind) {
+      EventKind.flood => 'Warning: next round a Flood will cover the whole coast.',
+      EventKind.volcano => 'Warning: next round a Volcano erupts on the ${tiles[crater]!.terrain.label} at $crater.',
+      EventKind.apocalypse => 'Warning: the APOCALYPSE strikes next round. Only Strongholds and Homes will stand.',
+    });
+  }
+
+  Hex _pickCrater() {
+    final land = tiles.keys.toList()..sort();
+    final weights = [for (final h in land) Rules.volcanoWeightByRing[h.ring]];
+    var x = _rng.nextInt(weights.fold(0, (a, b) => a + b));
+    for (var i = 0; i < land.length; i++) {
+      x -= weights[i];
+      if (x < 0) return land[i];
+    }
+    return land.last;
+  }
+
+  void _strike(Announcement e) {
+    next = null;
+    lastEvent = e;
+    if (e.kind == EventKind.apocalypse) {
+      eventsSinceApocalypse = 0;
+      hadApocalypse = true;
+      var fell = 0, cracked = 0;
+      for (final v in buildings.keys.toList()) {
+        final b = buildings[v]!;
+        if (b.stronghold) {
+          b.stronghold = false; // drops to a Bunker, and survives
+          cracked++;
+        } else if (!b.home) {
+          buildings.remove(v);
+          fell++;
+        }
+      }
+      log.add('THE APOCALYPSE: $cracked Strongholds crumble to Bunkers, $fell Bunkers are destroyed.');
+      return;
+    }
+    eventsSinceApocalypse++;
+    final effects = Rules.effects[e.kind]!;
+    for (final h in e.tiles) {
+      final t = tiles[h];
+      final r = t?.terrain.resource;
+      if (t == null || r == null) continue;
+      t.effect = TileEffect(e.kind, effects[r]!, round);
+    }
+    log.add(e.kind == EventKind.flood
+        ? 'The Flood strikes the whole coast.'
+        : 'The Volcano erupts at ${e.crater}, burying the tiles around it.');
+  }
+
+  // ---- The island ---------------------------------------------------------------------------
+
+  void _makeIsland() {
+    final land = Hex.disc(Rules.islandRadius);
+    final coast = [for (final h in land) if (h.ring == Rules.islandRadius) h];
+    // Fishing grounds are always on the coast.
+    _rng.shuffle(coast);
+    final fishCount = Rules.terrainCounts[Terrain.fishery]!;
+    final terrainOf = <Hex, Terrain>{for (final h in coast.take(fishCount)) h: Terrain.fishery};
+    final rest = [for (final h in land) if (!terrainOf.containsKey(h)) h];
+    final bag = [
+      for (final e in Rules.terrainCounts.entries)
+        if (e.key != Terrain.fishery) for (var i = 0; i < e.value; i++) e.key,
+    ];
+    _rng.shuffle(bag);
+    for (var i = 0; i < rest.length; i++) {
+      terrainOf[rest[i]] = bag[i];
+    }
+    // Numbers: the busiest ones (6 and 8) are never next to each other.
+    final producing = [for (final h in land) if (terrainOf[h] != Terrain.desert) h];
+    final nums = [...Rules.numbers];
+    final numberOf = <Hex, int>{};
+    for (var tries = 0;; tries++) {
+      _rng.shuffle(nums);
+      numberOf
+        ..clear()
+        ..addAll({for (var i = 0; i < producing.length; i++) producing[i]: nums[i]});
+      bool hot(Hex h) => numberOf[h] == 6 || numberOf[h] == 8;
+      final ok = producing.every((h) => !hot(h) || h.neighbors.every((n) => !hot(n)));
+      if (ok || tries > 500) break;
+    }
+    for (final h in land) {
+      tiles[h] = Tile(h, terrainOf[h]!, numberOf[h]);
+    }
+  }
+}

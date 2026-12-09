@@ -1,0 +1,108 @@
+// Plays bot-only games of the new rules and prints how they went.
+//
+//   dart run bin/isles_sim.dart                    1000 games each for 3 and 4 players
+//   dart run bin/isles_sim.dart --games 200 --players 4
+import 'package:stormbound_client/isles/isles.dart';
+
+void main(List<String> args) {
+  String? opt(String name) {
+    final i = args.indexOf('--$name');
+    return i >= 0 && i + 1 < args.length ? args[i + 1] : null;
+  }
+
+  final games = int.tryParse(opt('games') ?? '') ?? 1000;
+  final counts = switch (opt('players')) { null || 'all' => [3, 4], final p => [int.parse(p)] };
+  for (final n in counts) {
+    _run(n, games);
+  }
+}
+
+void _run(int players, int games) {
+  final rounds = <int>[];
+  final wins = List.filled(players, 0);
+  final events = {for (final k in EventKind.values) k: 0};
+  final apocalypsesPerGame = <int>[];
+  final craterRing = [0, 0, 0];
+  var stalled = 0, homeOnly = 0, lostToApocalypse = 0, apocalypseStrikes = 0;
+  var expeditions = 0, bankTrades = 0, offers = 0, accepted = 0;
+  final built = {for (final k in BuildKind.values) k: 0};
+
+  for (var seed = 1; seed <= games; seed++) {
+    final g = Game(GameConfig(seed: 7919 * seed, names: [for (var i = 0; i < players; i++) 'P$i']));
+    final bots = [for (var i = 0; i < players; i++) Bot(i)];
+    var apocalypses = 0;
+    Announcement? seen;
+    while (!g.isOver && g.round < 150) {
+      final pointsBefore = [for (var i = 0; i < players; i++) g.points(i)];
+      final a = bots[g.actor].decide(g);
+      g.apply(a);
+      switch (a) {
+        case Expedition():
+          expeditions++;
+        case BankTrade():
+          bankTrades++;
+        case OfferTrade():
+          offers++;
+        case AnswerOffer(:final accept) when accept:
+          accepted++;
+        case BuildTunnel():
+          built[BuildKind.tunnel] = built[BuildKind.tunnel]! + 1;
+        case BuildBunker():
+          built[BuildKind.bunker] = built[BuildKind.bunker]! + 1;
+        case BuildStronghold():
+          built[BuildKind.stronghold] = built[BuildKind.stronghold]! + 1;
+        default:
+      }
+      final e = g.lastEvent;
+      if (e != null && !identical(e, seen)) {
+        seen = e;
+        events[e.kind] = events[e.kind]! + 1;
+        if (e.crater != null) craterRing[e.crater!.ring]++;
+        if (e.kind == EventKind.apocalypse) {
+          apocalypses++;
+          apocalypseStrikes++;
+          for (var i = 0; i < players; i++) {
+            lostToApocalypse += pointsBefore[i] - g.points(i);
+            if (g.points(i) == 1) homeOnly++;
+          }
+        }
+      }
+    }
+    if (!g.isOver) {
+      stalled++;
+      continue;
+    }
+    rounds.add(g.round);
+    wins[g.winner!]++;
+    apocalypsesPerGame.add(apocalypses);
+  }
+
+  rounds.sort();
+  String pct(num x, num of) => of == 0 ? '-' : '${(100 * x / of).toStringAsFixed(1)}%';
+  final done = rounds.length;
+  final totalEvents = events.values.fold(0, (a, b) => a + b);
+  final atLeastOne = apocalypsesPerGame.where((n) => n > 0).length;
+  print('==== $players players, $games games (bots) ====');
+  print('Finished: $done   stalled past round 150: $stalled');
+  if (done > 0) {
+    print('Rounds to win: median ${rounds[done ~/ 2]}, middle half ${rounds[done ~/ 4]}–${rounds[done * 3 ~/ 4]}, '
+        'shortest ${rounds.first}, longest ${rounds.last}');
+  }
+  print('Wins by seat: ${[for (var i = 0; i < players; i++) pct(wins[i], done)].join('  ')}');
+  print('Events per game: ${(totalEvents / games).toStringAsFixed(2)}  '
+      '(Flood ${pct(events[EventKind.flood]!, totalEvents)}, Volcano ${pct(events[EventKind.volcano]!, totalEvents)}, '
+      'Apocalypse ${pct(events[EventKind.apocalypse]!, totalEvents)})');
+  print('Games with at least one Apocalypse: ${pct(atLeastOne, done)}');
+  if (apocalypseStrikes > 0) {
+    print('Points lost per Apocalypse (all players): ${(lostToApocalypse / apocalypseStrikes).toStringAsFixed(1)}; '
+        'players left with only their Home: ${(homeOnly / apocalypseStrikes).toStringAsFixed(2)} per Apocalypse');
+  }
+  final craters = craterRing.fold(0, (a, b) => a + b);
+  print('Volcano craters: centre ${pct(craterRing[0], craters)}, middle ring ${pct(craterRing[1], craters)}, '
+      'coast ${pct(craterRing[2], craters)}');
+  print('Per game: ${(built[BuildKind.tunnel]! / games).toStringAsFixed(1)} Tunnels, '
+      '${(built[BuildKind.bunker]! / games).toStringAsFixed(1)} Bunkers, '
+      '${(built[BuildKind.stronghold]! / games).toStringAsFixed(1)} Strongholds, '
+      '${(expeditions / games).toStringAsFixed(1)} Expeditions, ${(bankTrades / games).toStringAsFixed(1)} bank trades');
+  print('');
+}

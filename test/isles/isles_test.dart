@@ -1,0 +1,300 @@
+import 'dart:convert';
+
+import 'package:stormbound_client/isles/isles.dart';
+import 'package:test/test.dart';
+
+Game newGame({int players = 4, int seed = 1}) =>
+    Game(GameConfig(seed: seed, names: [for (var i = 0; i < players; i++) 'P$i']));
+
+/// Plays one bot move for whoever is to act.
+void botStep(Game g, List<Bot> bots) => g.apply(bots[g.actor].decide(g));
+
+/// A game with setup done by bots.
+Game afterSetup({int players = 4, int seed = 1}) {
+  final g = newGame(players: players, seed: seed);
+  final bots = [for (var i = 0; i < players; i++) Bot(i)];
+  while (g.phase == Phase.setup) {
+    botStep(g, bots);
+  }
+  return g;
+}
+
+/// Everyone rolls and ends their turn until [round] starts.
+void playToRound(Game g, int round) {
+  while (g.round < round) {
+    g
+      ..apply(Roll(g.current))
+      ..apply(EndTurn(g.current));
+  }
+}
+
+void main() {
+  group('the island', () {
+    test('19 land tiles, 54 building corners, 72 tunnel sides', () {
+      final g = newGame();
+      expect(g.tiles, hasLength(19));
+      expect(g.allVertices, hasLength(54));
+      expect(g.allEdges, hasLength(72));
+      for (final e in g.allEdges) {
+        expect(e.ends, hasLength(2));
+      }
+    });
+
+    test('the right tiles and numbers; fish on the coast; no 6 next to an 8', () {
+      for (var seed = 1; seed <= 50; seed++) {
+        final g = newGame(seed: seed);
+        final counts = <Terrain, int>{};
+        for (final t in g.tiles.values) {
+          counts[t.terrain] = (counts[t.terrain] ?? 0) + 1;
+          if (t.terrain == Terrain.fishery) expect(t.hex.ring, 2, reason: 'fish on the coast');
+          expect(t.number == null, t.terrain == Terrain.desert);
+        }
+        expect(counts, Rules.terrainCounts);
+        final nums = [for (final t in g.tiles.values) if (t.number != null) t.number!]..sort();
+        expect(nums, Rules.numbers);
+        bool hot(Tile? t) => t?.number == 6 || t?.number == 8;
+        for (final t in g.tiles.values.where(hot)) {
+          expect(t.hex.neighbors.where((n) => hot(g.tiles[n])), isEmpty, reason: 'seed $seed');
+        }
+      }
+    });
+
+    test('the same seed makes the same island', () {
+      String map(Game g) => [for (final t in g.tiles.values) '${t.hex}${t.terrain.name}${t.number}'].join();
+      expect(map(newGame(seed: 9)), map(newGame(seed: 9)));
+      expect(map(newGame(seed: 9)), isNot(map(newGame(seed: 10))));
+    });
+  });
+
+  group('setup', () {
+    test('snake order, the first Bunker is Home, the second brings resources', () {
+      final g = newGame(players: 3);
+      expect(g.setupOrder, [0, 1, 2, 2, 1, 0]);
+      final bots = [for (var i = 0; i < 3; i++) Bot(i)];
+      while (g.phase == Phase.setup) {
+        botStep(g, bots);
+      }
+      expect(g.phase, Phase.play);
+      expect(g.round, 1);
+      for (var p = 0; p < 3; p++) {
+        final mine = g.buildings.values.where((b) => b.owner == p).toList();
+        expect(mine, hasLength(2));
+        expect(mine.where((b) => b.home), hasLength(1));
+        expect(g.tunnelCount(p), 2);
+        expect(g.players[p].hand.total, greaterThan(0));
+        expect(g.points(p), 2);
+      }
+    });
+
+    test('Bunkers keep a corner apart, and the Tunnel must touch the new Bunker', () {
+      final g = newGame();
+      final v = g.allVertices[20];
+      g.apply(PlaceBunker(0, v));
+      final far = g.allEdges.firstWhere((e) => !v.edges.contains(e));
+      expect(g.validate(PlaceTunnel(0, far)), contains('touch'));
+      g.apply(PlaceTunnel(0, v.edges.firstWhere(g.edgeOnIsland)));
+      expect(g.validate(PlaceBunker(1, v.neighbors.first)), contains('free corner'));
+      expect(g.validate(PlaceBunker(2, v)), contains('not your move'));
+    });
+  });
+
+  group('production and disasters', () {
+    test('Bunkers get 1, Strongholds 2, times the tile pattern', () {
+      final g = afterSetup();
+      final tile = g.tiles.values.firstWhere((t) => t.number == 6);
+      final r = tile.terrain.resource!;
+      g.buildings.clear();
+      final corners = tile.hex.corners;
+      g.buildings[corners[0]] = Building(0, home: true);
+      g.buildings[corners[3]] = Building(1, home: true)..stronghold = true;
+      final others = g.tiles.values.where((t) => t.number == 6 && t != tile);
+      for (final t in others) {
+        t.effect = null;
+      }
+      expect(g.production(6)[0][r], 1);
+      expect(g.production(6)[1][r], 2);
+
+      tile.effect = TileEffect(EventKind.flood, Pattern.rich, g.round);
+      expect(g.production(6)[1][r], 4, reason: 'a Stronghold on a Rich tile');
+      tile.effect = TileEffect(EventKind.flood, Pattern.shaken, g.round);
+      expect(g.production(6)[1][r], 0);
+      expect(g.production(7).every((b) => b.isEmpty), isTrue);
+    });
+
+    test('patterns last 5 rounds', () {
+      final t = Tile(Hex.origin, Terrain.fields, 5)..effect = const TileEffect(EventKind.volcano, Pattern.reborn, 10);
+      expect([for (var r = 9; r <= 15; r++) t.multiplier(r)], [1, 0, 0, 2, 2, 1, 1]);
+      expect(Pattern.rich.boxes, [2, 2, 1, 1, 1]);
+      expect(Pattern.shaken.boxes, [0, 0, 1, 1, 1]);
+    });
+
+    test('warned in round 4, strikes in round 5, then every 5 rounds; the first is never the Apocalypse', () {
+      for (var seed = 1; seed <= 30; seed++) {
+        final g = afterSetup(seed: seed);
+        playToRound(g, 3);
+        expect(g.next, isNull);
+        playToRound(g, 4);
+        expect(g.next?.round, 5);
+        expect(g.next?.kind, isNot(EventKind.apocalypse));
+        playToRound(g, 5);
+        expect(g.next, isNull);
+        expect(g.lastEvent?.round, 5);
+        playToRound(g, 9);
+        expect(g.next?.round, 10);
+      }
+    });
+
+    test('a Flood hits the 12 coast tiles; a Volcano its crater and the tiles around it', () {
+      expect(Rules.floodTiles(), hasLength(12));
+      expect(Rules.floodTiles().every((h) => h.ring == 2), isTrue);
+      expect(Rules.volcanoTiles(Hex.origin), hasLength(7));
+      expect(Rules.volcanoTiles(const Hex(2, 0)), hasLength(4), reason: 'the sea takes the rest');
+
+      final g = afterSetup();
+      playToRound(g, 4);
+      g.next = const Announcement(EventKind.flood, 5);
+      playToRound(g, 5);
+      for (final t in g.tiles.values) {
+        final hit = t.activeEffect(5);
+        if (t.terrain == Terrain.desert || t.hex.ring < 2) {
+          expect(hit, isNull);
+        } else {
+          expect(hit?.pattern, Rules.effects[EventKind.flood]![t.terrain.resource]);
+        }
+      }
+    });
+
+    test('Apocalypse: Strongholds drop to Bunkers, other Bunkers fall, Homes and Tunnels stay', () {
+      final g = afterSetup();
+      playToRound(g, 4);
+      final tunnels = Map.of(g.tunnels);
+      final p0 = [for (final e in g.buildings.entries) if (e.value.owner == 0) e];
+      final home = p0.firstWhere((e) => e.value.home).key;
+      final other = p0.firstWhere((e) => !e.value.home).key;
+      g.buildings[home]!.stronghold = true;
+      final p1Second = g.buildings.entries.firstWhere((e) => e.value.owner == 1 && !e.value.home).key;
+      g.buildings[p1Second]!.stronghold = true;
+      g.next = const Announcement(EventKind.apocalypse, 5);
+      playToRound(g, 5);
+      expect(g.buildings[home]?.stronghold, isFalse, reason: 'a Home Stronghold drops to a Bunker');
+      expect(g.buildings[other], isNull, reason: 'a plain Bunker is destroyed');
+      expect(g.buildings[p1Second]?.stronghold, isFalse, reason: 'a Stronghold survives as a Bunker');
+      expect(g.points(2), 1, reason: 'only the Home is left');
+      expect(g.tunnels, tunnels);
+      expect(g.hadApocalypse, isTrue);
+    });
+
+    test('the Apocalypse grows likelier until it strikes', () {
+      int c(int since, bool had) => Rules.apocalypseChance(eventsSinceApocalypse: since, hadApocalypse: had);
+      expect([c(0, false), c(1, false), c(2, false), c(3, false), c(4, false), c(9, false)], [0, 20, 40, 60, 80, 80]);
+      expect([c(0, true), c(1, true), c(2, true)], [5, 20, 40]);
+    });
+  });
+
+  group('a turn', () {
+    test('roll first; Expeditions once per Stronghold, from a producing tile next to it', () {
+      final g = afterSetup();
+      final p = g.current;
+      final at = g.buildings.entries.firstWhere((e) => e.value.owner == p).key;
+      final tile = at.hexes.firstWhere((h) => g.tiles[h]?.terrain.resource != null);
+      expect(g.validate(Expedition(p, at, tile)), contains('Roll'));
+      g.apply(Roll(p));
+      expect(g.validate(Expedition(p, at, tile)), contains('Strongholds'));
+      g.buildings[at]!.stronghold = true;
+      g.tiles[tile]!.effect = TileEffect(EventKind.flood, Pattern.shaken, g.round);
+      expect(g.validate(Expedition(p, at, tile)), contains('produces nothing'));
+      g.tiles[tile]!.effect = null;
+      final before = g.players[p].hand.total;
+      g.apply(Expedition(p, at, tile));
+      expect(g.players[p].hand.total, before + 1);
+      expect(g.validate(Expedition(p, at, tile)), contains('already'));
+    });
+
+    test('building: costs, connection, the corner rule, rival buildings block Tunnels, and the win', () {
+      final g = afterSetup();
+      final p = g.current;
+      g.apply(Roll(p));
+      final hand = g.players[p].hand;
+      hand.subtract(hand.copy());
+      final spot = g.tunnelSpots(p).first;
+      expect(g.validate(BuildTunnel(p, spot)), contains('need'));
+      hand.add(Rules.cost(BuildKind.tunnel));
+      g.apply(BuildTunnel(p, spot));
+      expect(hand.isEmpty, isTrue);
+      final unconnected = g.allEdges.firstWhere((e) => !g.tunnels.containsKey(e) && !g.tunnelConnects(e, p));
+      hand.add(Rules.cost(BuildKind.tunnel));
+      expect(g.validate(BuildTunnel(p, unconnected)), contains('connect'));
+
+      // A rival building on a corner stops a Tunnel passing through it.
+      final rival = (p + 1) % 4;
+      final rivalAt = g.buildings.entries.firstWhere((e) => e.value.owner == rival).key;
+      final through = rivalAt.edges.firstWhere((e) => g.edgeOnIsland(e) && !g.tunnels.containsKey(e));
+      g.tunnels[rivalAt.edges.firstWhere((e) => e != through)] = p; // pretend p reached it
+      expect(g.tunnelConnects(through, p), isFalse);
+
+      hand.add(Rules.cost(BuildKind.stronghold));
+      final mine = g.buildings.entries.firstWhere((e) => e.value.owner == p).key;
+      g.apply(BuildStronghold(p, mine));
+      expect(g.points(p), 3);
+      expect(g.validate(BuildStronghold(p, mine)), contains('upgrade'));
+
+      // Reaching the target wins at once.
+      while (g.points(p) < Rules.targetPoints - 1) {
+        g.buildings[g.allVertices.firstWhere((v) => g.spotFree(v))] = Building(p, home: false);
+      }
+      hand.add(Rules.cost(BuildKind.stronghold));
+      g.apply(BuildStronghold(p, g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.stronghold).key));
+      expect(g.winner, p);
+      expect(g.isOver, isTrue);
+    });
+
+    test('trading: the bank takes 4 for 1; offers are accepted, declined or withdrawn', () {
+      final g = afterSetup();
+      final p = g.current, q = (p + 1) % 4;
+      g.apply(Roll(p));
+      final mine = g.players[p].hand, theirs = g.players[q].hand;
+      mine
+        ..subtract(mine.copy())
+        ..add(Bag({Resource.wood: 4}));
+      g.apply(BankTrade(p, Resource.wood, Resource.stone));
+      expect(mine.toJson(), {'stone': 1});
+
+      theirs
+        ..subtract(theirs.copy())
+        ..add(Bag({Resource.fish: 2}));
+      g.apply(OfferTrade(p, q, Bag({Resource.stone: 1}), Bag({Resource.fish: 2})));
+      expect(g.actor, q);
+      expect(g.validate(EndTurn(p)), contains('Waiting'));
+      g.apply(AnswerOffer(q, accept: true));
+      expect(mine.toJson(), {'fish': 2});
+      expect(theirs.toJson(), {'stone': 1});
+
+      g.apply(OfferTrade(p, q, Bag({Resource.fish: 1}), Bag({Resource.stone: 1})));
+      g.apply(AnswerOffer(q, accept: false));
+      expect(mine.toJson(), {'fish': 2});
+      g.apply(OfferTrade(p, q, Bag({Resource.fish: 1}), Bag()));
+      g.apply(CancelOffer(p));
+      expect(g.offer, isNull);
+    });
+  });
+
+  group('whole games', () {
+    for (final players in [3, 4]) {
+      test('$players bots finish games, and a replay of the actions gives the same game', () {
+        for (var seed = 1; seed <= 40; seed++) {
+          final g = newGame(players: players, seed: seed);
+          final bots = [for (var i = 0; i < players; i++) Bot(i)];
+          while (!g.isOver && g.round < 150) {
+            botStep(g, bots);
+          }
+          expect(g.isOver, isTrue, reason: 'seed $seed stalled in round ${g.round}');
+          final again = Game.replay(g.config, [
+            for (final a in g.history) Action.fromJson(jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>),
+          ]);
+          expect(again.log, g.log);
+          expect(again.winner, g.winner);
+        }
+      });
+    }
+  });
+}

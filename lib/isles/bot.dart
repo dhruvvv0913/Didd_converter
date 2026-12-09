@@ -1,0 +1,165 @@
+/// A simple bot: good enough to fill empty seats and to simulate whole matches for balancing.
+/// It only looks at public information and its own hand.
+library;
+
+import 'actions.dart';
+import 'game.dart';
+import 'geometry.dart';
+import 'rules.dart';
+
+class Bot {
+  Bot(this.seat);
+  final int seat;
+
+  /// The bot's next move. Call again after applying it until it ends its turn.
+  Action decide(Game g) {
+    if (g.phase == Phase.setup) return _setup(g);
+    final o = g.offer;
+    if (o != null && o.to == seat) return AnswerOffer(seat, accept: _wants(g, o));
+    if (!g.rolled) return Roll(seat);
+    final hand = g.players[seat].hand;
+
+    // Expeditions: one free resource from each Stronghold.
+    for (final MapEntry(key: v, value: b) in g.buildings.entries) {
+      if (b.owner != seat || !b.stronghold || g.expeditionsUsed.contains(v)) continue;
+      final options = g.expeditionTiles(v);
+      if (options.isEmpty) continue;
+      final need = _need(g);
+      options.sort((x, y) => _wish(g, need, g.tiles[y]!.terrain.resource!)
+          .compareTo(_wish(g, need, g.tiles[x]!.terrain.resource!)));
+      return Expedition(seat, v, options.first);
+    }
+
+    final apocalypseNext = g.next?.kind == EventKind.apocalypse;
+
+    // Strongholds first: they survive the Apocalypse.
+    if (g.strongholds(seat) < Rules.maxStrongholds && hand.covers(Rules.cost(BuildKind.stronghold))) {
+      final mine = [for (final e in g.buildings.entries) if (e.value.owner == seat && !e.value.stronghold) e.key];
+      if (mine.isNotEmpty) {
+        mine.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
+        return BuildStronghold(seat, mine.first);
+      }
+    }
+    // A new Bunker would only be destroyed by an announced Apocalypse.
+    if (!apocalypseNext && g.bunkers(seat) < Rules.maxBunkers && hand.covers(Rules.cost(BuildKind.bunker))) {
+      final spots = g.bunkerSpots(seat);
+      if (spots.isNotEmpty) {
+        spots.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
+        return BuildBunker(seat, spots.first);
+      }
+    }
+    // Dig towards a building spot when there is none to build on.
+    if (!apocalypseNext &&
+        g.bunkerSpots(seat).isEmpty &&
+        g.tunnelCount(seat) < Rules.maxTunnels &&
+        hand.covers(Rules.cost(BuildKind.tunnel))) {
+      final e = _bestTunnel(g, g.tunnelSpots(seat));
+      if (e != null) return BuildTunnel(seat, e);
+    }
+    // Bank trade when it brings the next build closer.
+    final target = _target(g);
+    if (target != null) {
+      final short = hand.shortfall(Rules.cost(target));
+      if (!short.isEmpty) {
+        final cost = Rules.cost(target);
+        final spare = [
+          for (final r in Resource.values)
+            if (hand[r] - cost[r] >= Rules.bankRate) r,
+        ]..sort((x, y) => (hand[y] - cost[y]).compareTo(hand[x] - cost[x]));
+        final missing = [for (final r in Resource.values) if (short[r] > 0) r];
+        if (spare.isNotEmpty && missing.isNotEmpty) return BankTrade(seat, spare.first, missing.first);
+      }
+    }
+    return EndTurn(seat);
+  }
+
+  // ---- Setup --------------------------------------------------------------------------------
+
+  Action _setup(Game g) {
+    final placed = g.setupBunker;
+    if (placed == null) {
+      final spots = [for (final v in g.allVertices) if (g.spotFree(v)) v];
+      final have = {
+        for (final e in g.buildings.entries)
+          if (e.value.owner == seat) for (final h in e.key.hexes) g.tiles[h]?.terrain.resource,
+      };
+      double score(Vertex v) {
+        final fresh = {for (final h in v.hexes) g.tiles[h]?.terrain.resource}..removeAll(have);
+        return _value(g, v) + 1.5 * fresh.whereType<Resource>().length;
+      }
+
+      spots.sort((x, y) => score(y).compareTo(score(x)));
+      return PlaceBunker(seat, spots.first);
+    }
+    final edges = [for (final e in placed.edges) if (g.edgeOnIsland(e) && !g.tunnels.containsKey(e)) e];
+    return PlaceTunnel(seat, _bestTunnel(g, edges) ?? edges.first);
+  }
+
+  // ---- Judging ------------------------------------------------------------------------------
+
+  /// How productive a corner is: the dice odds of the tiles around it.
+  double _value(Game g, Vertex v) {
+    var sum = 0.0;
+    for (final h in v.hexes) {
+      final t = g.tiles[h];
+      if (t == null || t.number == null) continue;
+      sum += Rules.pips(t.number!);
+    }
+    return sum;
+  }
+
+  /// The Tunnel that leads closest to the best free building spot.
+  Edge? _bestTunnel(Game g, List<Edge> options) {
+    Edge? best;
+    var bestScore = 0.0;
+    for (final e in options) {
+      var s = 0.0;
+      for (final end in e.ends) {
+        if (g.spotFree(end) && g.onIsland(end)) s = s > _value(g, end) ? s : _value(g, end);
+        for (final n in end.neighbors) {
+          if (g.spotFree(n)) s = s > 0.6 * _value(g, n) ? s : 0.6 * _value(g, n);
+        }
+      }
+      if (s > bestScore) {
+        bestScore = s;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /// What the bot is saving for.
+  BuildKind? _target(Game g) {
+    final hand = g.players[seat].hand;
+    final options = <BuildKind>[
+      if (g.bunkers(seat) > 0 && g.strongholds(seat) < Rules.maxStrongholds) BuildKind.stronghold,
+      if (g.next?.kind != EventKind.apocalypse) ...[
+        if (g.bunkers(seat) < Rules.maxBunkers && g.bunkerSpots(seat).isNotEmpty) BuildKind.bunker,
+        if (g.bunkerSpots(seat).isEmpty && g.tunnelCount(seat) < Rules.maxTunnels) BuildKind.tunnel,
+      ],
+    ];
+    if (options.isEmpty) return null;
+    options.sort((x, y) => hand.shortfall(Rules.cost(x)).total.compareTo(hand.shortfall(Rules.cost(y)).total));
+    return options.first;
+  }
+
+  Bag _need(Game g) {
+    final t = _target(g);
+    return t == null ? Bag() : g.players[seat].hand.shortfall(Rules.cost(t));
+  }
+
+  /// How much the bot wants one more [r]: what it is missing first, then what it has least of.
+  int _wish(Game g, Bag need, Resource r) => need[r] * 10 - g.players[seat].hand[r];
+
+  /// Accept a trade if it brings the next build closer.
+  bool _wants(Game g, Offer o) {
+    final t = _target(g);
+    if (t == null) return false;
+    final hand = g.players[seat].hand;
+    if (!hand.covers(o.get)) return false;
+    final after = hand.copy()
+      ..add(o.give)
+      ..subtract(o.get);
+    return after.shortfall(Rules.cost(t)).total < hand.shortfall(Rules.cost(t)).total;
+  }
+}

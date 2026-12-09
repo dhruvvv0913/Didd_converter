@@ -1,0 +1,181 @@
+/// Every rule number of Stormbound Isles in one place, so balancing means editing this file.
+library;
+
+import 'geometry.dart';
+
+enum Resource {
+  wheat('Wheat'),
+  wood('Wood'),
+  stone('Stone'),
+  fish('Fish'),
+  clay('Clay');
+
+  const Resource(this.label);
+  final String label;
+}
+
+/// What a land tile is, and what it produces.
+enum Terrain {
+  fields('Fields', Resource.wheat),
+  forest('Forest', Resource.wood),
+  quarry('Quarry', Resource.stone),
+  fishery('Fishing grounds', Resource.fish),
+  clayPit('Clay pit', Resource.clay),
+  desert('Desert', null);
+
+  const Terrain(this.label, this.resource);
+  final String label;
+  final Resource? resource;
+}
+
+/// What a disaster does to a tile's production over the 5 rounds after it strikes.
+/// Each box multiplies the tile's output in one round: 0 = nothing, 1 = normal, 2 = double.
+enum Pattern {
+  rich('Rich', [2, 2, 1, 1, 1]),
+  reborn('Reborn', [0, 0, 2, 2, 1]),
+  shaken('Shaken', [0, 0, 1, 1, 1]);
+
+  const Pattern(this.label, this.boxes);
+  final String label;
+  final List<int> boxes;
+}
+
+enum EventKind {
+  flood('Flood'),
+  volcano('Volcano'),
+  apocalypse('Apocalypse');
+
+  const EventKind(this.label);
+  final String label;
+}
+
+enum BuildKind { tunnel, bunker, stronghold }
+
+/// A hand of resources.
+class Bag {
+  Bag([Map<Resource, int>? counts]) {
+    if (counts != null) _n.addAll(counts);
+  }
+  factory Bag.fromJson(Map<String, dynamic> j) =>
+      Bag({for (final e in j.entries) Resource.values.byName(e.key): (e.value as num).toInt()});
+
+  final Map<Resource, int> _n = {};
+
+  int operator [](Resource r) => _n[r] ?? 0;
+  void operator []=(Resource r, int v) => v == 0 ? _n.remove(r) : _n[r] = v;
+
+  int get total => _n.values.fold(0, (a, b) => a + b);
+  bool get isEmpty => total == 0;
+  bool covers(Bag cost) => Resource.values.every((r) => this[r] >= cost[r]);
+  void add(Bag o) {
+    for (final r in Resource.values) {
+      this[r] = this[r] + o[r];
+    }
+  }
+
+  void subtract(Bag o) {
+    for (final r in Resource.values) {
+      this[r] = this[r] - o[r];
+    }
+  }
+  Bag copy() => Bag(Map.of(_n));
+
+  /// What is still missing to pay [cost].
+  Bag shortfall(Bag cost) => Bag({for (final r in Resource.values) if (cost[r] > this[r]) r: cost[r] - this[r]});
+
+  Map<String, int> toJson() => {for (final r in Resource.values) if (this[r] != 0) r.name: this[r]};
+
+  @override
+  String toString() => isEmpty ? 'nothing' : [for (final r in Resource.values) if (this[r] != 0) '${this[r]} ${r.label}'].join(', ');
+}
+
+abstract final class Rules {
+  static const minPlayers = 3;
+
+  /// 19 tiles hold up to 4 players; a larger map for 5–6 comes later as an extension.
+  static const maxPlayers = 4;
+
+  static const targetPoints = 10;
+  static const bunkerPoints = 1;
+  static const strongholdPoints = 2;
+
+  static const maxTunnels = 15;
+  static const maxBunkers = 5;
+  static const maxStrongholds = 4;
+
+  /// Trading with the bank: this many of one resource for 1 of any other.
+  static const bankRate = 4;
+
+  static Bag cost(BuildKind k) => switch (k) {
+        BuildKind.tunnel => Bag({Resource.wood: 1, Resource.clay: 1}),
+        BuildKind.bunker => Bag({Resource.wood: 2, Resource.clay: 1, Resource.stone: 1}),
+        BuildKind.stronghold => Bag({Resource.stone: 2, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
+      };
+
+  // ---- The island ---------------------------------------------------------------------------
+
+  /// 19 land tiles: the centre, a middle ring of 6 and a coast of 12.
+  static const islandRadius = 2;
+
+  static const terrainCounts = {
+    Terrain.forest: 4,
+    Terrain.fields: 4,
+    Terrain.fishery: 4,
+    Terrain.clayPit: 3,
+    Terrain.quarry: 3,
+    Terrain.desert: 1,
+  };
+
+  /// One number per tile except the desert. A 7 is never on a tile.
+  static const numbers = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
+
+  /// How many of the 36 dice combinations roll [n]: how often a tile with that number produces.
+  static int pips(int n) => n == 7 ? 0 : 6 - (n - 7).abs();
+
+  // ---- Events -------------------------------------------------------------------------------
+
+  /// A disaster strikes at the start of every 5th round (5, 10, 15...),
+  /// announced at the start of the round before.
+  static const eventEvery = 5;
+
+  static bool isWarningRound(int round) => round % eventEvery == eventEvery - 1;
+  static bool isEventRound(int round) => round % eventEvery == 0;
+
+  /// Chance in percent that the next event is the Apocalypse. Never the first event;
+  /// +20% for each event without one (at most 80%); only 5% right after one.
+  static int apocalypseChance({required int eventsSinceApocalypse, required bool hadApocalypse}) {
+    if (eventsSinceApocalypse == 0) return hadApocalypse ? 5 : 0;
+    return (20 * eventsSinceApocalypse).clamp(0, 80);
+  }
+
+  /// Where a Volcano erupts: centre tiles are likelier. Weight by ring (centre, middle, coast).
+  static const volcanoWeightByRing = [6, 3, 1];
+
+  /// What each disaster does to each resource. Every resource has one disaster that
+  /// helps it and one that hurts it.
+  static const effects = {
+    EventKind.flood: {
+      Resource.wheat: Pattern.shaken,
+      Resource.wood: Pattern.rich,
+      Resource.stone: Pattern.shaken,
+      Resource.fish: Pattern.rich,
+      Resource.clay: Pattern.reborn,
+    },
+    EventKind.volcano: {
+      Resource.wheat: Pattern.reborn,
+      Resource.wood: Pattern.shaken,
+      Resource.stone: Pattern.rich,
+      Resource.fish: Pattern.shaken,
+      Resource.clay: Pattern.shaken,
+    },
+  };
+
+  /// The tiles a Flood hits: the whole coast.
+  static List<Hex> floodTiles() => [for (final h in Hex.disc(islandRadius)) if (h.ring == islandRadius) h];
+
+  /// The tiles a Volcano erupting on [crater] hits: the crater and every land tile around it.
+  static List<Hex> volcanoTiles(Hex crater) => [
+        crater,
+        for (final n in crater.neighbors) if (n.ring <= islandRadius) n,
+      ];
+}
