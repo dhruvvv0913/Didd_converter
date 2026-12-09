@@ -78,15 +78,27 @@ class Bag {
       this[r] = this[r] - o[r];
     }
   }
+
   Bag copy() => Bag(Map.of(_n));
 
   /// What is still missing to pay [cost].
-  Bag shortfall(Bag cost) => Bag({for (final r in Resource.values) if (cost[r] > this[r]) r: cost[r] - this[r]});
+  Bag shortfall(Bag cost) => Bag({
+    for (final r in Resource.values)
+      if (cost[r] > this[r]) r: cost[r] - this[r],
+  });
 
-  Map<String, int> toJson() => {for (final r in Resource.values) if (this[r] != 0) r.name: this[r]};
+  Map<String, int> toJson() => {
+    for (final r in Resource.values)
+      if (this[r] != 0) r.name: this[r],
+  };
 
   @override
-  String toString() => isEmpty ? 'nothing' : [for (final r in Resource.values) if (this[r] != 0) '${this[r]} ${r.label}'].join(', ');
+  String toString() => isEmpty
+      ? 'nothing'
+      : [
+          for (final r in Resource.values)
+            if (this[r] != 0) '${this[r]} ${r.label}',
+        ].join(', ');
 }
 
 abstract final class Rules {
@@ -106,11 +118,22 @@ abstract final class Rules {
   /// Trading with the bank: this many of one resource for 1 of any other.
   static const bankRate = 4;
 
+  /// Harbours on the coast give a better rate to whoever has a building on one of their
+  /// 2 corners: a general harbour takes 3 of anything, a special one 2 of its own resource.
+  static const harbourRate = 3;
+  static const specialHarbourRate = 2;
+
+  /// 9 harbours: 4 general ones and one special harbour per resource.
+  static const generalHarbours = 4;
+
+  /// Spacing between harbours, counted in sea sides along the 30-side coast.
+  static const harbourGaps = [3, 3, 4, 3, 3, 4, 3, 3, 4];
+
   static Bag cost(BuildKind k) => switch (k) {
-        BuildKind.tunnel => Bag({Resource.wood: 1, Resource.clay: 1}),
-        BuildKind.bunker => Bag({Resource.wood: 2, Resource.clay: 1, Resource.stone: 1}),
-        BuildKind.stronghold => Bag({Resource.stone: 2, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
-      };
+    BuildKind.tunnel => Bag({Resource.wood: 1, Resource.clay: 1}),
+    BuildKind.bunker => Bag({Resource.wood: 2, Resource.clay: 1, Resource.stone: 1}),
+    BuildKind.stronghold => Bag({Resource.stone: 2, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
+  };
 
   // ---- The island ---------------------------------------------------------------------------
 
@@ -171,11 +194,15 @@ abstract final class Rules {
   };
 
   /// The tiles a Flood hits: the whole coast.
-  static List<Hex> floodTiles() => [for (final h in Hex.disc(islandRadius)) if (h.ring == islandRadius) h];
+  static List<Hex> floodTiles() => [
+    for (final h in Hex.disc(islandRadius))
+      if (h.ring == islandRadius) h,
+  ];
 
   /// The tiles a Volcano erupting on [crater] hits: the crater and every land tile around it.
   static List<Hex> volcanoTiles(Hex crater) => [
-        crater,
-        for (final n in crater.neighbors) if (n.ring <= islandRadius) n,
-      ];
+    crater,
+    for (final n in crater.neighbors)
+      if (n.ring <= islandRadius) n,
+  ];
 }

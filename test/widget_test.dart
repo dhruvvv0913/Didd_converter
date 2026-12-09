@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stormbound_client/core/app.dart';
+import 'package:stormbound_client/presentation/ui/home_screen.dart';
 import 'package:stormbound_client/core/dev_launch.dart';
 import 'package:stormbound_client/core/game_core.dart';
 import 'package:stormbound_client/data/datasources/game_controller.dart';
@@ -278,7 +278,7 @@ void main() {
     c.dispose();
     addTearDown(() => Prefs.savedMatch.value = '');
 
-    await tester.pumpWidget(const StormboundApp());
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen())); // the old game, now behind a link
     expect(find.text('Continue your match'), findsOneWidget);
     expect(find.text('Round 4 of 12 · 3 players'), findsOneWidget);
     await tester.tap(find.text('Continue your match'));

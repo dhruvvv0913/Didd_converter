@@ -24,7 +24,7 @@ void _run(int players, int games) {
   final apocalypsesPerGame = <int>[];
   final craterRing = [0, 0, 0];
   var stalled = 0, homeOnly = 0, lostToApocalypse = 0, apocalypseStrikes = 0;
-  var expeditions = 0, bankTrades = 0, offers = 0, accepted = 0;
+  var expeditions = 0, expeditionGain = 0, bankTrades = 0, harbourTrades = 0, offers = 0, accepted = 0;
   final built = {for (final k in BuildKind.values) k: 0};
 
   for (var seed = 1; seed <= games; seed++) {
@@ -35,6 +35,8 @@ void _run(int players, int games) {
     while (!g.isOver && g.round < 150) {
       final pointsBefore = [for (var i = 0; i < players; i++) g.points(i)];
       final a = bots[g.actor].decide(g);
+      if (a case Expedition(:final tile)) expeditionGain += g.expeditionYield(tile);
+      if (a case BankTrade(:final player, :final give) when g.tradeRate(player, give) < Rules.bankRate) harbourTrades++;
       g.apply(a);
       switch (a) {
         case Expedition():
@@ -103,6 +105,9 @@ void _run(int players, int games) {
   print('Per game: ${(built[BuildKind.tunnel]! / games).toStringAsFixed(1)} Tunnels, '
       '${(built[BuildKind.bunker]! / games).toStringAsFixed(1)} Bunkers, '
       '${(built[BuildKind.stronghold]! / games).toStringAsFixed(1)} Strongholds, '
-      '${(expeditions / games).toStringAsFixed(1)} Expeditions, ${(bankTrades / games).toStringAsFixed(1)} bank trades');
+      '${(expeditions / games).toStringAsFixed(1)} Expeditions '
+      '(${expeditions == 0 ? 0 : (expeditionGain / expeditions).toStringAsFixed(2)} resources each), '
+      '${(bankTrades / games).toStringAsFixed(1)} bank trades (${pct(harbourTrades, bankTrades)} at a harbour), '
+      '${(offers / games).toStringAsFixed(1)} offers (${pct(accepted, offers)} accepted)');
   print('');
 }

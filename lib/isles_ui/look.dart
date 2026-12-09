@@ -1,0 +1,180 @@
+/// Colours, icons and small shared widgets for the new game's screens.
+/// Placeholder art until the artist's pictures arrive: only shapes, colours and icons.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../isles/isles.dart';
+
+abstract final class Look {
+  static const sea = Color(0xFF0B3D61);
+  static const deepSea = Color(0xFF06202F);
+  static const panel = Color(0xFF102A3A);
+
+  static const players = [Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFFFFB300), Color(0xFF8E24AA)];
+  static Color player(int p) => players[p % players.length];
+
+  static Color terrain(Terrain t) => switch (t) {
+    Terrain.fields => const Color(0xFFD9B84E),
+    Terrain.forest => const Color(0xFF2E7D32),
+    Terrain.quarry => const Color(0xFF78858F),
+    Terrain.fishery => const Color(0xFF2B8BB0),
+    Terrain.clayPit => const Color(0xFFB8643C),
+    Terrain.desert => const Color(0xFFE6D3A3),
+  };
+
+  static IconData terrainIcon(Terrain t) => switch (t) {
+    Terrain.fields => Icons.grass,
+    Terrain.forest => Icons.park,
+    Terrain.quarry => Icons.landscape,
+    Terrain.fishery => Icons.set_meal,
+    Terrain.clayPit => Icons.layers,
+    Terrain.desert => Icons.wb_sunny_outlined,
+  };
+
+  static IconData resourceIcon(Resource r) => switch (r) {
+    Resource.wheat => Icons.grass,
+    Resource.wood => Icons.park,
+    Resource.stone => Icons.landscape,
+    Resource.fish => Icons.set_meal,
+    Resource.clay => Icons.layers,
+  };
+
+  static Color resource(Resource r) => switch (r) {
+    Resource.wheat => const Color(0xFFFFD54F),
+    Resource.wood => const Color(0xFF66BB6A),
+    Resource.stone => const Color(0xFFB0BEC5),
+    Resource.fish => const Color(0xFF4FC3F7),
+    Resource.clay => const Color(0xFFFF8A65),
+  };
+
+  static IconData eventIcon(EventKind k) => switch (k) {
+    EventKind.flood => Icons.flood,
+    EventKind.volcano => Icons.volcano,
+    EventKind.apocalypse => Icons.dangerous,
+  };
+
+  static Color event(EventKind k) => switch (k) {
+    EventKind.flood => const Color(0xFF4FC3F7),
+    EventKind.volcano => const Color(0xFFFF7043),
+    EventKind.apocalypse => const Color(0xFFE040FB),
+  };
+
+  static IconData buildIcon(BuildKind k) => switch (k) {
+    BuildKind.tunnel => Icons.linear_scale,
+    BuildKind.bunker => Icons.home,
+    BuildKind.stronghold => Icons.castle,
+  };
+
+  static String buildName(BuildKind k) => switch (k) {
+    BuildKind.tunnel => 'Tunnel',
+    BuildKind.bunker => 'Bunker',
+    BuildKind.stronghold => 'Stronghold',
+  };
+}
+
+/// A row of resource counts, like "2 Wood 1 Clay".
+class BagChips extends StatelessWidget {
+  const BagChips(this.bag, {super.key, this.size = 16, this.showZero = false, this.rates});
+
+  final Bag bag;
+  final double size;
+  final bool showZero;
+
+  /// Trade rates to show under each resource (4, 3 or 2), if any.
+  final Map<Resource, int>? rates;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      for (final r in Resource.values)
+        if (showZero || bag[r] != 0) r,
+    ];
+    if (items.isEmpty) {
+      return Text(
+        'nothing',
+        style: TextStyle(fontSize: size * 0.8, color: Colors.white54),
+      );
+    }
+    return Wrap(
+      spacing: size * 0.7,
+      runSpacing: 4,
+      children: [
+        for (final r in items)
+          Tooltip(
+            message: rates == null ? r.label : '${r.label}: trade ${rates![r]} for 1',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Look.resourceIcon(r), size: size, color: Look.resource(r)),
+                    const SizedBox(width: 2),
+                    Text(
+                      '${bag[r]}',
+                      style: TextStyle(fontSize: size * 0.9, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                if (rates != null)
+                  Text(
+                    '${rates![r]}:1',
+                    style: TextStyle(
+                      fontSize: size * 0.6,
+                      color: rates![r]! < Rules.bankRate ? Colors.tealAccent : Colors.white38,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Pick an amount of each resource, up to [max].
+class BagPicker extends StatelessWidget {
+  const BagPicker({super.key, required this.value, required this.onChanged, this.max});
+
+  final Bag value;
+  final Bag? max;
+  final ValueChanged<Bag> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final r in Resource.values)
+          Container(
+            decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(18)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 16,
+                  tooltip: 'Less ${r.label}',
+                  onPressed: value[r] > 0 ? () => onChanged(value.copy()..[r] = value[r] - 1) : null,
+                  icon: const Icon(Icons.remove),
+                ),
+                Icon(Look.resourceIcon(r), size: 16, color: Look.resource(r)),
+                SizedBox(width: 18, child: Text('${value[r]}', textAlign: TextAlign.center)),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 16,
+                  tooltip: 'More ${r.label}',
+                  onPressed: max == null || value[r] < max![r]
+                      ? () => onChanged(value.copy()..[r] = value[r] + 1)
+                      : null,
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,127 @@
+/// The rules in brief, built from the rule numbers so it never goes out of date.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../isles/isles.dart';
+import 'look.dart';
+
+void showRulesSheet(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Look.panel,
+  builder: (_) => DraggableScrollableSheet(
+    expand: false,
+    initialChildSize: 0.85,
+    builder: (context, scroll) =>
+        ListView(controller: scroll, padding: const EdgeInsets.all(20), children: const [_Rules()]),
+  ),
+);
+
+class _Rules extends StatelessWidget {
+  const _Rules();
+
+  @override
+  Widget build(BuildContext context) {
+    const h = TextStyle(fontSize: 18, fontWeight: FontWeight.w800);
+    Widget p(String s) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(s));
+    Widget cost(BuildKind k, String what) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(Look.buildIcon(k), size: 18),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 92,
+            child: Text(Look.buildName(k), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          BagChips(Rules.cost(k), size: 15),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(what, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+    String pattern(Pattern x) => '${x.label}: ${x.boxes.map((b) => '×$b').join(' ')}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('How to play', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        p(
+          'First to ${Rules.targetPoints} points wins. A Bunker is worth ${Rules.bunkerPoints}, a Stronghold ${Rules.strongholdPoints}.',
+        ),
+        p(
+          'Setup: everyone places 2 Bunkers, each with a Tunnel, going round and then back. '
+          'Your first is your Home: no Apocalypse destroys it. Your second gives you 1 of each resource around it.',
+        ),
+        p(
+          'Each turn: roll 2 dice. Every tile with that number gives its resource: 1 to each Bunker on its corners, '
+          '2 to each Stronghold. A 7 gives nothing. Then build, trade and send Expeditions, and end your turn.',
+        ),
+        const SizedBox(height: 8),
+        const Text('Building', style: h),
+        cost(BuildKind.tunnel, 'Connects to your buildings or Tunnels'),
+        cost(BuildKind.bunker, 'On a corner by your Tunnel, no building next to it'),
+        cost(BuildKind.stronghold, 'Upgrades one of your Bunkers'),
+        const SizedBox(height: 8),
+        const Text('Expeditions', style: h),
+        p(
+          'Once a turn, after rolling, each Stronghold can send an Expedition to one tile next to it and bring back '
+          'what that tile makes right now: 1 normally, 2 when rich, nothing when a disaster has stopped it.',
+        ),
+        const Text('Trading', style: h),
+        p(
+          'The bank swaps ${Rules.bankRate} of one resource for 1 of another. A building on a harbour corner '
+          'improves that: ${Rules.harbourRate}:1 for anything, or ${Rules.specialHarbourRate}:1 for the resource on the harbour. '
+          'You can also offer any trade to another player.',
+        ),
+        const Text('Disasters', style: h),
+        p(
+          'Every ${Rules.eventEvery} rounds a disaster strikes, announced one round before. '
+          'A Flood hits the whole coast; a Volcano erupts on one tile (likelier towards the middle) and hits it and every tile around it. '
+          'Each changes what a tile makes over the next 5 rounds:',
+        ),
+        p('${pattern(Pattern.rich)}\n${pattern(Pattern.reborn)}\n${pattern(Pattern.shaken)}'),
+        Table(
+          columnWidths: const {0: FixedColumnWidth(90)},
+          children: [
+            const TableRow(
+              children: [
+                Text(''),
+                Text('Flood', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('Volcano', style: TextStyle(fontWeight: FontWeight.w700)),
+              ],
+            ),
+            for (final r in Resource.values)
+              TableRow(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Icon(Look.resourceIcon(r), size: 16, color: Look.resource(r)),
+                        const SizedBox(width: 4),
+                        Text(r.label),
+                      ],
+                    ),
+                  ),
+                  Text(Rules.effects[EventKind.flood]![r]!.label),
+                  Text(Rules.effects[EventKind.volcano]![r]!.label),
+                ],
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text('The Apocalypse', style: h),
+        p(
+          'Instead of a disaster, the Apocalypse can come. It is never first, grows likelier with every disaster '
+          'without one (+20% each), and rarely comes twice in a row. When it strikes, every Stronghold drops to a Bunker '
+          'and every other Bunker is destroyed, except Homes. Tunnels stay.',
+        ),
+      ],
+    );
+  }
+}

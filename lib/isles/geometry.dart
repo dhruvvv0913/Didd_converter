@@ -32,15 +32,15 @@ class Hex implements Comparable<Hex> {
 
   /// All hexes within [radius] of the centre.
   static List<Hex> disc(int radius) => [
-        for (var q = -radius; q <= radius; q++)
-          for (var r = -radius; r <= radius; r++)
-            if ((-q - r).abs() <= radius) Hex(q, r),
-      ];
+    for (var q = -radius; q <= radius; q++)
+      for (var r = -radius; r <= radius; r++)
+        if ((-q - r).abs() <= radius) Hex(q, r),
+  ];
 
   /// The 6 corners of this hex.
   List<Vertex> get corners => [
-        for (var i = 0; i < 6; i++) Vertex(this, this + directions[i], this + directions[(i + 1) % 6]),
-      ];
+    for (var i = 0; i < 6; i++) Vertex(this, this + directions[i], this + directions[(i + 1) % 6]),
+  ];
 
   /// The 6 sides of this hex.
   List<Edge> get sides => [for (final d in directions) Edge(this, this + d)];
@@ -66,8 +66,11 @@ class Vertex implements Comparable<Vertex> {
   }
   const Vertex._(this.a, this.b, this.c);
 
-  factory Vertex.fromJson(List<dynamic> j) =>
-      Vertex(Hex.fromJson(j[0] as List<dynamic>), Hex.fromJson(j[1] as List<dynamic>), Hex.fromJson(j[2] as List<dynamic>));
+  factory Vertex.fromJson(List<dynamic> j) => Vertex(
+    Hex.fromJson(j[0] as List<dynamic>),
+    Hex.fromJson(j[1] as List<dynamic>),
+    Hex.fromJson(j[2] as List<dynamic>),
+  );
 
   final Hex a, b, c;
   List<Hex> get hexes => [a, b, c];
@@ -102,12 +105,16 @@ class Edge implements Comparable<Edge> {
   factory Edge(Hex x, Hex y) => x.compareTo(y) <= 0 ? Edge._(x, y) : Edge._(y, x);
   const Edge._(this.a, this.b);
 
-  factory Edge.fromJson(List<dynamic> j) => Edge(Hex.fromJson(j[0] as List<dynamic>), Hex.fromJson(j[1] as List<dynamic>));
+  factory Edge.fromJson(List<dynamic> j) =>
+      Edge(Hex.fromJson(j[0] as List<dynamic>), Hex.fromJson(j[1] as List<dynamic>));
 
   final Hex a, b;
 
   /// The 2 hexes next to both [a] and [b]: with them, the side's two ends.
-  List<Hex> get _flanks => [for (final n in a.neighbors) if (n.distanceTo(b) == 1) n];
+  List<Hex> get _flanks => [
+    for (final n in a.neighbors)
+      if (n.distanceTo(b) == 1) n,
+  ];
 
   /// The two corners at the ends of this side.
   List<Vertex> get ends => [for (final f in _flanks) Vertex(a, b, f)];

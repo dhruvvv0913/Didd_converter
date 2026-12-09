@@ -12,6 +12,9 @@ abstract final class Prefs {
   static final onlineSeat = ValueNotifier<String>('');
   static final tutorialDone = ValueNotifier<bool>(false);
 
+  /// The unfinished pass & play match of the new game, as JSON (empty when there is none).
+  static final islesMatch = ValueNotifier<String>('');
+
   static SharedPreferences? _store;
 
   static Future<void> load() async {
@@ -28,6 +31,7 @@ abstract final class Prefs {
       onlineSeat.value = store.getString('onlineSeat') ?? onlineSeat.value;
       savedMatch.value = store.getString('savedMatch') ?? savedMatch.value;
       savedMatchLabel.value = store.getString('savedMatchLabel') ?? savedMatchLabel.value;
+      islesMatch.value = store.getString('islesMatch') ?? islesMatch.value;
       showTips.addListener(() => store.setBool('showTips', showTips.value));
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
@@ -37,6 +41,7 @@ abstract final class Prefs {
       onlineSeat.addListener(() => store.setString('onlineSeat', onlineSeat.value));
       savedMatch.addListener(() => store.setString('savedMatch', savedMatch.value));
       savedMatchLabel.addListener(() => store.setString('savedMatchLabel', savedMatchLabel.value));
+      islesMatch.addListener(() => store.setString('islesMatch', islesMatch.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }

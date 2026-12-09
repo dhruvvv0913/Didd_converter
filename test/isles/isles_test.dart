@@ -66,6 +66,49 @@ void main() {
     });
   });
 
+  group('harbours', () {
+    test('9 on the coast, spread out: 4 general, one special per resource', () {
+      for (var seed = 1; seed <= 20; seed++) {
+        final g = newGame(seed: seed);
+        expect(g.coastSides, hasLength(30));
+        expect(g.harbours, hasLength(9));
+        expect(g.harbours.where((h) => h.resource == null), hasLength(Rules.generalHarbours));
+        expect({for (final h in g.harbours) h.resource}.whereType<Resource>(), unorderedEquals(Resource.values));
+        final corners = <Vertex>{};
+        for (final h in g.harbours) {
+          expect(g.tiles.containsKey(h.side.a) != g.tiles.containsKey(h.side.b), isTrue, reason: 'land meets sea');
+          for (final v in h.side.ends) {
+            expect(corners.add(v), isTrue, reason: 'harbours never share a corner');
+          }
+        }
+      }
+    });
+
+    test('a building on a harbour corner improves the trade rate', () {
+      final g = afterSetup();
+      final p = g.current;
+      g.apply(Roll(p));
+      final general = g.harbours.firstWhere((h) => h.resource == null);
+      final special = g.harbours.firstWhere((h) => h.resource == Resource.clay);
+      g.buildings.removeWhere((v, b) => general.side.ends.contains(v) || special.side.ends.contains(v));
+      g.buildings.removeWhere((v, b) => b.owner == p);
+      expect(g.tradeRate(p, Resource.clay), Rules.bankRate);
+      g.buildings[general.side.ends.first] = Building(p, home: false);
+      expect(g.tradeRate(p, Resource.clay), 3);
+      expect(g.tradeRate(p, Resource.wood), 3);
+      g.buildings[special.side.ends.last] = Building(p, home: false);
+      expect(g.tradeRate(p, Resource.clay), 2);
+      expect(g.tradeRate(p, Resource.wood), 3);
+
+      final hand = g.players[p].hand;
+      hand
+        ..subtract(hand.copy())
+        ..add(Bag({Resource.clay: 2}));
+      g.apply(BankTrade(p, Resource.clay, Resource.stone));
+      expect(hand.toJson(), {'stone': 1});
+    });
+  });
+
   group('setup', () {
     test('snake order, the first Bunker is Home, the second brings resources', () {
       final g = newGame(players: 3);
@@ -192,7 +235,7 @@ void main() {
   });
 
   group('a turn', () {
-    test('roll first; Expeditions once per Stronghold, from a producing tile next to it', () {
+    test('roll first; Expeditions once per Stronghold, bringing what the tile makes this round', () {
       final g = afterSetup();
       final p = g.current;
       final at = g.buildings.entries.firstWhere((e) => e.value.owner == p).key;
@@ -201,13 +244,19 @@ void main() {
       g.apply(Roll(p));
       expect(g.validate(Expedition(p, at, tile)), contains('Strongholds'));
       g.buildings[at]!.stronghold = true;
-      g.tiles[tile]!.effect = TileEffect(EventKind.flood, Pattern.shaken, g.round);
-      expect(g.validate(Expedition(p, at, tile)), contains('produces nothing'));
-      g.tiles[tile]!.effect = null;
       final before = g.players[p].hand.total;
       g.apply(Expedition(p, at, tile));
       expect(g.players[p].hand.total, before + 1);
       expect(g.validate(Expedition(p, at, tile)), contains('already'));
+
+      // A stopped tile gives nothing, a rich one double.
+      for (final (pattern, gain) in [(Pattern.shaken, 0), (Pattern.rich, 2)]) {
+        g.expeditionsUsed.clear();
+        g.tiles[tile]!.effect = TileEffect(EventKind.flood, pattern, g.round);
+        final had = g.players[p].hand.total;
+        g.apply(Expedition(p, at, tile));
+        expect(g.players[p].hand.total, had + gain, reason: pattern.label);
+      }
     });
 
     test('building: costs, connection, the corner rule, rival buildings block Tunnels, and the win', () {
@@ -252,6 +301,7 @@ void main() {
       final g = afterSetup();
       final p = g.current, q = (p + 1) % 4;
       g.apply(Roll(p));
+      g.harbours.clear();
       final mine = g.players[p].hand, theirs = g.players[q].hand;
       mine
         ..subtract(mine.copy())

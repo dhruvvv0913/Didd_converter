@@ -4,6 +4,8 @@
 /// of actions, because every random choice (map, dice, events) comes from one seeded [Rng].
 library;
 
+import 'dart:math' as math;
+
 import 'actions.dart';
 import 'geometry.dart';
 import 'rng.dart';
@@ -11,10 +13,8 @@ import 'rules.dart';
 
 class GameConfig {
   GameConfig({required this.seed, required this.names});
-  factory GameConfig.fromJson(Map<String, dynamic> j) => GameConfig(
-        seed: (j['seed'] as num).toInt(),
-        names: [for (final n in j['names'] as List<dynamic>) n as String],
-      );
+  factory GameConfig.fromJson(Map<String, dynamic> j) =>
+      GameConfig(seed: (j['seed'] as num).toInt(), names: [for (final n in j['names'] as List<dynamic>) n as String]);
 
   final int seed;
   final List<String> names;
@@ -76,10 +76,22 @@ class Announcement {
 
   /// The tiles it will hit (none for the Apocalypse, which hits buildings).
   List<Hex> get tiles => switch (kind) {
-        EventKind.flood => Rules.floodTiles(),
-        EventKind.volcano => Rules.volcanoTiles(crater!),
-        EventKind.apocalypse => const [],
-      };
+    EventKind.flood => Rules.floodTiles(),
+    EventKind.volcano => Rules.volcanoTiles(crater!),
+    EventKind.apocalypse => const [],
+  };
+}
+
+/// A coastal side where ships dock. [resource] is null for a general (3:1) harbour.
+class Harbour {
+  const Harbour(this.side, this.resource);
+  final Edge side;
+  final Resource? resource;
+
+  int get rate => resource == null ? Rules.harbourRate : Rules.specialHarbourRate;
+
+  /// The land tile it belongs to.
+  Hex land(Map<Hex, Tile> tiles) => tiles.containsKey(side.a) ? side.a : side.b;
 }
 
 class Offer {
@@ -104,6 +116,7 @@ class Game {
       players.add(PlayerState(name));
     }
     _makeIsland();
+    _makeHarbours();
     log.add('A new island rises from the sea. ${players[0].name} places first.');
   }
 
@@ -122,6 +135,7 @@ class Game {
   final Map<Hex, Tile> tiles = {};
   final Map<Vertex, Building> buildings = {};
   final Map<Edge, int> tunnels = {};
+  final List<Harbour> harbours = [];
   final List<PlayerState> players = [];
   final List<String> log = [];
   final List<Action> history = [];
@@ -160,10 +174,7 @@ class Game {
     return offer?.to ?? current;
   }
 
-  List<int> get setupOrder => [
-        for (var i = 0; i < playerCount; i++) i,
-        for (var i = playerCount - 1; i >= 0; i--) i,
-      ];
+  List<int> get setupOrder => [for (var i = 0; i < playerCount; i++) i, for (var i = playerCount - 1; i >= 0; i--) i];
 
   // ---- Queries ------------------------------------------------------------------------------
 
@@ -186,7 +197,10 @@ class Game {
   bool touchesOwnTunnel(Vertex v, int p) => v.edges.any((e) => tunnels[e] == p);
 
   /// Where [p] may build a Bunker now (ignoring cost).
-  List<Vertex> bunkerSpots(int p) => [for (final v in allVertices) if (spotFree(v) && touchesOwnTunnel(v, p)) v];
+  List<Vertex> bunkerSpots(int p) => [
+    for (final v in allVertices)
+      if (spotFree(v) && touchesOwnTunnel(v, p)) v,
+  ];
 
   /// A Tunnel must continue [p]'s network: from their building, or from their Tunnel
   /// through a corner no rival building blocks.
@@ -200,14 +214,35 @@ class Game {
     return false;
   }
 
-  List<Edge> tunnelSpots(int p) =>
-      [for (final e in allEdges) if (!tunnels.containsKey(e) && tunnelConnects(e, p)) e];
+  List<Edge> tunnelSpots(int p) => [
+    for (final e in allEdges)
+      if (!tunnels.containsKey(e) && tunnelConnects(e, p)) e,
+  ];
 
-  /// Tiles [at]'s Stronghold could send an Expedition to this round.
+  /// The resource tiles around [at] that its Stronghold can send an Expedition to.
   List<Hex> expeditionTiles(Vertex at) => [
-        for (final h in at.hexes)
-          if (tiles[h] case final t? when t.terrain.resource != null && t.multiplier(round) > 0) h,
-      ];
+    for (final h in at.hexes)
+      if (tiles[h]?.terrain.resource != null) h,
+  ];
+
+  /// What an Expedition to [tile] brings back this round: the tile's current output
+  /// (nothing while a disaster stops it, double while it is rich).
+  int expeditionYield(Hex tile) => tiles[tile]?.terrain.resource == null ? 0 : tiles[tile]!.multiplier(round);
+
+  /// The harbours [p] can use: those with one of [p]'s buildings on a corner.
+  List<Harbour> harboursOf(int p) => [
+    for (final h in harbours)
+      if (h.side.ends.any((v) => buildings[v]?.owner == p)) h,
+  ];
+
+  /// How many of [r] [p] pays the bank for 1 of another resource.
+  int tradeRate(int p, Resource r) {
+    var rate = Rules.bankRate;
+    for (final h in harboursOf(p)) {
+      if (h.resource == null || h.resource == r) rate = math.min(rate, h.rate);
+    }
+    return rate;
+  }
 
   // ---- Validation ---------------------------------------------------------------------------
 
@@ -255,7 +290,6 @@ class Game {
         if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
           return 'Pick a resource tile next to the Stronghold.';
         }
-        if (tiles[tile]!.multiplier(round) == 0) return 'That tile produces nothing this round.';
         return null;
       case BuildTunnel(:final at):
         if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
@@ -274,7 +308,8 @@ class Game {
         return _afford(hand, BuildKind.stronghold);
       case BankTrade(:final give, :final get):
         if (give == get) return 'Trade for a different resource.';
-        if (hand[give] < Rules.bankRate) return 'The bank takes ${Rules.bankRate} ${give.label}.';
+        final rate = tradeRate(p, give);
+        if (hand[give] < rate) return 'The bank takes $rate ${give.label}.';
         return null;
       case OfferTrade(:final to, :final give, :final get):
         if (to == p || to < 0 || to >= playerCount) return 'Offer to another player.';
@@ -341,9 +376,14 @@ class Game {
         _roll();
       case Expedition(:final at, :final tile):
         final r = tiles[tile]!.terrain.resource!;
-        me.hand[r] = me.hand[r] + 1;
+        final n = expeditionYield(tile);
+        me.hand[r] = me.hand[r] + n;
         expeditionsUsed.add(at);
-        log.add('${me.name}\'s Expedition brings back 1 ${r.label}.');
+        log.add(
+          n == 0
+              ? '${me.name}\'s Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
+              : '${me.name}\'s Expedition brings back $n ${r.label}.',
+        );
       case BuildTunnel(:final at):
         me.hand.subtract(Rules.cost(BuildKind.tunnel));
         tunnels[at] = p;
@@ -359,9 +399,13 @@ class Game {
         log.add('${me.name} raises a Stronghold.');
         _checkWin(p);
       case BankTrade(:final give, :final get):
-        me.hand[give] = me.hand[give] - Rules.bankRate;
+        final rate = tradeRate(p, give);
+        me.hand[give] = me.hand[give] - rate;
         me.hand[get] = me.hand[get] + 1;
-        log.add('${me.name} trades ${Rules.bankRate} ${give.label} with the bank for 1 ${get.label}.');
+        log.add(
+          '${me.name} trades $rate ${give.label} for 1 ${get.label}'
+          '${rate < Rules.bankRate ? ' at a harbour' : ' with the bank'}.',
+        );
       case OfferTrade(:final to, :final give, :final get):
         offer = Offer(p, to, give.copy(), get.copy());
         log.add('${me.name} offers ${players[to].name} $give for $get.');
@@ -449,10 +493,7 @@ class Game {
   }
 
   void _announce(int strikeRound) {
-    final chance = Rules.apocalypseChance(
-      eventsSinceApocalypse: eventsSinceApocalypse,
-      hadApocalypse: hadApocalypse,
-    );
+    final chance = Rules.apocalypseChance(eventsSinceApocalypse: eventsSinceApocalypse, hadApocalypse: hadApocalypse);
     final EventKind kind;
     if (_rng.nextInt(100) < chance) {
       kind = EventKind.apocalypse;
@@ -463,9 +504,15 @@ class Game {
     next = Announcement(kind, strikeRound, crater: crater);
     log.add(switch (kind) {
       EventKind.flood => 'Warning: next round a Flood will cover the whole coast.',
-      EventKind.volcano => 'Warning: next round a Volcano erupts on the ${tiles[crater]!.terrain.label} at $crater.',
+      EventKind.volcano => 'Warning: next round a Volcano erupts on the ${_place(crater!)}.',
       EventKind.apocalypse => 'Warning: the APOCALYPSE strikes next round. Only Strongholds and Homes will stand.',
     });
+  }
+
+  /// A tile's name as players see it, like "Forest 8" or "Desert".
+  String _place(Hex h) {
+    final t = tiles[h]!;
+    return t.number == null ? t.terrain.label : '${t.terrain.label} ${t.number}';
   }
 
   Hex _pickCrater() {
@@ -507,34 +554,73 @@ class Game {
       if (t == null || r == null) continue;
       t.effect = TileEffect(e.kind, effects[r]!, round);
     }
-    log.add(e.kind == EventKind.flood
-        ? 'The Flood strikes the whole coast.'
-        : 'The Volcano erupts at ${e.crater}, burying the tiles around it.');
+    log.add(
+      e.kind == EventKind.flood
+          ? 'The Flood strikes the whole coast.'
+          : 'The Volcano erupts on the ${_place(e.crater!)}, burying the tiles around it.',
+    );
   }
 
   // ---- The island ---------------------------------------------------------------------------
 
+  /// The 30 sea sides of the coast, in order around the island.
+  List<Edge> get coastSides {
+    final sides = [
+      for (final t in tiles.keys)
+        for (final e in t.sides)
+          if (!tiles.containsKey(e.a) || !tiles.containsKey(e.b)) e,
+    ];
+    double angle(Edge e) {
+      final x = math.sqrt(3) * (e.a.q + e.b.q + (e.a.r + e.b.r) / 2), y = 1.5 * (e.a.r + e.b.r);
+      return math.atan2(y, x);
+    }
+
+    return sides..sort((x, y) => angle(x).compareTo(angle(y)));
+  }
+
+  /// 9 harbours spread evenly round the coast, their kinds shuffled.
+  void _makeHarbours() {
+    final kinds = <Resource?>[for (var i = 0; i < Rules.generalHarbours; i++) null, ...Resource.values];
+    _rng.shuffle(kinds);
+    final sides = coastSides;
+    var at = 0;
+    for (var i = 0; i < kinds.length; i++) {
+      harbours.add(Harbour(sides[at % sides.length], kinds[i]));
+      at += Rules.harbourGaps[i % Rules.harbourGaps.length];
+    }
+  }
+
   void _makeIsland() {
     final land = Hex.disc(Rules.islandRadius);
-    final coast = [for (final h in land) if (h.ring == Rules.islandRadius) h];
+    final coast = [
+      for (final h in land)
+        if (h.ring == Rules.islandRadius) h,
+    ];
     // Fishing grounds are always on the coast.
     _rng.shuffle(coast);
     final fishCount = Rules.terrainCounts[Terrain.fishery]!;
     final terrainOf = <Hex, Terrain>{for (final h in coast.take(fishCount)) h: Terrain.fishery};
-    final rest = [for (final h in land) if (!terrainOf.containsKey(h)) h];
+    final rest = [
+      for (final h in land)
+        if (!terrainOf.containsKey(h)) h,
+    ];
     final bag = [
       for (final e in Rules.terrainCounts.entries)
-        if (e.key != Terrain.fishery) for (var i = 0; i < e.value; i++) e.key,
+        if (e.key != Terrain.fishery)
+          for (var i = 0; i < e.value; i++) e.key,
     ];
     _rng.shuffle(bag);
     for (var i = 0; i < rest.length; i++) {
       terrainOf[rest[i]] = bag[i];
     }
     // Numbers: the busiest ones (6 and 8) are never next to each other.
-    final producing = [for (final h in land) if (terrainOf[h] != Terrain.desert) h];
+    final producing = [
+      for (final h in land)
+        if (terrainOf[h] != Terrain.desert) h,
+    ];
     final nums = [...Rules.numbers];
     final numberOf = <Hex, int>{};
-    for (var tries = 0;; tries++) {
+    for (var tries = 0; ; tries++) {
       _rng.shuffle(nums);
       numberOf
         ..clear()

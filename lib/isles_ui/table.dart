@@ -1,0 +1,160 @@
+/// The table for one match on one device: the rules engine, which seats are bots,
+/// and whose eyes are on the screen (pass & play hides hands between players).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../isles/isles.dart';
+
+enum Seat { human, bot }
+
+/// What a tap on the board does.
+enum Tool { none, tunnel, bunker, stronghold, expedition }
+
+class TableState {
+  const TableState({required this.version, this.tool = Tool.none, this.message});
+
+  /// Goes up with every change, so screens know to redraw.
+  final int version;
+  final Tool tool;
+
+  /// Why the last move was refused, shown once.
+  final String? message;
+}
+
+/// A saved match: everything needed to rebuild it exactly.
+class SavedTable {
+  const SavedTable(this.config, this.seats, this.actions);
+
+  static SavedTable? tryParse(String text) {
+    if (text.isEmpty) return null;
+    try {
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      if (j['v'] != 1) return null;
+      final saved = SavedTable(
+        GameConfig.fromJson((j['config'] as Map).cast<String, dynamic>()),
+        [for (final s in j['seats'] as List<dynamic>) Seat.values.byName(s as String)],
+        [for (final a in j['actions'] as List<dynamic>) Action.fromJson((a as Map).cast<String, dynamic>())],
+      );
+      Game.replay(saved.config, saved.actions); // still valid under today's rules?
+      return saved;
+    } on Object {
+      return null;
+    }
+  }
+
+  final GameConfig config;
+  final List<Seat> seats;
+  final List<Action> actions;
+
+  String encode() => jsonEncode({
+    'v': 1,
+    'config': config.toJson(),
+    'seats': [for (final s in seats) s.name],
+    'actions': [for (final a in actions) a.toJson()],
+  });
+}
+
+class TableCubit extends Cubit<TableState> {
+  TableCubit({
+    required GameConfig config,
+    required this.seats,
+    List<Action> actions = const [],
+    this.botDelay = const Duration(milliseconds: 700),
+    this.onSave,
+    int autoplay = 0,
+  }) : game = Game.replay(config, actions),
+       super(const TableState(version: 0)) {
+    // For testing: let bots play every seat for a while first.
+    for (var i = 0; i < autoplay && !game.isOver; i++) {
+      game.apply((_helpers[game.actor] ??= Bot(game.actor)).decide(game));
+    }
+    if (humans.length == 1) viewer = humans.single;
+    _afterChange();
+  }
+
+  final Game game;
+  final List<Seat> seats;
+  Duration botDelay;
+
+  /// Called with the match as JSON after every move (and with '' once it is over).
+  final void Function(String json)? onSave;
+
+  late final Map<int, Bot> _bots = {
+    for (var i = 0; i < seats.length; i++)
+      if (seats[i] == Seat.bot) i: Bot(i),
+  };
+  final Map<int, Bot> _helpers = {};
+  Timer? _botTimer;
+
+  List<int> get humans => [
+    for (var i = 0; i < seats.length; i++)
+      if (seats[i] == Seat.human) i,
+  ];
+  bool isBot(int p) => seats[p] == Seat.bot;
+
+  /// More than one person shares the device, so hands are hidden between them.
+  bool get shared => humans.length > 1;
+
+  /// The human currently holding the device.
+  int? viewer;
+
+  /// The device must be handed to the human whose move it is before they can see anything private.
+  bool get mustPass => shared && !game.isOver && !isBot(game.actor) && viewer != game.actor;
+
+  /// Whose hand and buttons the screen shows: the human to act, once they hold the device.
+  /// In a solo game it is always that one human; at the end everyone's hand is open.
+  int? get me {
+    if (!shared) return viewer;
+    if (mustPass) return null;
+    return isBot(game.actor) ? null : game.actor;
+  }
+
+  /// True when [me] may act now.
+  bool get myMove => me != null && me == game.actor && !game.isOver;
+
+  void takeDevice() {
+    viewer = game.actor;
+    _emit();
+  }
+
+  void setTool(Tool t) => emit(TableState(version: state.version, tool: state.tool == t ? Tool.none : t));
+
+  /// Plays [a] for the human on the device; returns why it was refused, if it was.
+  String? act(Action a) {
+    final error = game.validate(a);
+    if (error != null) {
+      emit(TableState(version: state.version + 1, tool: state.tool, message: error));
+      return error;
+    }
+    game.apply(a);
+    _afterChange();
+    return null;
+  }
+
+  void _afterChange() {
+    onSave?.call(game.isOver ? '' : SavedTable(game.config, seats, game.history).encode());
+    _botTimer?.cancel();
+    if (!game.isOver && isBot(game.actor)) _botTimer = Timer(botDelay, _botMove);
+    _emit();
+  }
+
+  void _botMove() {
+    if (isClosed || game.isOver || !isBot(game.actor)) return;
+    game.apply(_bots[game.actor]!.decide(game));
+    _afterChange();
+  }
+
+  void _emit() {
+    if (!isClosed) emit(TableState(version: state.version + 1));
+  }
+
+  @override
+  Future<void> close() {
+    _botTimer?.cancel();
+    return super.close();
+  }
+}

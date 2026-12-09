@@ -24,7 +24,11 @@ sealed class Action {
       'buildTunnel' => BuildTunnel(p, e()),
       'buildBunker' => BuildBunker(p, v()),
       'buildStronghold' => BuildStronghold(p, v()),
-      'bankTrade' => BankTrade(p, Resource.values.byName(j['give'] as String), Resource.values.byName(j['get'] as String)),
+      'bankTrade' => BankTrade(
+        p,
+        Resource.values.byName(j['give'] as String),
+        Resource.values.byName(j['get'] as String),
+      ),
       'offerTrade' => OfferTrade(p, (j['to'] as num).toInt(), bag('give'), bag('get')),
       'answerOffer' => AnswerOffer(p, accept: j['accept'] as bool),
       'cancelOffer' => CancelOffer(p),
@@ -125,8 +129,13 @@ class OfferTrade extends Action {
   @override
   String get type => 'offerTrade';
   @override
-  Map<String, Object?> toJson() =>
-      {'type': type, 'player': player, 'to': to, 'give': give.toJson(), 'get': get.toJson()};
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'player': player,
+    'to': to,
+    'give': give.toJson(),
+    'get': get.toJson(),
+  };
 }
 
 /// The player an offer was made to accepts or declines it.

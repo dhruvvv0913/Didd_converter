@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart' hide Action;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stormbound_client/isles/isles.dart';
+import 'package:stormbound_client/isles_ui/start_screen.dart';
+import 'package:stormbound_client/isles_ui/table.dart';
+import 'package:stormbound_client/isles_ui/table_screen.dart';
+
+GameConfig config(int n) => GameConfig(seed: 3, names: [for (var i = 0; i < n; i++) 'P$i']);
+
+/// Plays the human on the device with a bot's choice of move.
+void humanMove(TableCubit t) => t.act(Bot(t.game.actor).decide(t.game));
+
+void main() {
+  testWidgets('pass & play hides hands until the right person takes the device', (tester) async {
+    final t = TableCubit(
+      config: config(4),
+      seats: [Seat.human, Seat.human, Seat.bot, Seat.bot],
+      botDelay: Duration.zero,
+    );
+    expect(t.mustPass, isTrue);
+    expect(t.me, isNull);
+    t.takeDevice();
+    expect(t.me, 0);
+    humanMove(t); // Bunker
+    expect(t.mustPass, isFalse, reason: 'the same player places the Tunnel');
+    humanMove(t); // Tunnel
+    expect(t.game.actor, 1);
+    expect(t.mustPass, isTrue);
+    expect(t.me, isNull);
+    t.takeDevice();
+    humanMove(t);
+    humanMove(t);
+    // Bots place their Bunkers on their own, then it is P1's turn again, who still holds the device.
+    for (var i = 0; i < 8 && t.game.actor != 1; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(t.game.actor, 1);
+    expect(t.mustPass, isFalse);
+    await t.close();
+  });
+
+  testWidgets('a solo player never has to pass the device', (tester) async {
+    final t = TableCubit(config: config(3), seats: [Seat.bot, Seat.human, Seat.bot], botDelay: Duration.zero);
+    expect(t.mustPass, isFalse);
+    expect(t.me, 1);
+    expect(t.myMove, isFalse);
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(t.myMove, isTrue, reason: 'the bot placed its Bunker and Tunnel');
+    await t.close();
+  });
+
+  test('a saved match comes back exactly', () async {
+    var json = '';
+    final t = TableCubit(
+      config: config(3),
+      seats: [Seat.human, Seat.bot, Seat.bot],
+      autoplay: 90,
+      onSave: (s) => json = s,
+    );
+    final saved = SavedTable.tryParse(json)!;
+    expect(saved.seats, [Seat.human, Seat.bot, Seat.bot]);
+    final again = Game.replay(saved.config, saved.actions);
+    expect(again.log, t.game.log);
+    expect(
+      SavedTable.tryParse(
+        '{"v":1,"config":{"seed":1,"names":["a","b","c"]},"seats":[],"actions":[{"type":"roll","player":0}]}',
+      ),
+      isNull,
+      reason: 'a save that no longer replays is dropped',
+    );
+    await t.close();
+  });
+
+  testWidgets('the screens draw', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: IslesHomeScreen()));
+    expect(find.text('Pass & play'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TableScreen(
+          config: config(4),
+          seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot],
+          autoplay: 150,
+          save: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('Round'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox()); // stop the bot timer
+  });
+}

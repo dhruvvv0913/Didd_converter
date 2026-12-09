@@ -22,11 +22,14 @@ class Bot {
     // Expeditions: one free resource from each Stronghold.
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
       if (b.owner != seat || !b.stronghold || g.expeditionsUsed.contains(v)) continue;
-      final options = g.expeditionTiles(v);
+      final options = [
+        for (final h in g.expeditionTiles(v))
+          if (g.expeditionYield(h) > 0) h,
+      ];
       if (options.isEmpty) continue;
       final need = _need(g);
-      options.sort((x, y) => _wish(g, need, g.tiles[y]!.terrain.resource!)
-          .compareTo(_wish(g, need, g.tiles[x]!.terrain.resource!)));
+      int score(Hex h) => g.expeditionYield(h) * 100 + _wish(g, need, g.tiles[h]!.terrain.resource!);
+      options.sort((x, y) => score(y).compareTo(score(x)));
       return Expedition(seat, v, options.first);
     }
 
@@ -34,7 +37,10 @@ class Bot {
 
     // Strongholds first: they survive the Apocalypse.
     if (g.strongholds(seat) < Rules.maxStrongholds && hand.covers(Rules.cost(BuildKind.stronghold))) {
-      final mine = [for (final e in g.buildings.entries) if (e.value.owner == seat && !e.value.stronghold) e.key];
+      final mine = [
+        for (final e in g.buildings.entries)
+          if (e.value.owner == seat && !e.value.stronghold) e.key,
+      ];
       if (mine.isNotEmpty) {
         mine.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
         return BuildStronghold(seat, mine.first);
@@ -64,9 +70,12 @@ class Bot {
         final cost = Rules.cost(target);
         final spare = [
           for (final r in Resource.values)
-            if (hand[r] - cost[r] >= Rules.bankRate) r,
+            if (hand[r] - cost[r] >= g.tradeRate(seat, r)) r,
         ]..sort((x, y) => (hand[y] - cost[y]).compareTo(hand[x] - cost[x]));
-        final missing = [for (final r in Resource.values) if (short[r] > 0) r];
+        final missing = [
+          for (final r in Resource.values)
+            if (short[r] > 0) r,
+        ];
         if (spare.isNotEmpty && missing.isNotEmpty) return BankTrade(seat, spare.first, missing.first);
       }
     }
@@ -78,20 +87,28 @@ class Bot {
   Action _setup(Game g) {
     final placed = g.setupBunker;
     if (placed == null) {
-      final spots = [for (final v in g.allVertices) if (g.spotFree(v)) v];
+      final spots = [
+        for (final v in g.allVertices)
+          if (g.spotFree(v)) v,
+      ];
       final have = {
         for (final e in g.buildings.entries)
-          if (e.value.owner == seat) for (final h in e.key.hexes) g.tiles[h]?.terrain.resource,
+          if (e.value.owner == seat)
+            for (final h in e.key.hexes) g.tiles[h]?.terrain.resource,
       };
       double score(Vertex v) {
         final fresh = {for (final h in v.hexes) g.tiles[h]?.terrain.resource}..removeAll(have);
-        return _value(g, v) + 1.5 * fresh.whereType<Resource>().length;
+        final harbour = g.harbours.any((h) => h.side.ends.contains(v));
+        return _value(g, v) + 1.5 * fresh.whereType<Resource>().length + (harbour ? 1 : 0);
       }
 
       spots.sort((x, y) => score(y).compareTo(score(x)));
       return PlaceBunker(seat, spots.first);
     }
-    final edges = [for (final e in placed.edges) if (g.edgeOnIsland(e) && !g.tunnels.containsKey(e)) e];
+    final edges = [
+      for (final e in placed.edges)
+        if (g.edgeOnIsland(e) && !g.tunnels.containsKey(e)) e,
+    ];
     return PlaceTunnel(seat, _bestTunnel(g, edges) ?? edges.first);
   }
 
