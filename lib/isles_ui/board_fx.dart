@@ -23,6 +23,7 @@ class BoardSnapshot {
       rolled = g.rolled,
       next = g.next,
       last = g.lastEvent,
+      offer = g.offer,
       over = g.phase == Phase.over;
 
   final Map<Vertex, (int, bool)> buildings;
@@ -33,6 +34,9 @@ class BoardSnapshot {
   final bool rolled;
   final Announcement? next;
   final bool over;
+
+  /// The trade on the table, to tell when a new offer or counter-offer is made.
+  final Offer? offer;
 
   /// The last disaster to strike, to tell when a new one does (an Apocalypse changes no tile).
   final Announcement? last;
@@ -71,6 +75,8 @@ class BoardSnapshot {
     };
     if (struck.contains(EventKind.flood) || struck.contains(EventKind.apocalypse)) cues.add(('isles_flood', 0));
     if (struck.contains(EventKind.volcano) || struck.contains(EventKind.apocalypse)) cues.add(('isles_volcano', 0));
+    if (g.offer != null && !identical(g.offer, offer)) cues.add(('offer', 0));
+    if (g.offer == null && offer != null && g.log.isNotEmpty && g.log.last.contains('accepts')) cues.add(('deal', 0));
     if (_apocalypseIn(g)) {
       cues
         ..add(('isles_thunder', 0))
