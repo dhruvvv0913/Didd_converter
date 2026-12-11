@@ -21,7 +21,8 @@ class BoardSnapshot {
       effects = {for (final t in g.tiles.values) t.hex: t.effect},
       turn = (g.round, g.current),
       rolled = g.rolled,
-      next = g.next;
+      next = g.next,
+      over = g.phase == Phase.over;
 
   final Map<Vertex, (int, bool)> buildings;
   final Map<Edge, int> tunnels;
@@ -30,6 +31,45 @@ class BoardSnapshot {
   final (int, int) turn;
   final bool rolled;
   final Announcement? next;
+  final bool over;
+
+  /// The sounds for going from [this] to [g]'s state: each a name in assets/sounds and a delay
+  /// in seconds, timed with the animations [changesTo] makes.
+  List<(String, double)> soundsTo(Game g) {
+    final cues = <(String, double)>[];
+    final built = g.buildings.entries.any((e) {
+      final before = buildings[e.key];
+      return before == null || (e.value.stronghold && !before.$2);
+    });
+    if (built || g.tunnels.keys.any((e) => !tunnels.containsKey(e))) cues.add(('isles_build', 0));
+    if (buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 0.3));
+    if (g.totem != totem && g.totem != null && totem != null) cues.add(('isles_build', 0.2));
+    final newRoll = g.rolled && (!rolled || turn != (g.round, g.current));
+    if (g.dice case (final a, final b) when newRoll) {
+      cues.add(('isles_dice', 0));
+      if (a + b == 7) {
+        cues.add(('isles_seven', 0.6));
+      } else if (g.tiles.values.any(
+        (t) =>
+            t.number == a + b &&
+            t.terrain.resource != null &&
+            t.multiplier(g.round) > 0 &&
+            t.hex.corners.any(g.buildings.containsKey),
+      )) {
+        cues.add(('isles_harvest', 0.7));
+      }
+    }
+    final struck = {
+      for (final t in g.tiles.values)
+        if (t.effect case final e? when !identical(e, effects[t.hex])) e.cause,
+    };
+    if (struck.contains(EventKind.flood) || struck.contains(EventKind.apocalypse)) cues.add(('isles_flood', 0));
+    if (struck.contains(EventKind.volcano) || struck.contains(EventKind.apocalypse)) cues.add(('isles_volcano', 0));
+    if (g.next != null && next == null) cues.add(('isles_thunder', 0.2));
+    if (g.phase == Phase.over && !over) cues.add(('win', 0.8));
+    if (g.phase == Phase.play && turn.$2 != g.current && !newRoll) cues.add(('isles_turn', struck.isEmpty ? 0 : 1.2));
+    return cues;
+  }
 
   /// The animations for going from [this] to [g]'s state, starting at [now] seconds.
   List<Fx> changesTo(Game g, double now) {
@@ -455,7 +495,10 @@ class FxPainter extends CustomPainter {
         Paint()
           ..blendMode = BlendMode.plus
           ..shader = RadialGradient(
-            colors: [const Color(0xFFFF9A3C).withValues(alpha: 0.16 * f), const Color(0x00FF9A3C)],
+            colors: [
+              const Color(0xFFFF9A3C).withValues(alpha: 0.16 * f),
+              const Color(0x00FF9A3C),
+            ],
           ).createShader(rect),
       );
     }
@@ -520,13 +563,19 @@ class FxPainter extends CustomPainter {
 
   /// Now and then the sky flickers white: lightning far off.
   void _lightning(Canvas c, Size size, double now) {
-    const period = 17.0;
-    final cycle = (now / period).floor();
-    final at = 4 + _hash(cycle + 3) * (period - 6);
-    final t = now - cycle * period - at;
+    final t = now - lightningAt(now);
     if (t < 0 || t > 0.45) return;
     final strength = (t < 0.08 ? 1 - t / 0.08 : 0) * 0.16 + (t > 0.16 && t < 0.45 ? (1 - (t - 0.16) / 0.29) : 0) * 0.12;
     c.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFDDE8FF).withValues(alpha: strength));
+  }
+
+  /// Seconds between lightning flashes, on average.
+  static const lightningPeriod = 17.0;
+
+  /// When the flash in the period that [now] falls in strikes (seconds on the board's clock).
+  static double lightningAt(double now) {
+    final cycle = (now / lightningPeriod).floor();
+    return cycle * lightningPeriod + 4 + _hash(cycle + 3) * (lightningPeriod - 6);
   }
 
   static double _hash(int i) {

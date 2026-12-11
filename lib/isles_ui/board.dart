@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../isles/isles.dart';
+import '../presentation/ui/sounds.dart';
 import 'art.dart';
 import 'board_fx.dart';
 import 'look.dart';
@@ -91,10 +92,16 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   /// Seconds since the board appeared: drives the animations over it.
   final _clock = ValueNotifier<double>(0);
   late final Ticker _ticker = createTicker((elapsed) {
+    final before = _clock.value;
     _clock.value = elapsed.inMicroseconds / 1e6;
     _fx.removeWhere((f) => f.done(_clock.value));
+    // thunder rolls in a moment after each flash of lightning
+    final bolt = FxPainter.lightningAt(_clock.value);
+    if (!_calm && before < bolt && _clock.value >= bolt) SoundFx.later('isles_thunder', 1.3, volume: 0.3);
   });
+  bool _calm = false;
   final List<Fx> _fx = [];
+
   /// The state last shown, taken when it is shown (the game is changed in place).
   late BoardSnapshot _seen;
 
@@ -102,6 +109,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
+    SoundFx.loop('isles_ambience', volume: 0.35);
     _art.addListener(_artChanged);
     _artChanged();
   }
@@ -116,7 +124,12 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void didUpdateWidget(IslesBoard old) {
     super.didUpdateWidget(old);
     if (old.version != widget.version || !identical(old.game, widget.game)) {
-      if (_art.ready && identical(old.game, widget.game)) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
+      if (identical(old.game, widget.game)) {
+        if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
+        for (final (name, delay) in _seen.soundsTo(widget.game)) {
+          SoundFx.later(name, delay);
+        }
+      }
       _seen = BoardSnapshot.of(widget.game);
     }
   }
@@ -124,6 +137,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   void dispose() {
     _art.removeListener(_artChanged);
+    SoundFx.stopLoop();
     _ticker.dispose();
     _clock.dispose();
     super.dispose();
@@ -132,7 +146,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final ready = _art.ready;
-    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final calm = _calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
@@ -578,10 +592,8 @@ class _ArtBoardPainter extends _BoardPainter {
     }
     // Pieces, nearest the camera last.
     final pieces = <(double, VoidCallback)>[
-      for (final MapEntry(key: e, value: p) in g.tunnels.entries)
-        (l.side(e).dy, () => _tunnelArt(canvas, e, p)),
-      for (final MapEntry(key: v, value: b) in g.buildings.entries)
-        (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
+      for (final MapEntry(key: e, value: p) in g.tunnels.entries) (l.side(e).dy, () => _tunnelArt(canvas, e, p)),
+      for (final MapEntry(key: v, value: b) in g.buildings.entries) (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
       if (g.totem case final h?) (l.onHex(h, -0.42, -0.28).dy, () => _totemArt(canvas, h)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     for (final (_, draw) in pieces) {
