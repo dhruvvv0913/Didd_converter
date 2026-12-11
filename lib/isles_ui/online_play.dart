@@ -148,14 +148,7 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Play online'), backgroundColor: Colors.transparent),
       extendBodyBehindAppBar: true,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Look.sea, Look.deepSea],
-          ),
-        ),
+      body: StormBackdrop(
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -165,12 +158,10 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
                 shrinkWrap: true,
                 children: [
                   if (problem != null)
-                    Card(
-                      color: Look.panel,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(problem!, style: const TextStyle(fontSize: 16)),
-                      ),
+                    Container(
+                      decoration: Look.card(),
+                      padding: const EdgeInsets.all(16),
+                      child: Text(problem!, style: const TextStyle(fontSize: 16)),
                     )
                   else if (!ready)
                     const Center(
@@ -183,6 +174,8 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Your name',
                         border: OutlineInputBorder(),
+                        filled: true,
+                        fillColor: Color(0xE6120E0B),
                         prefixIcon: Icon(Icons.person),
                       ),
                     ),
@@ -190,7 +183,8 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
                       FilledButton.icon(
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: Colors.amber.shade700,
+                          backgroundColor: Look.ember,
+                          foregroundColor: Look.panel,
                         ),
                         onPressed: busy != null ? null : () => _run('Rejoining…', () async => r.code),
                         icon: const Icon(Icons.replay),
@@ -239,6 +233,8 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
                                     labelText: 'Room code',
                                     counterText: '',
                                     border: OutlineInputBorder(),
+                                    filled: true,
+                                    fillColor: Color(0xE6120E0B),
                                   ),
                                 ),
                               ),
@@ -286,15 +282,23 @@ class _Section extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: Look.panel,
+  Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(top: 12),
+    decoration: Look.card(),
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          Text(
+            title,
+            style: const TextStyle(
+              fontFamily: 'Cinzel',
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: Look.parchment,
+            ),
+          ),
           Text(text, style: const TextStyle(color: Colors.white60)),
           const SizedBox(height: 12),
           child,
@@ -430,14 +434,7 @@ class _RoomScreenState extends State<RoomScreen> {
         backgroundColor: Colors.transparent,
       ),
       extendBodyBehindAppBar: true,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Look.sea, Look.deepSea],
-          ),
-        ),
+      body: StormBackdrop(
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -447,16 +444,19 @@ class _RoomScreenState extends State<RoomScreen> {
                 shrinkWrap: true,
                 children: [
                   if (room.isPrivate) ...[
-                    const Text(
-                      'Room code',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white60),
-                    ),
+                    const Text('ROOM CODE', textAlign: TextAlign.center, style: Look.label),
                     SelectableText(
                       room.code,
                       key: const Key('roomCode'),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: 8),
+                      style: const TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontSize: 46,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 8,
+                        color: Look.parchment,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 12)],
+                      ),
                     ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -491,8 +491,8 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
                   const SizedBox(height: 16),
-                  Card(
-                    color: Look.panel,
+                  Container(
+                    decoration: Look.card(),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(
@@ -501,14 +501,22 @@ class _RoomScreenState extends State<RoomScreen> {
                             if (i < room.seats.length)
                               ListTile(
                                 dense: true,
-                                leading: CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: Look.player(i),
-                                  child: Icon(room.seats[i].bot ? Icons.smart_toy : Icons.person, size: 16),
-                                ),
-                                title: Text(
-                                  '${room.seats[i].name}${room.seats[i].uid == service.uid ? ' (you)' : ''}',
-                                  style: const TextStyle(fontSize: 16),
+                                leading: Sigil(i, room.seats[i].name, size: 32),
+                                title: Row(
+                                  children: [
+                                    if (room.seats[i].bot)
+                                      const Padding(
+                                        padding: EdgeInsets.only(right: 6),
+                                        child: Icon(Icons.smart_toy, size: 16, color: Colors.white54),
+                                      ),
+                                    Flexible(
+                                      child: Text(
+                                        '${room.seats[i].name}${room.seats[i].uid == service.uid ? ' (you)' : ''}',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 16),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 subtitle: !room.seats[i].bot && room.seats[i].uid == room.host && room.isPrivate
                                     ? const Text('Host')
@@ -524,7 +532,14 @@ class _RoomScreenState extends State<RoomScreen> {
                             else
                               ListTile(
                                 dense: true,
-                                leading: const CircleAvatar(radius: 14, backgroundColor: Colors.white10),
+                                leading: Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Look.bronzeDark, width: 1.5),
+                                  ),
+                                ),
                                 title: Text(
                                   i < Rules.minPlayers ? 'Waiting for a player…' : 'Open seat (optional)',
                                   style: const TextStyle(color: Colors.white38),

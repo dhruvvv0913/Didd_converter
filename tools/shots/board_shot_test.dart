@@ -4,6 +4,7 @@
 //
 // Writes tools/art/out/shots/*.png (git-ignored). Not part of the test suite.
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Action;
@@ -14,9 +15,12 @@ import 'package:stormbound_client/core/app.dart';
 import 'package:stormbound_client/isles/isles.dart';
 import 'package:stormbound_client/isles_ui/art.dart';
 import 'package:stormbound_client/isles_ui/board.dart';
+import 'package:stormbound_client/isles_ui/online_play.dart';
 import 'package:stormbound_client/isles_ui/start_screen.dart';
 import 'package:stormbound_client/isles_ui/table.dart';
 import 'package:stormbound_client/isles_ui/table_screen.dart';
+import 'package:stormbound_client/online/online_service.dart';
+import 'package:stormbound_client/online/store.dart';
 
 Future<void> loadFont(String family, List<String> files) async {
   final loader = FontLoader(family);
@@ -95,7 +99,10 @@ Future<void> shootFx(WidgetTester tester, String name, Game g, Action act, List<
     debugShowCheckedModeBanner: false,
     home: RepaintBoundary(
       key: key,
-      child: ColoredBox(color: Colors.black, child: IslesBoard(game: g, version: version)),
+      child: ColoredBox(
+        color: Colors.black,
+        child: IslesBoard(game: g, version: version),
+      ),
     ),
   );
   await tester.pumpWidget(board(1));
@@ -153,11 +160,7 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: stormboundTheme(),
-          home: const IslesHomeScreen(),
-        ),
+        MaterialApp(debugShowCheckedModeBanner: false, theme: stormboundTheme(), home: const IslesHomeScreen()),
       );
       final ctx = tester.element(find.byType(IslesHomeScreen));
       await tester.runAsync(() => precacheImage(const AssetImage('assets/isles/board/title.webp'), ctx));
@@ -187,6 +190,41 @@ void main() {
         save: false,
       ),
     );
+    // online: the start, then a private room with friends in it
+    final store = MemoryRoomStore();
+    OnlineService device(String uid) =>
+        OnlineService(store.as(uid), clock: () => 1000000, random: math.Random(uid.hashCode));
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await shootWidget(
+      tester,
+      'online_home',
+      const Size(1600, 1000),
+      OnlinePlayScreen(service: device('me')),
+      then: settle,
+    );
+    await shootWidget(
+      tester,
+      'online_room',
+      const Size(1600, 1000),
+      OnlinePlayScreen(service: device('host')),
+      then: () async {
+        await settle();
+        await tester.enterText(find.byType(TextField).first, 'Asha');
+        await tester.tap(find.byKey(const Key('createRoom')));
+        await settle();
+        final code = tester.widget<SelectableText>(find.byKey(const Key('roomCode'))).data!;
+        await tester.runAsync(() async => device('ben').joinRoom(code, 'Ben'));
+        await settle();
+        await tester.tap(find.byKey(const Key('addBot')));
+        await settle();
+      },
+    );
     // the market, on the first human's turn after a roll
     final config = GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']);
     final probe = Game(config);
@@ -200,7 +238,12 @@ void main() {
       tester,
       'market',
       const Size(1600, 1000),
-      TableScreen(config: config, seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot], autoplay: moves, save: false),
+      TableScreen(
+        config: config,
+        seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot],
+        autoplay: moves,
+        save: false,
+      ),
       then: () => tester.tap(find.text('Trade')),
     );
     // an offer from Ana to Bo, both at this device: Bo takes it and opens the counter-offer
@@ -282,7 +325,12 @@ void main() {
       'setup_targets',
       setup,
       const Size(1400, 900),
-      targets: BoardTargets(corners: {for (final v in setup.allVertices) if (setup.spotFree(v)) v}),
+      targets: BoardTargets(
+        corners: {
+          for (final v in setup.allVertices)
+            if (setup.spotFree(v)) v,
+        },
+      ),
     );
   });
 }

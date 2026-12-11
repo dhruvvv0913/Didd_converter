@@ -105,6 +105,37 @@ abstract final class Look {
 }
 
 /// A resource's rendered picture, or its plain icon until the art has loaded.
+/// The stormy title art, dimmed, behind a screen's own content.
+class StormBackdrop extends StatelessWidget {
+  const StormBackdrop({super.key, required this.child, this.dim = 0.62});
+  final Widget child;
+  final double dim;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(color: Look.deepSea),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/isles/board/title.webp', fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Look.deepSea.withValues(alpha: dim),
+                Look.deepSea.withValues(alpha: dim + (1 - dim) * 0.6),
+              ],
+            ),
+          ),
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
 /// A player's seal: their colour in a bronze ring, their initial cut in it.
 class Sigil extends StatelessWidget {
   const Sigil(this.player, this.name, {super.key, this.size = 72});
