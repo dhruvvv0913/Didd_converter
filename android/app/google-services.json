@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "324927672669",
+    "project_id": "storm-island-71f3e",
+    "storage_bucket": "storm-island-71f3e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:324927672669:android:e99fbc37688f333aff18b4",
+        "android_client_info": {
+          "package_name": "com.stormbound.isles"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDg4nIAVCfbWaBIytnuYk5ip_9UtfqFMnY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
