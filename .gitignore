@@ -26,3 +26,12 @@ Thumbs.db
 
 # Local helper programs (cloudflared for play.bat -Internet)
 tools/bin/
+
+# Blender art pipeline: downloaded textures/skies and scratch renders (only final art is committed)
+tools/art/cache/
+tools/art/out/
+
+# Research notes and reports (local only)
+research_notes/
+reports/
+__pycache__/
