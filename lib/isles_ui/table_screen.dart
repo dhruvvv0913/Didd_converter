@@ -789,104 +789,209 @@ class _TradeDialogState extends State<_TradeDialog> {
 
   Game get g => widget.t.game;
 
+  static const _heading = TextStyle(
+    fontFamily: 'Cinzel',
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
+    color: Look.parchment,
+  );
+  static const _note = TextStyle(color: Colors.white54, fontSize: 12);
+
   @override
   Widget build(BuildContext context) {
     final me = widget.me;
     final hand = g.players[me].hand;
-    Widget pick(Resource r, bool selected, bool enabled, VoidCallback onTap, String label) => ChoiceChip(
-      selected: selected,
-      onSelected: enabled ? (_) => setState(onTap) : null,
-      avatar: ResourceIcon(r, size: 16),
-      label: Text(label),
-    );
-    return AlertDialog(
-      title: const Text('Trade'),
-      content: SizedBox(
-        width: 460,
+    final canBank = give != null && get != null && give != get;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 520),
+        decoration: Look.card(radius: 16),
         child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('With the bank', style: TextStyle(fontWeight: FontWeight.w700)),
-              const Text(
-                'Harbours you have a building on give a better rate.',
-                style: TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              const Text('Give'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              Row(
                 children: [
-                  for (final r in Resource.values)
-                    pick(
-                      r,
-                      give == r,
-                      hand[r] >= g.tradeRate(me, r),
-                      () => give = r,
-                      '${g.tradeRate(me, r)} ${r.label}',
+                  const Expanded(child: Text('THE MARKET', style: Look.label)),
+                  IconButton(
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  const Text('Your hand', style: _note),
+                  const SizedBox(width: 10),
+                  Expanded(child: BagChips(hand)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text('With the bank', style: _heading),
+              const Text('Harbours you have a building on give a better rate.', style: _note),
+              const SizedBox(height: 10),
+              _row('Give', [
+                for (final r in Resource.values)
+                  _ResourceCard(
+                    r,
+                    badge: '${g.tradeRate(me, r)}:1',
+                    selected: give == r,
+                    enabled: hand[r] >= g.tradeRate(me, r),
+                    onTap: () => setState(() => give = r),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              _row('Get', [
+                for (final r in Resource.values)
+                  _ResourceCard(r, selected: get == r, enabled: r != give, onTap: () => setState(() => get = r)),
+              ]),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (canBank) ...[
+                    Text('${g.tradeRate(me, give!)}', style: _heading),
+                    const SizedBox(width: 4),
+                    ResourceIcon(give!, size: 22),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Icon(Icons.arrow_forward, size: 18, color: Look.bronze),
                     ),
+                    const Text('1', style: _heading),
+                    const SizedBox(width: 4),
+                    ResourceIcon(get!, size: 22),
+                  ] else
+                    const Text('Pick what to give and what to get.', style: _note),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: canBank
+                        ? () {
+                            if (widget.t.act(BankTrade(me, give!, get!)) == null) setState(() => give = get = null);
+                          }
+                        : null,
+                    child: const Text('Trade with the bank'),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              const Text('Get'),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Divider(color: Look.bronzeDark, height: 1),
+              ),
+              const Text('Offer to a player', style: _heading),
+              const SizedBox(height: 10),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  for (final r in Resource.values) pick(r, get == r, r != give, () => get = r, '1 ${r.label}'),
+                  for (var i = 0; i < g.playerCount; i++)
+                    if (i != me) _playerChoice(i),
                 ],
               ),
+              const SizedBox(height: 12),
+              const Text('You give', style: _note),
+              BagPicker(value: offer, max: hand, onChanged: (b) => setState(() => offer = b)),
               const SizedBox(height: 8),
+              const Text('You get', style: _note),
+              BagPicker(value: ask, onChanged: (b) => setState(() => ask = b)),
+              const SizedBox(height: 14),
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
-                  onPressed: give != null && get != null && give != get
-                      ? () {
-                          if (widget.t.act(BankTrade(me, give!, get!)) == null) setState(() => give = get = null);
-                        }
-                      : null,
-                  child: const Text('Trade with the bank'),
+                  onPressed: offer.isEmpty && ask.isEmpty
+                      ? null
+                      : () {
+                          if (widget.t.act(OfferTrade(me, to, offer, ask)) == null) Navigator.pop(context);
+                        },
+                  child: Text('Offer to ${g.players[to].name}'),
                 ),
               ),
-              const Divider(height: 28),
-              const Text('Offer to a player', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (var i = 0; i < g.playerCount; i++)
-                    if (i != me)
-                      ChoiceChip(
-                        selected: to == i,
-                        onSelected: (_) => setState(() => to = i),
-                        avatar: CircleAvatar(backgroundColor: Look.player(i), radius: 6),
-                        label: Text('${g.players[i].name} (${g.players[i].hand.total} cards)'),
-                      ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text('You give'),
-              BagPicker(value: offer, max: hand, onChanged: (b) => setState(() => offer = b)),
-              const SizedBox(height: 8),
-              const Text('You get'),
-              BagPicker(value: ask, onChanged: (b) => setState(() => ask = b)),
             ],
           ),
         ),
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
-        FilledButton(
-          onPressed: offer.isEmpty && ask.isEmpty
-              ? null
-              : () {
-                  if (widget.t.act(OfferTrade(me, to, offer, ask)) == null) Navigator.pop(context);
-                },
-          child: Text('Offer to ${g.players[to].name}'),
+    );
+  }
+
+  Widget _row(String label, List<Widget> cards) => Row(
+    children: [
+      SizedBox(width: 40, child: Text(label, style: _note)),
+      Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: cards)),
+    ],
+  );
+
+  Widget _playerChoice(int i) {
+    final chosen = to == i;
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => setState(() => to = i),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+        decoration: BoxDecoration(
+          color: chosen ? Look.bronze.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: chosen ? Look.bronze : Colors.white12),
         ),
-      ],
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Sigil(i, g.players[i].name, size: 28),
+            const SizedBox(width: 8),
+            Text(g.players[i].name),
+            const SizedBox(width: 6),
+            Text('${g.players[i].hand.total} cards', style: _note),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One resource to choose in the market: its picture, its name and (for giving) the rate.
+class _ResourceCard extends StatelessWidget {
+  const _ResourceCard(this.r, {required this.selected, required this.enabled, required this.onTap, this.badge});
+  final Resource r;
+  final bool selected, enabled;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.35,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: enabled ? onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: 70,
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? Look.bronze.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? Look.bronze : Colors.white12, width: selected ? 1.6 : 1),
+            boxShadow: [if (selected) BoxShadow(color: Look.bronze.withValues(alpha: 0.3), blurRadius: 12)],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ResourceIcon(r, size: 32),
+              const SizedBox(height: 2),
+              Text(r.label, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+              if (badge != null)
+                Text(
+                  badge!,
+                  style: const TextStyle(fontFamily: 'Cinzel', fontSize: 12, color: Look.bronze),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

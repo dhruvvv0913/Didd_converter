@@ -46,7 +46,13 @@ Future<void> shoot(WidgetTester tester, String name, Game g, Size size, {BoardTa
       ),
     );
 
-Future<void> shootWidget(WidgetTester tester, String name, Size size, Widget child) async {
+Future<void> shootWidget(
+  WidgetTester tester,
+  String name,
+  Size size,
+  Widget child, {
+  Future<void> Function()? then,
+}) async {
   final key = GlobalKey();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -54,11 +60,20 @@ Future<void> shootWidget(WidgetTester tester, String name, Size size, Widget chi
     MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: stormboundTheme(),
-      home: RepaintBoundary(key: key, child: child),
+      // round the navigator, so dialogs are in the picture too
+      builder: (context, nav) => RepaintBoundary(key: key, child: nav),
+      // keyed by the shot, so each one starts fresh instead of reusing the last one's state
+      home: KeyedSubtree(key: ValueKey(name), child: child),
     ),
   );
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 50));
+  }
+  if (then != null) {
+    await then();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
   await tester.runAsync(() async {
     final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -170,6 +185,22 @@ void main() {
         autoplay: 6000,
         save: false,
       ),
+    );
+    // the market, on the first human's turn after a roll
+    final config = GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']);
+    final probe = Game(config);
+    final bots = <int, Bot>{}; // one per seat, kept, as the table keeps them
+    var moves = 0;
+    while (moves < 120 || !(probe.actor == 0 && probe.rolled && probe.phase == Phase.play && probe.offer == null)) {
+      probe.apply((bots[probe.actor] ??= Bot(probe.actor)).decide(probe));
+      moves++;
+    }
+    await shootWidget(
+      tester,
+      'market',
+      const Size(1600, 1000),
+      TableScreen(config: config, seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot], autoplay: moves, save: false),
+      then: () => tester.tap(find.text('Trade')),
     );
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(
