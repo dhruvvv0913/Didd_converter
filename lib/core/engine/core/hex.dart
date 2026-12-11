@@ -14,14 +14,7 @@ class Hex implements Comparable<Hex> {
   static const Hex origin = Hex(0, 0);
 
   /// The six neighbour directions, in rotational order.
-  static const List<Hex> directions = [
-    Hex(1, 0),
-    Hex(1, -1),
-    Hex(0, -1),
-    Hex(-1, 0),
-    Hex(-1, 1),
-    Hex(0, 1),
-  ];
+  static const List<Hex> directions = [Hex(1, 0), Hex(1, -1), Hex(0, -1), Hex(-1, 0), Hex(-1, 1), Hex(0, 1)];
 
   Hex operator +(Hex o) => Hex(q + o.q, r + o.r);
   Hex operator -(Hex o) => Hex(q - o.q, r - o.r);

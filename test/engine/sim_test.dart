@@ -4,9 +4,9 @@ import 'package:test/test.dart';
 import 'helpers.dart';
 
 MatchReport play(int seed, int players, BotKind Function(int seat) kind) => MatchRunner(
-      config: config(seed: seed, players: players),
-      bots: [for (var p = 0; p < players; p++) kind(p).create(p, seed)],
-    ).run();
+  config: config(seed: seed, players: players),
+  bots: [for (var p = 0; p < players; p++) kind(p).create(p, seed)],
+).run();
 
 void main() {
   for (final n in [3, 4, 5]) {

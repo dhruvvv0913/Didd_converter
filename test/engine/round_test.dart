@@ -145,10 +145,13 @@ void main() {
     test('pledging earns Honor; completing a level pays the top contributor', () {
       final s = sandbox(res: ResourceBag.of(timber: 5, stone: 5));
       s.round = 1;
-      final t = resolveRound(atAct(s), orders: {
-        0: [Contribute(ProjectType.seaWall, ResourceBag.of(stone: 3))],
-        1: [Contribute(ProjectType.seaWall, ResourceBag.of(timber: 1))],
-      });
+      final t = resolveRound(
+        atAct(s),
+        orders: {
+          0: [Contribute(ProjectType.seaWall, ResourceBag.of(stone: 3))],
+          1: [Contribute(ProjectType.seaWall, ResourceBag.of(timber: 1))],
+        },
+      );
       final wall = t.projects[ProjectType.seaWall]!;
       expect(wall.trueLevel, 1);
       expect(wall.pledgedLevel, 1);
@@ -159,11 +162,16 @@ void main() {
 
     test('pledges never take resources a project does not need, and overflow is refunded', () {
       final s = sandbox(res: ResourceBag.of(stone: 9, timber: 1));
-      expect(Engine.validate(atAct(s), SubmitAct(0, [Contribute(ProjectType.seaWall, ResourceBag.of(grain: 1))])),
-          isNotNull);
-      final t = resolveRound(atAct(s), orders: {
-        0: [Contribute(ProjectType.seaWall, ResourceBag.of(stone: 9, timber: 1))],
-      });
+      expect(
+        Engine.validate(atAct(s), SubmitAct(0, [Contribute(ProjectType.seaWall, ResourceBag.of(grain: 1))])),
+        isNotNull,
+      );
+      final t = resolveRound(
+        atAct(s),
+        orders: {
+          0: [Contribute(ProjectType.seaWall, ResourceBag.of(stone: 9, timber: 1))],
+        },
+      );
       final wall = t.projects[ProjectType.seaWall]!;
       expect(wall.trueLevel, 1);
       expect(wall.trueProgress, ResourceBag.of(stone: 4));
@@ -173,10 +181,13 @@ void main() {
     test('the Rite of Restoration happens once per round, the rest keep their resources', () {
       final s = sandbox(res: Rules.restorationCost());
       s.collapse = 5;
-      final t = resolveRound(atAct(s), orders: {
-        0: const [Restore()],
-        1: const [Restore()],
-      });
+      final t = resolveRound(
+        atAct(s),
+        orders: {
+          0: const [Restore()],
+          1: const [Restore()],
+        },
+      );
       expect(t.collapse, 4);
       final restorers = t.players.where((p) => p.honor == Rules.restorationHonor).toList();
       expect(restorers.length, 1);
@@ -188,9 +199,12 @@ void main() {
       final s = sandbox(res: ResourceBag.of(stone: 5, timber: 5));
       s.players[2].loyalty = Loyalty.salvager;
       final coast = coastalLand(s).first.hex;
-      var t = resolveRound(atAct(s), orders: {
-        2: [RottenPledge(ProjectType.seaWall, ResourceBag.of(stone: 3, timber: 1))],
-      });
+      var t = resolveRound(
+        atAct(s),
+        orders: {
+          2: [RottenPledge(ProjectType.seaWall, ResourceBag.of(stone: 3, timber: 1))],
+        },
+      );
       final wall = t.projects[ProjectType.seaWall]!;
       expect(wall.pledgedLevel, 1);
       expect(wall.trueLevel, 0);

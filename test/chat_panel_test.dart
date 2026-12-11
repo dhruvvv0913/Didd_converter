@@ -9,9 +9,13 @@ void main() {
     final session = NetSession(Uri.parse('ws://localhost:1/ws'));
     addTearDown(session.dispose);
     expect(session.hasView, isFalse);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: SizedBox(height: 260, child: ChatPanel(session: session, me: 0))),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(height: 260, child: ChatPanel(session: session, me: 0)),
+        ),
+      ),
+    );
     expect(tester.takeException(), isNull);
     expect(find.text('Anyone trading?'), findsOneWidget);
   });

@@ -19,10 +19,10 @@ class GameConfig {
     int? rounds,
     int? collapseLimit,
     bool? omenInCalm,
-  })  : relevantDisasters = relevantDisasters ?? Rules.relevantDisastersByDefault(playerNames.length),
-        rounds = rounds ?? Rules.defaultRounds,
-        collapseLimit = collapseLimit ?? Rules.collapseLimit(playerNames.length, rounds ?? Rules.defaultRounds),
-        omenInCalm = omenInCalm ?? Rules.omenInCalmByDefault(playerNames.length);
+  }) : relevantDisasters = relevantDisasters ?? Rules.relevantDisastersByDefault(playerNames.length),
+       rounds = rounds ?? Rules.defaultRounds,
+       collapseLimit = collapseLimit ?? Rules.collapseLimit(playerNames.length, rounds ?? Rules.defaultRounds),
+       omenInCalm = omenInCalm ?? Rules.omenInCalmByDefault(playerNames.length);
 
   /// Settings missing from a saved match take the values the game had before they existed,
   /// so old replays rebuild exactly.
@@ -57,13 +57,13 @@ class GameConfig {
   int get playerCount => playerNames.length;
 
   Map<String, Object?> toJson() => {
-        'seed': seed,
-        'players': playerNames,
-        'relevantDisasters': relevantDisasters,
-        'rounds': rounds,
-        'collapseLimit': collapseLimit,
-        'omenInCalm': omenInCalm,
-      };
+    'seed': seed,
+    'players': playerNames,
+    'relevantDisasters': relevantDisasters,
+    'rounds': rounds,
+    'collapseLimit': collapseLimit,
+    'omenInCalm': omenInCalm,
+  };
 }
 
 class Tile {
@@ -121,17 +121,17 @@ class Tile {
     ..siltRound = siltRound;
 
   Map<String, Object?> toJson() => {
-        'hex': hex.toJson(),
-        'terrain': terrain.name,
-        if (owner != null) 'owner': owner,
-        if (level != 0) 'level': level,
-        if (stilt) 'stilt': true,
-        if (cracked) 'cracked': true,
-        if (ruined) 'ruined': true,
-        if (fireproof) 'fireproof': true,
-        if (smolderRound >= 0) 'smolderRound': smolderRound,
-        if (siltRound >= 0) 'siltRound': siltRound,
-      };
+    'hex': hex.toJson(),
+    'terrain': terrain.name,
+    if (owner != null) 'owner': owner,
+    if (level != 0) 'level': level,
+    if (stilt) 'stilt': true,
+    if (cracked) 'cracked': true,
+    if (ruined) 'ruined': true,
+    if (fireproof) 'fireproof': true,
+    if (smolderRound >= 0) 'smolderRound': smolderRound,
+    if (siltRound >= 0) 'siltRound': siltRound,
+  };
 }
 
 class Player {
@@ -271,42 +271,42 @@ class Player {
     ..buildingsLost = buildingsLost;
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'name': name,
-        'faction': faction?.name,
-        'loyalty': loyalty.name,
-        'exposed': exposed,
-        if (cleared) 'cleared': true,
-        'dealtObjectives': [for (final o in dealtObjectives) o.name],
-        'objective': objective?.name,
-        'res': res.toJson(),
-        'cures': cures,
-        'honor': honor,
-        'infected': infected,
-        'everInfected': everInfected,
-        'improvements': {for (final e in improvements.entries) e.key.name: e.value.toJson()},
-        'abilityEra': abilityEra,
-        'omenEra': omenEra,
-        'rottenPledgeUsed': rottenPledgeUsed,
-        'hasAccused': hasAccused,
-        'ready': ready,
-        'restoredRound': restoredRound,
-        'aidHonorRound': aidHonorRound,
-        'aidHonorThisRound': aidHonorThisRound,
-        'steeredRound': steeredRound,
-        'hitRound': hitRound,
-        'knownForecastRounds': (knownForecastRounds.toList()..sort()),
-        'tradesByRound': {for (final e in tradesByRound.entries) '${e.key}': e.value},
-        'tradesCompleted': tradesCompleted,
-        'topContributorCount': topContributorCount,
-        'lostBuildingToDisaster': lostBuildingToDisaster,
-        'rebuiltCount': rebuiltCount,
-        'thriveCount': thriveCount,
-        'cycloneDamageToOthers': cycloneDamageToOthers,
-        'brewedCuresUsed': brewedCuresUsed,
-        'honorEarned': honorEarned,
-        'buildingsLost': buildingsLost,
-      };
+    'id': id,
+    'name': name,
+    'faction': faction?.name,
+    'loyalty': loyalty.name,
+    'exposed': exposed,
+    if (cleared) 'cleared': true,
+    'dealtObjectives': [for (final o in dealtObjectives) o.name],
+    'objective': objective?.name,
+    'res': res.toJson(),
+    'cures': cures,
+    'honor': honor,
+    'infected': infected,
+    'everInfected': everInfected,
+    'improvements': {for (final e in improvements.entries) e.key.name: e.value.toJson()},
+    'abilityEra': abilityEra,
+    'omenEra': omenEra,
+    'rottenPledgeUsed': rottenPledgeUsed,
+    'hasAccused': hasAccused,
+    'ready': ready,
+    'restoredRound': restoredRound,
+    'aidHonorRound': aidHonorRound,
+    'aidHonorThisRound': aidHonorThisRound,
+    'steeredRound': steeredRound,
+    'hitRound': hitRound,
+    'knownForecastRounds': (knownForecastRounds.toList()..sort()),
+    'tradesByRound': {for (final e in tradesByRound.entries) '${e.key}': e.value},
+    'tradesCompleted': tradesCompleted,
+    'topContributorCount': topContributorCount,
+    'lostBuildingToDisaster': lostBuildingToDisaster,
+    'rebuiltCount': rebuiltCount,
+    'thriveCount': thriveCount,
+    'cycloneDamageToOthers': cycloneDamageToOthers,
+    'brewedCuresUsed': brewedCuresUsed,
+    'honorEarned': honorEarned,
+    'buildingsLost': buildingsLost,
+  };
 }
 
 /// One card of the disaster deck.
@@ -314,10 +314,10 @@ class DisasterCard {
   const DisasterCard(this.type, this.severity, {this.ominous = false});
 
   factory DisasterCard.fromJson(Map<String, dynamic> j) => DisasterCard(
-        DisasterType.values.byName(j['type'] as String),
-        j['severity'] as int,
-        ominous: j['ominous'] as bool? ?? false,
-      );
+    DisasterType.values.byName(j['type'] as String),
+    j['severity'] as int,
+    ominous: j['ominous'] as bool? ?? false,
+  );
 
   final DisasterType type;
   final int severity;
@@ -345,10 +345,10 @@ class DisasterCard {
 class ActiveDisaster {
   ActiveDisaster(this.card, this.targets);
 
-  factory ActiveDisaster.fromJson(Map<String, dynamic> j) => ActiveDisaster(
-        DisasterCard.fromJson(_map(j['card'])),
-        [for (final h in j['targets'] as List<dynamic>) Hex.fromJson(h as List<dynamic>)],
-      )
+  factory ActiveDisaster.fromJson(Map<String, dynamic> j) =>
+      ActiveDisaster(DisasterCard.fromJson(_map(j['card'])), [
+          for (final h in j['targets'] as List<dynamic>) Hex.fromJson(h as List<dynamic>),
+        ])
         ..cycloneDirection = j['cycloneDirection'] as int? ?? 0
         ..cycloneLane = j['cycloneLane'] as int? ?? 0
         ..omen = j['omen'] as bool? ?? false;
@@ -369,12 +369,12 @@ class ActiveDisaster {
     ..omen = omen;
 
   Map<String, Object?> toJson() => {
-        'card': card.toJson(),
-        'targets': [for (final h in targets) h.toJson()],
-        if (cycloneDirection != 0) 'cycloneDirection': cycloneDirection,
-        if (cycloneLane != 0) 'cycloneLane': cycloneLane,
-        if (omen) 'omen': true,
-      };
+    'card': card.toJson(),
+    'targets': [for (final h in targets) h.toJson()],
+    if (cycloneDirection != 0) 'cycloneDirection': cycloneDirection,
+    if (cycloneLane != 0) 'cycloneLane': cycloneLane,
+    if (omen) 'omen': true,
+  };
 }
 
 /// A shared defense. "Pledged" is what everyone sees; "true" is what actually protects.
@@ -406,9 +406,8 @@ class Project {
   bool crumbled = false;
 
   /// What is still needed to complete the next pledged level (empty when maxed).
-  ResourceBag get pledgedRemaining => pledgedLevel >= ProjectType.maxLevel
-      ? ResourceBag()
-      : Rules.projectCost(type, pledgedLevel) - pledgedProgress;
+  ResourceBag get pledgedRemaining =>
+      pledgedLevel >= ProjectType.maxLevel ? ResourceBag() : Rules.projectCost(type, pledgedLevel) - pledgedProgress;
 
   Project copy() => Project(type)
     ..trueLevel = trueLevel
@@ -420,15 +419,15 @@ class Project {
     ..crumbled = crumbled;
 
   Map<String, Object?> toJson() => {
-        'type': type.name,
-        'trueLevel': trueLevel,
-        'trueProgress': trueProgress.toJson(),
-        'pledgedLevel': pledgedLevel,
-        'pledgedProgress': pledgedProgress.toJson(),
-        'contributors': {for (final e in contributors.entries) '${e.key}': e.value},
-        'pledgedBy': {for (final e in pledgedBy.entries) '${e.key}': e.value},
-        if (crumbled) 'crumbled': true,
-      };
+    'type': type.name,
+    'trueLevel': trueLevel,
+    'trueProgress': trueProgress.toJson(),
+    'pledgedLevel': pledgedLevel,
+    'pledgedProgress': pledgedProgress.toJson(),
+    'contributors': {for (final e in contributors.entries) '${e.key}': e.value},
+    'pledgedBy': {for (final e in pledgedBy.entries) '${e.key}': e.value},
+    if (crumbled) 'crumbled': true,
+  };
 }
 
 class TradeOffer {
@@ -445,16 +444,16 @@ class TradeOffer {
   });
 
   factory TradeOffer.fromJson(Map<String, dynamic> j) => TradeOffer(
-        id: j['id'] as int,
-        from: j['from'] as int,
-        to: j['to'] as int,
-        give: _bag(j['give']),
-        get: _bag(j['get']),
-        giveCures: j['giveCures'] as int? ?? 0,
-        getCures: j['getCures'] as int? ?? 0,
-        smuggle: j['smuggle'] as bool? ?? false,
-        forecast: j['forecast'] as bool? ?? false,
-      );
+    id: j['id'] as int,
+    from: j['from'] as int,
+    to: j['to'] as int,
+    give: _bag(j['give']),
+    get: _bag(j['get']),
+    giveCures: j['giveCures'] as int? ?? 0,
+    getCures: j['getCures'] as int? ?? 0,
+    smuggle: j['smuggle'] as bool? ?? false,
+    forecast: j['forecast'] as bool? ?? false,
+  );
 
   final int id;
   final int from;
@@ -469,28 +468,28 @@ class TradeOffer {
   bool get isGift => get.isEmpty && getCures == 0;
 
   TradeOffer copy() => TradeOffer(
-        id: id,
-        from: from,
-        to: to,
-        give: give.copy(),
-        get: get.copy(),
-        giveCures: giveCures,
-        getCures: getCures,
-        smuggle: smuggle,
-        forecast: forecast,
-      );
+    id: id,
+    from: from,
+    to: to,
+    give: give.copy(),
+    get: get.copy(),
+    giveCures: giveCures,
+    getCures: getCures,
+    smuggle: smuggle,
+    forecast: forecast,
+  );
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'from': from,
-        'to': to,
-        'give': give.toJson(),
-        'get': get.toJson(),
-        if (giveCures != 0) 'giveCures': giveCures,
-        if (getCures != 0) 'getCures': getCures,
-        if (smuggle) 'smuggle': true,
-        if (forecast) 'forecast': true,
-      };
+    'id': id,
+    'from': from,
+    'to': to,
+    'give': give.toJson(),
+    'get': get.toJson(),
+    if (giveCures != 0) 'giveCures': giveCures,
+    if (getCures != 0) 'getCures': getCures,
+    if (smuggle) 'smuggle': true,
+    if (forecast) 'forecast': true,
+  };
 }
 
 /// An open accusation vote.
@@ -509,11 +508,11 @@ class Vote {
   Vote copy() => Vote(accuser: accuser, accused: accused, voters: List.of(voters))..votes = Map.of(votes);
 
   Map<String, Object?> toJson() => {
-        'accuser': accuser,
-        'accused': accused,
-        'voters': voters,
-        'votes': {for (final e in votes.entries) '${e.key}': e.value},
-      };
+    'accuser': accuser,
+    'accused': accused,
+    'voters': voters,
+    'votes': {for (final e in votes.entries) '${e.key}': e.value},
+  };
 }
 
 /// A line in the match log. [visibleTo] null means everyone can see it.
@@ -521,11 +520,11 @@ class GameEvent {
   const GameEvent(this.round, this.kind, this.text, {this.visibleTo});
 
   factory GameEvent.fromJson(Map<String, dynamic> j) => GameEvent(
-        j['round'] as int,
-        j['kind'] as String,
-        j['text'] as String,
-        visibleTo: j['to'] == null ? null : _ints(j['to']).toSet(),
-      );
+    j['round'] as int,
+    j['kind'] as String,
+    j['text'] as String,
+    visibleTo: j['to'] == null ? null : _ints(j['to']).toSet(),
+  );
 
   final int round;
   final String kind;
@@ -535,11 +534,11 @@ class GameEvent {
   bool visibleFor(int player) => visibleTo == null || visibleTo!.contains(player);
 
   Map<String, Object?> toJson() => {
-        'round': round,
-        'kind': kind,
-        'text': text,
-        if (visibleTo != null) 'to': (visibleTo!.toList()..sort()),
-      };
+    'round': round,
+    'kind': kind,
+    'text': text,
+    if (visibleTo != null) 'to': (visibleTo!.toList()..sort()),
+  };
 
   @override
   String toString() => '[R$round $kind] $text';
@@ -555,12 +554,12 @@ class ScoreBreakdown {
   });
 
   factory ScoreBreakdown.fromJson(Map<String, dynamic> j) => ScoreBreakdown(
-        buildings: j['buildings'] as int,
-        observatory: j['observatory'] as int,
-        honorLegacy: j['honorLegacy'] as int,
-        factionGoal: j['factionGoal'] as int,
-        objective: j['objective'] as int,
-      );
+    buildings: j['buildings'] as int,
+    observatory: j['observatory'] as int,
+    honorLegacy: j['honorLegacy'] as int,
+    factionGoal: j['factionGoal'] as int,
+    objective: j['objective'] as int,
+  );
 
   final int buildings;
   final int observatory;
@@ -571,26 +570,24 @@ class ScoreBreakdown {
   int get total => buildings + observatory + honorLegacy + factionGoal + objective;
 
   Map<String, Object?> toJson() => {
-        'buildings': buildings,
-        'observatory': observatory,
-        'honorLegacy': honorLegacy,
-        'factionGoal': factionGoal,
-        'objective': objective,
-        'total': total,
-      };
+    'buildings': buildings,
+    'observatory': observatory,
+    'honorLegacy': honorLegacy,
+    'factionGoal': factionGoal,
+    'objective': objective,
+    'total': total,
+  };
 }
 
 class GameResult {
   GameResult({required this.collapsed, required this.winners, required this.reason, required this.scores});
 
   factory GameResult.fromJson(Map<String, dynamic> j) => GameResult(
-        collapsed: j['collapsed'] as bool,
-        winners: _ints(j['winners']),
-        reason: j['reason'] as String,
-        scores: {
-          for (final e in _map(j['scores']).entries) int.parse(e.key): ScoreBreakdown.fromJson(_map(e.value)),
-        },
-      );
+    collapsed: j['collapsed'] as bool,
+    winners: _ints(j['winners']),
+    reason: j['reason'] as String,
+    scores: {for (final e in _map(j['scores']).entries) int.parse(e.key): ScoreBreakdown.fromJson(_map(e.value))},
+  );
 
   /// True if the island collapsed (otherwise it survived the Great Tide).
   final bool collapsed;
@@ -601,11 +598,11 @@ class GameResult {
   bool get salvagerWon => reason == 'salvager';
 
   Map<String, Object?> toJson() => {
-        'collapsed': collapsed,
-        'winners': winners,
-        'reason': reason,
-        'scores': {for (final e in scores.entries) '${e.key}': e.value.toJson()},
-      };
+    'collapsed': collapsed,
+    'winners': winners,
+    'reason': reason,
+    'scores': {for (final e in scores.entries) '${e.key}': e.value.toJson()},
+  };
 }
 
 typedef PlacementStep = ({int player, bool settlement});
@@ -621,11 +618,11 @@ class GameState {
     final projects = [for (final p in j['projects'] as List<dynamic>) Project.fromJson(_map(p))];
     final previous = j['previousStrike'] as String?;
     return GameState(
-      config: GameConfig.fromJson(_map(j['config'])),
-      tiles: {for (final t in tiles) t.hex: t},
-      players: [for (final p in j['players'] as List<dynamic>) Player.fromJson(_map(p))],
-      collapseLimit: j['collapseLimit'] as int,
-    )
+        config: GameConfig.fromJson(_map(j['config'])),
+        tiles: {for (final t in tiles) t.hex: t},
+        players: [for (final p in j['players'] as List<dynamic>) Player.fromJson(_map(p))],
+        collapseLimit: j['collapseLimit'] as int,
+      )
       ..phase = Phase.values.byName(j['phase'] as String)
       ..round = j['round'] as int
       ..collapse = j['collapse'] as int
@@ -636,9 +633,7 @@ class GameState {
           (player: _map(p)['player'] as int, settlement: _map(p)['settlement'] as bool),
       ]
       ..placementIndex = j['placementIndex'] as int
-      ..schedule = {
-        for (final e in _map(j['schedule']).entries) int.parse(e.key): DisasterCard.fromJson(_map(e.value)),
-      }
+      ..schedule = {for (final e in _map(j['schedule']).entries) int.parse(e.key): DisasterCard.fromJson(_map(e.value))}
       ..current = j['current'] == null ? null : ActiveDisaster.fromJson(_map(j['current']))
       ..previousStrike = previous == null ? null : DisasterType.values.byName(previous)
       ..droughtRemaining = j['droughtRemaining'] as int
@@ -723,69 +718,70 @@ class GameState {
   }
 
   GameState copy() {
-    final s = GameState(
-      config: config,
-      tiles: {for (final e in tiles.entries) e.key: e.value.copy()},
-      players: [for (final p in players) p.copy()],
-      collapseLimit: collapseLimit,
-    )
-      ..phase = phase
-      ..round = round
-      ..collapse = collapse
-      ..draftOrder = List.of(draftOrder)
-      ..draftIndex = draftIndex
-      ..placementOrder = List.of(placementOrder)
-      ..placementIndex = placementIndex
-      ..schedule = Map.of(schedule)
-      ..current = current?.copy()
-      ..previousStrike = previousStrike
-      ..droughtRemaining = droughtRemaining
-      ..pendingLava = pendingLava
-      ..projects = {for (final e in projects.entries) e.key: e.value.copy()}
-      ..observatory = observatory
-      ..offers = [for (final o in offers) o.copy()]
-      ..nextOfferId = nextOfferId
-      ..vote = vote?.copy()
-      ..accusationThisRound = accusationThisRound
-      ..quarantined = quarantined
-      ..submittedActs = {for (final e in submittedActs.entries) e.key: List.of(e.value)}
-      ..log = List.of(log)
-      ..rngState = rngState
-      ..result = result;
+    final s =
+        GameState(
+            config: config,
+            tiles: {for (final e in tiles.entries) e.key: e.value.copy()},
+            players: [for (final p in players) p.copy()],
+            collapseLimit: collapseLimit,
+          )
+          ..phase = phase
+          ..round = round
+          ..collapse = collapse
+          ..draftOrder = List.of(draftOrder)
+          ..draftIndex = draftIndex
+          ..placementOrder = List.of(placementOrder)
+          ..placementIndex = placementIndex
+          ..schedule = Map.of(schedule)
+          ..current = current?.copy()
+          ..previousStrike = previousStrike
+          ..droughtRemaining = droughtRemaining
+          ..pendingLava = pendingLava
+          ..projects = {for (final e in projects.entries) e.key: e.value.copy()}
+          ..observatory = observatory
+          ..offers = [for (final o in offers) o.copy()]
+          ..nextOfferId = nextOfferId
+          ..vote = vote?.copy()
+          ..accusationThisRound = accusationThisRound
+          ..quarantined = quarantined
+          ..submittedActs = {for (final e in submittedActs.entries) e.key: List.of(e.value)}
+          ..log = List.of(log)
+          ..rngState = rngState
+          ..result = result;
     return s;
   }
 
   Map<String, Object?> toJson() => {
-        'config': config.toJson(),
-        'phase': phase.name,
-        'round': round,
-        'collapse': collapse,
-        'collapseLimit': collapseLimit,
-        'tiles': [for (final t in tiles.values) t.toJson()],
-        'players': [for (final p in players) p.toJson()],
-        'draftOrder': draftOrder,
-        'draftIndex': draftIndex,
-        'placementOrder': [
-          for (final p in placementOrder) {'player': p.player, 'settlement': p.settlement},
-        ],
-        'placementIndex': placementIndex,
-        'schedule': {for (final e in schedule.entries) '${e.key}': e.value.toJson()},
-        'current': current?.toJson(),
-        'previousStrike': previousStrike?.name,
-        'droughtRemaining': droughtRemaining,
-        'pendingLava': pendingLava?.toJson(),
-        'projects': [for (final p in projects.values) p.toJson()],
-        'observatory': observatory?.toJson(),
-        'offers': [for (final o in offers) o.toJson()],
-        'nextOfferId': nextOfferId,
-        'vote': vote?.toJson(),
-        'accusationThisRound': accusationThisRound,
-        'quarantined': quarantined,
-        'submittedActs': {
-          for (final e in submittedActs.entries) '${e.key}': [for (final o in e.value) o.toJson()],
-        },
-        'log': [for (final e in log) e.toJson()],
-        'rngState': rngState,
-        'result': result?.toJson(),
-      };
+    'config': config.toJson(),
+    'phase': phase.name,
+    'round': round,
+    'collapse': collapse,
+    'collapseLimit': collapseLimit,
+    'tiles': [for (final t in tiles.values) t.toJson()],
+    'players': [for (final p in players) p.toJson()],
+    'draftOrder': draftOrder,
+    'draftIndex': draftIndex,
+    'placementOrder': [
+      for (final p in placementOrder) {'player': p.player, 'settlement': p.settlement},
+    ],
+    'placementIndex': placementIndex,
+    'schedule': {for (final e in schedule.entries) '${e.key}': e.value.toJson()},
+    'current': current?.toJson(),
+    'previousStrike': previousStrike?.name,
+    'droughtRemaining': droughtRemaining,
+    'pendingLava': pendingLava?.toJson(),
+    'projects': [for (final p in projects.values) p.toJson()],
+    'observatory': observatory?.toJson(),
+    'offers': [for (final o in offers) o.toJson()],
+    'nextOfferId': nextOfferId,
+    'vote': vote?.toJson(),
+    'accusationThisRound': accusationThisRound,
+    'quarantined': quarantined,
+    'submittedActs': {
+      for (final e in submittedActs.entries) '${e.key}': [for (final o in e.value) o.toJson()],
+    },
+    'log': [for (final e in log) e.toJson()],
+    'rngState': rngState,
+    'result': result?.toJson(),
+  };
 }

@@ -27,7 +27,9 @@ class StormboundApp extends StatelessWidget {
       home: isles != null
           ? isles!.screen()
           : roomCode != null
-          ? _WithHome(child: OnlinePlayScreen(joinCode: roomCode))
+          ? _WithHome(
+              child: OnlinePlayScreen(go: OnlineGo.join, code: roomCode),
+            )
           : const IslesHomeScreen(),
     );
   }

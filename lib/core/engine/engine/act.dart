@@ -51,7 +51,8 @@ String? _validateSubmitAct(GameState s, SubmitAct a) {
 
 String? _validateContribution(GameState s, ProjectType type, ResourceBag bag) {
   if (bag.isEmpty || bag.hasNegative) return 'choose what to contribute';
-  if (!projectInPlay(s, type)) return 'the ${type.label} is not needed: no ${type.protects.label} can strike this island';
+  if (!projectInPlay(s, type))
+    return 'the ${type.label} is not needed: no ${type.protects.label} can strike this island';
   final proj = s.projects[type]!;
   if (proj.pledgedLevel >= ProjectType.maxLevel) return 'the ${type.label} is already complete';
   final cost = Rules.projectCost(type, proj.pledgedLevel);
@@ -137,21 +138,21 @@ String? _validateOrder(GameState s, Player p, ActOrder o) {
 }
 
 ResourceBag _orderCost(GameState s, Player p, ActOrder o) => switch (o) {
-      BuildOutpost(:final hex) => outpostCostFor(s, p.id, hex),
-      Tunnel(:final hex) => outpostCostFor(s, p.id, hex),
-      RefugeeOutpost() => ResourceBag(),
-      Upgrade(:final hex) => Rules.upgradeCost(s.tiles[hex]!.level),
-      BuildImprovement(:final improvement) => Rules.improvementCost(improvement),
-      BuildObservatory() => Rules.observatoryCost(),
-      Contribute(:final bag) => bag.copy(),
-      RottenPledge(:final bag) => bag.copy(),
-      Restore() => Rules.restorationCost(),
-      UseCure() => ResourceBag(),
-      HospitalCure(:final bag) => bag.copy(),
-      Brew(:final count) => Rules.brewCost().scaled(count),
-      ControlledBurn() => ResourceBag(),
-      CastOmen() => ResourceBag(),
-    };
+  BuildOutpost(:final hex) => outpostCostFor(s, p.id, hex),
+  Tunnel(:final hex) => outpostCostFor(s, p.id, hex),
+  RefugeeOutpost() => ResourceBag(),
+  Upgrade(:final hex) => Rules.upgradeCost(s.tiles[hex]!.level),
+  BuildImprovement(:final improvement) => Rules.improvementCost(improvement),
+  BuildObservatory() => Rules.observatoryCost(),
+  Contribute(:final bag) => bag.copy(),
+  RottenPledge(:final bag) => bag.copy(),
+  Restore() => Rules.restorationCost(),
+  UseCure() => ResourceBag(),
+  HospitalCure(:final bag) => bag.copy(),
+  Brew(:final count) => Rules.brewCost().scaled(count),
+  ControlledBurn() => ResourceBag(),
+  CastOmen() => ResourceBag(),
+};
 
 void _submitAct(_Ctx c, SubmitAct a) {
   final s = c.s;
@@ -206,8 +207,7 @@ void _resolveAct(_Ctx c) {
         case Restore():
           final cost = Rules.restorationCost();
           if (restored) {
-            c.log('restore', 'Someone else already performed the Rite this round; you keep your resources.',
-                to: {pid});
+            c.log('restore', 'Someone else already performed the Rite this round; you keep your resources.', to: {pid});
           } else if (p.restoredRound != s.round && p.res.covers(cost)) {
             restored = true;
             p.res.subtract(cost);
@@ -382,8 +382,10 @@ void _completePledgedLevel(_Ctx c, Project proj) {
       p.honorEarned += Rules.topContributorBonus;
       p.topContributorCount++;
     }
-    c.log('project',
-        'The ${proj.type.label} reaches level ${proj.pledgedLevel}! Top contributor: ${winners.map(c.name).join(', ')}.');
+    c.log(
+      'project',
+      'The ${proj.type.label} reaches level ${proj.pledgedLevel}! Top contributor: ${winners.map(c.name).join(', ')}.',
+    );
   } else {
     c.log('project', 'The ${proj.type.label} reaches level ${proj.pledgedLevel}!');
   }

@@ -11,11 +11,11 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      Prefs.islesMatch.value = SavedTable(
-        GameConfig(seed: 3, names: const ['A', 'B', 'C']),
-        const [Seat.human, Seat.human, Seat.bot],
-        const [],
-      ).encode();
+      Prefs.islesMatch.value = SavedTable(GameConfig(seed: 3, names: const ['A', 'B', 'C']), const [
+        Seat.human,
+        Seat.human,
+        Seat.bot,
+      ], const []).encode();
 
       await tester.pumpWidget(const MaterialApp(home: IslesHomeScreen()));
       await tester.pump(const Duration(seconds: 2));

@@ -130,15 +130,21 @@ void _strike(_Ctx c) {
     severity += combo;
     if (project.trueLevel < project.pledgedLevel) {
       project.crumbled = true;
-      c.log('crumble',
-          'The ${project.type.label} crumbled: it was built with rotten materials! Its true level is ${project.trueLevel}.');
+      c.log(
+        'crumble',
+        'The ${project.type.label} crumbled: it was built with rotten materials! Its true level is ${project.trueLevel}.',
+      );
       project
         ..pledgedLevel = project.trueLevel
         ..pledgedProgress = project.trueProgress.copy();
     }
     final e = math.max(0, severity - project.trueLevel);
-    c.log('strike',
-        e == 0 ? 'The ${type.label} fizzles against the ${project.type.label}.' : 'The ${type.label} strikes (effective severity $e).');
+    c.log(
+      'strike',
+      e == 0
+          ? 'The ${type.label} fizzles against the ${project.type.label}.'
+          : 'The ${type.label} strikes (effective severity $e).',
+    );
     if (e > 0) {
       final hits = <_Hit>[];
       final quaked = <Hex>[];
@@ -207,8 +213,10 @@ _Hit? _damage(_Ctx c, Tile t, int levels) {
   }
   final old = t.level;
   t.level = newLevel;
-  c.log('damage',
-      '${c.name(owner)}\'s ${Rules.buildingNames[old]} at ${t.hex} is damaged to a ${Rules.buildingNames[newLevel]}.');
+  c.log(
+    'damage',
+    '${c.name(owner)}\'s ${Rules.buildingNames[old]} at ${t.hex} is damaged to a ${Rules.buildingNames[newLevel]}.',
+  );
   return _Hit(owner, t.hex, destroyed: false);
 }
 
@@ -374,8 +382,7 @@ void _cyclone(_Ctx c, ActiveDisaster cur, int e, List<_Hit> hits) {
   c.log('cyclone', 'The cyclone tears across ${cur.targets.take(2 * e).join(', ')}.');
 }
 
-bool _burnable(Tile? t) =>
-    t != null && ((t.terrain == Terrain.forest && !t.fireproof) || t.terrain == Terrain.fields);
+bool _burnable(Tile? t) => t != null && ((t.terrain == Terrain.forest && !t.fireproof) || t.terrain == Terrain.fields);
 
 void _burn(_Ctx c, Tile t, List<_Hit> hits) {
   final s = c.s;
@@ -425,8 +432,12 @@ void _plague(_Ctx c, int e) {
     p.infected = true;
     p.everInfected = true;
   }
-  c.log('plague',
-      victims.isEmpty ? 'The Plague finds no one to infect.' : 'The Plague strikes ${victims.map((p) => p.name).join(', ')}.');
+  c.log(
+    'plague',
+    victims.isEmpty
+        ? 'The Plague finds no one to infect.'
+        : 'The Plague strikes ${victims.map((p) => p.name).join(', ')}.',
+  );
 }
 
 ResourceBag _discard(Player p, int n) {
@@ -454,9 +465,7 @@ void _thriveAndFear(_Ctx c, DisasterType type, int e, List<Hex> quaked) {
     final gain = ResourceBag();
     switch ((f, type)) {
       case (Faction.deepminers, DisasterType.earthquake):
-        final near = quaked
-            .where((h) => s.tiles[h]?.owner == p.id || adjacentToOwned(s, p.id, h))
-            .length;
+        final near = quaked.where((h) => s.tiles[h]?.owner == p.id || adjacentToOwned(s, p.id, h)).length;
         gain[Resource.coal] = math.min(near * Rules.deepminersQuakeCoal, Rules.deepminersQuakeCoalMax);
       case (Faction.healers, DisasterType.plague):
         for (var i = 0; i < e; i++) {

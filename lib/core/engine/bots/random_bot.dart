@@ -95,8 +95,11 @@ class RandomBot extends Bot {
     final cur = s.current;
     return switch (_rng.nextInt(4)) {
       0 => Steer(seat, _rng.nextBool() ? 1 : -1),
-      1 when cur != null && cur.targets.isNotEmpty =>
-        Gust(seat, _rng.pick(cur.targets), _rng.pick(_rng.pick(cur.targets).neighbors)),
+      1 when cur != null && cur.targets.isNotEmpty => Gust(
+        seat,
+        _rng.pick(cur.targets),
+        _rng.pick(_rng.pick(cur.targets).neighbors),
+      ),
       2 => Quarantine(seat, _other(s)),
       _ => Proclaim(seat),
     };

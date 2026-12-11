@@ -1,5 +1,6 @@
-/// Online play of the new game: Quick Match with random players, private rooms with a code
-/// to share, the waiting room, and then the match itself (the same table as pass & play).
+/// Online play of the new game. Each button on the home screen goes straight to its own
+/// action here (find a Quick Match, make a room, join by code, rejoin), then to the room:
+/// the waiting room, and then the match itself (the same table as pass & play).
 library;
 
 import 'dart:async';
@@ -15,6 +16,7 @@ import '../online/online_service.dart';
 import '../online/room.dart';
 import '../online/room_session.dart';
 import '../online/store.dart';
+import 'fx.dart';
 import 'look.dart';
 import 'table_screen.dart';
 
@@ -28,11 +30,28 @@ String roomLink(String code) {
   return base.replace(queryParameters: {'room': code}, fragment: '').toString().replaceAll('#', '');
 }
 
-class OnlinePlayScreen extends StatefulWidget {
-  const OnlinePlayScreen({super.key, this.joinCode, this.service});
+/// What an online button asks for.
+enum OnlineGo {
+  quick('Quick Match', 'Searching the seas for players…', Icons.travel_explore_rounded, Neon.cyan),
+  create('Private room', 'Raising your private room…', Icons.add_home_work_rounded, Neon.amber),
+  join('Join a room', 'Boarding the room…', Icons.login_rounded, Neon.amber),
+  rejoin('Back to your match', 'Finding your table…', Icons.replay_rounded, Neon.violet);
 
-  /// A code from a shared link, to join right away.
-  final String? joinCode;
+  const OnlineGo(this.title, this.working, this.icon, this.color);
+  final String title;
+  final String working;
+  final IconData icon;
+  final Color color;
+}
+
+/// Does one online action and then opens its room in place of itself.
+class OnlinePlayScreen extends StatefulWidget {
+  const OnlinePlayScreen({super.key, required this.go, this.code, this.service});
+
+  final OnlineGo go;
+
+  /// The room code, for [OnlineGo.join] and [OnlineGo.rejoin].
+  final String? code;
 
   /// For tests: a service with an in-memory store instead of Firebase.
   final OnlineService? service;
@@ -43,265 +62,296 @@ class OnlinePlayScreen extends StatefulWidget {
 
 class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
   final name = TextEditingController(text: Prefs.name.value);
-  late final code = TextEditingController(text: widget.joinCode ?? '');
-  OnlineService? service;
+  bool needName = Prefs.name.value.trim().isEmpty;
   String? problem;
-  String? busy;
-  bool ready = false;
-
-  /// A room this device was in that may still be running.
-  Room? rejoin;
 
   @override
   void initState() {
     super.initState();
-    _connect();
-  }
-
-  Future<void> _connect() async {
-    final s = widget.service ?? _shared;
-    if (s != null) {
-      service = s;
-    } else {
-      final why = await startFirebase();
-      if (!mounted) return;
-      if (why != null) {
-        setState(() => problem = why);
-        return;
-      }
-      service = _shared = OnlineService(FirestoreRoomStore());
-    }
-    try {
-      await service!.signIn();
-    } on Object catch (e) {
-      if (mounted) setState(() => problem = 'Could not sign in to the game server: $e');
-      return;
-    }
-    if (!mounted) return;
-    setState(() => ready = true);
-    unawaited(_checkRejoin());
-    if (widget.joinCode != null && name.text.trim().isNotEmpty) _join();
-  }
-
-  Future<void> _checkRejoin() async {
-    final last = Prefs.islesRoom.value;
-    if (last.isEmpty) return;
-    try {
-      final room = await service!.store.watch(last).first.timeout(const Duration(seconds: 8));
-      if (!mounted) return;
-      if (room != null && room.has(service!.uid!) && room.status != RoomStatus.over) {
-        setState(() => rejoin = room);
-      }
-    } on Object {
-      // no matter: the button just does not show
-    }
+    if (!needName) _go();
   }
 
   @override
   void dispose() {
     name.dispose();
-    code.dispose();
     super.dispose();
   }
 
   String get _name {
-    final n = name.text.trim();
+    final n = Prefs.name.value.trim();
     return n.isEmpty ? 'Player' : (n.length > 20 ? n.substring(0, 20) : n);
   }
 
-  Future<void> _run(String label, Future<String> Function() go) async {
-    if (busy != null) return;
+  void _submitName() {
+    if (name.text.trim().isEmpty) return;
     Prefs.name.value = name.text.trim();
-    setState(() => busy = label);
+    setState(() => needName = false);
+    _go();
+  }
+
+  Future<void> _go() async {
+    setState(() => problem = null);
     try {
-      final roomCode = await go();
-      if (!mounted) return;
-      Prefs.islesRoom.value = roomCode;
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RoomScreen(service!, roomCode)));
-      if (mounted) {
-        setState(() => rejoin = null);
-        unawaited(_checkRejoin());
+      var s = widget.service ?? _shared;
+      if (s == null) {
+        final why = await startFirebase();
+        if (why != null) throw RoomError(why);
+        s = _shared = OnlineService(FirestoreRoomStore());
       }
+      await s.signIn();
+      final code = switch (widget.go) {
+        OnlineGo.quick => await s.quickMatch(_name),
+        OnlineGo.create => await s.createPrivateRoom(_name),
+        OnlineGo.join => await s.joinRoom(widget.code ?? '', _name),
+        OnlineGo.rejoin => await _rejoin(s),
+      };
+      if (!mounted) return;
+      Prefs.islesRoom.value = code;
+      final service = s;
+      await Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 400),
+          pageBuilder: (_, _, _) => RoomScreen(service, code),
+          transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+        ),
+      );
     } on RoomError catch (e) {
-      _say(e.message);
+      if (mounted) setState(() => problem = e.message);
     } on Object catch (e) {
-      _say('Something went wrong: $e');
-    } finally {
-      if (mounted) setState(() => busy = null);
+      if (mounted) setState(() => problem = 'Something went wrong: $e');
     }
   }
 
-  void _say(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+  Future<String> _rejoin(OnlineService s) async {
+    final code = widget.code ?? '';
+    final room = await s.store.watch(code).first.timeout(const Duration(seconds: 8));
+    if (room == null || !room.has(s.uid!) || room.status == RoomStatus.over) {
+      Prefs.islesRoom.value = '';
+      throw const RoomError('That match is over.');
+    }
+    return code;
   }
-
-  void _quick() => _run('Finding a match…', () => service!.quickMatch(_name));
-  void _create() => _run('Making a room…', () => service!.createPrivateRoom(_name));
-  void _join() => _run('Joining…', () => service!.joinRoom(code.text, _name));
 
   @override
   Widget build(BuildContext context) {
-    final r = rejoin;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Play online'), backgroundColor: Colors.transparent),
-      extendBodyBehindAppBar: true,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Look.sea, Look.deepSea],
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                shrinkWrap: true,
-                children: [
-                  if (problem != null)
-                    Card(
-                      color: Look.panel,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(problem!, style: const TextStyle(fontSize: 16)),
-                      ),
-                    )
-                  else if (!ready)
-                    const Center(
-                      child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
-                    )
-                  else ...[
-                    TextField(
-                      controller: name,
-                      maxLength: 20,
-                      decoration: const InputDecoration(
-                        labelText: 'Your name',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.person),
-                      ),
-                    ),
-                    if (r != null) ...[
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: Colors.amber.shade700,
-                        ),
-                        onPressed: busy != null ? null : () => _run('Rejoining…', () async => r.code),
-                        icon: const Icon(Icons.replay),
-                        label: Text(
-                          r.status == RoomStatus.playing ? 'Back to your match (${r.code})' : 'Back to room ${r.code}',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    _Section(
-                      title: 'Quick Match',
-                      text: 'Play with random players. Bots fill the table if nobody turns up within a minute.',
-                      child: FilledButton.icon(
-                        key: const Key('quickMatch'),
-                        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                        onPressed: busy != null ? null : _quick,
-                        icon: const Icon(Icons.public),
-                        label: const Text('Find a match', style: TextStyle(fontSize: 17)),
-                      ),
-                    ),
-                    _Section(
-                      title: 'Play with friends',
-                      text: 'Make a private room and share its code, or type a friend\'s code.',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          OutlinedButton.icon(
-                            key: const Key('createRoom'),
-                            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                            onPressed: busy != null ? null : _create,
-                            icon: const Icon(Icons.add_home),
-                            label: const Text('Create a private room'),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  key: const Key('codeField'),
-                                  controller: code,
-                                  textCapitalization: TextCapitalization.characters,
-                                  maxLength: 7,
-                                  onSubmitted: (_) => _join(),
-                                  style: const TextStyle(letterSpacing: 3, fontWeight: FontWeight.w700),
-                                  decoration: const InputDecoration(
-                                    labelText: 'Room code',
-                                    counterText: '',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton(
-                                key: const Key('joinRoom'),
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-                                ),
-                                onPressed: busy != null ? null : _join,
-                                child: const Text('Join'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (busy != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                            const SizedBox(width: 10),
-                            Text(busy!),
-                          ],
-                        ),
-                      ),
-                  ],
-                ],
+    final go = widget.go;
+    final Widget body;
+    if (needName) {
+      body = Glass(
+        key: const Key('nameStep'),
+        glow: go.color,
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(
+              Icons.sailing,
+              size: 44,
+              color: go.color,
+              shadows: [Shadow(color: go.color, blurRadius: 20)],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'What do we call you, captain?',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Other players see this name at the table.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white60),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              key: const Key('nameField'),
+              controller: name,
+              autofocus: true,
+              maxLength: 20,
+              onSubmitted: (_) => _submitName(),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: 'Your name',
+                filled: true,
+                fillColor: Colors.black26,
+                prefixIcon: const Icon(Icons.person),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
-          ),
+            const SizedBox(height: 16),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: name,
+              builder: (context, v, _) => GlowButton(
+                key: const Key('nameGo'),
+                label: go.title,
+                icon: go.icon,
+                colors: [go.color.withValues(alpha: 0.8), go.color],
+                onTap: v.text.trim().isEmpty ? null : _submitName,
+              ),
+            ),
+          ],
         ),
+      );
+    } else if (problem != null) {
+      body = Glass(
+        key: const Key('problem'),
+        glow: const Color(0xFFFF6B6B),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.thunderstorm_rounded, size: 48, color: Color(0xFFFF6B6B)),
+            const SizedBox(height: 12),
+            Text(
+              problem!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    child: const Text('Back'),
+                  ),
+                ),
+                if (widget.go == OnlineGo.quick || widget.go == OnlineGo.create) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: GlowButton(
+                      label: 'Try again',
+                      icon: Icons.refresh,
+                      colors: const [Neon.teal, Neon.cyan],
+                      onTap: _go,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      );
+    } else {
+      body = Column(
+        key: const Key('working'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Sonar(icon: go.icon, color: go.color),
+          const SizedBox(height: 24),
+          Text(
+            go.working,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+          if (widget.code != null && widget.code!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              widget.code!.toUpperCase(),
+              style: TextStyle(fontSize: 18, letterSpacing: 6, fontWeight: FontWeight.w800, color: go.color),
+            ),
+          ],
+        ],
+      );
+    }
+    return Scaffold(
+      backgroundColor: Neon.ink,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: StormBackdrop()),
+          SafeArea(
+            child: Stack(
+              children: [
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: IconButton(
+                    tooltip: 'Back',
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ),
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: body),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.text, required this.child});
-  final String title;
-  final String text;
-  final Widget child;
+/// Rings sweeping out from an icon, like a ship's sonar.
+class _Sonar extends StatefulWidget {
+  const _Sonar({required this.icon, required this.color});
+  final IconData icon;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) => Card(
-    color: Look.panel,
-    margin: const EdgeInsets.only(top: 12),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          Text(text, style: const TextStyle(color: Colors.white60)),
-          const SizedBox(height: 12),
-          child,
-        ],
+  State<_Sonar> createState() => _SonarState();
+}
+
+class _SonarState extends State<_Sonar> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final col = widget.color;
+    return SizedBox(
+      width: 180,
+      height: 180,
+      child: AnimatedBuilder(
+        animation: c,
+        builder: (context, _) => Stack(
+          alignment: Alignment.center,
+          children: [
+            for (var k = 0; k < 3; k++)
+              Builder(
+                builder: (context) {
+                  final t = (c.value + k / 3) % 1;
+                  return Container(
+                    width: 60 + 120 * t,
+                    height: 60 + 120 * t,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: col.withValues(alpha: 0.7 * (1 - t)), width: 2),
+                    ),
+                  );
+                },
+              ),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: col.withValues(alpha: 0.15),
+                border: Border.all(color: col),
+                boxShadow: [BoxShadow(color: col.withValues(alpha: 0.5), blurRadius: 30)],
+              ),
+              child: Icon(widget.icon, color: col, size: 34),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A room: the waiting room until the match starts, then the match.
@@ -335,7 +385,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final gone = session.gone;
     if (gone != null && !_leaving) {
       _leaving = true;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(gone)));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(gone)));
       Navigator.of(context).maybePop();
       return;
     }
@@ -409,36 +459,31 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _endedByHost(Room room) {
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Look.sea, Look.deepSea]),
-        ),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.stop_circle_outlined, size: 64, color: Color(0xFFFF6B6B)),
-                const SizedBox(height: 12),
-                const Text('Match ended', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 6),
-                Text(
-                  session.isHost ? 'You ended the match. Nobody wins.' : 'The host ended the match. Nobody wins.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  key: const Key('endedHome'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.home),
-                  label: const Text('Back home'),
-                ),
-              ],
+    return _Backdrop(
+      child: Glass(
+        glow: const Color(0xFFFF6B6B),
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.stop_circle_outlined, size: 64, color: Color(0xFFFF6B6B)),
+            const SizedBox(height: 12),
+            const Text('Match ended', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(
+              session.isHost ? 'You ended the match. Nobody wins.' : 'The host ended the match. Nobody wins.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
             ),
-          ),
+            const SizedBox(height: 20),
+            GlowButton(
+              key: const Key('endedHome'),
+              label: 'Back home',
+              icon: Icons.home_rounded,
+              colors: const [Neon.teal, Neon.cyan],
+              onTap: () => Navigator.of(context).pop(),
+            ),
+          ],
         ),
       ),
     );
@@ -449,6 +494,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final host = session.isHost;
     final t = service.now();
     final waited = Duration(milliseconds: (t - room.createdAt).clamp(0, 1 << 31));
+    final glow = room.isPrivate ? Neon.amber : Neon.cyan;
     String? quickNote;
     if (!room.isPrivate) {
       final n = room.seats.length;
@@ -462,154 +508,124 @@ class _RoomScreenState extends State<RoomScreen> {
             : 'Looking for players… bots join in ${left.inSeconds + 1}s if nobody comes.';
       }
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(room.isPrivate ? 'Private room' : 'Quick Match'),
-        leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Leave', onPressed: _leave),
-        backgroundColor: Colors.transparent,
-      ),
-      extendBodyBehindAppBar: true,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Look.sea, Look.deepSea],
+    return _Backdrop(
+      onBack: _leave,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            room.isPrivate ? 'PRIVATE ROOM' : 'QUICK MATCH',
+            textAlign: TextAlign.center,
+            style: TextStyle(letterSpacing: 4, fontWeight: FontWeight.w800, color: glow),
           ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                shrinkWrap: true,
+          const SizedBox(height: 12),
+          if (room.isPrivate)
+            Glass(
+              glow: Neon.amber,
+              padding: const EdgeInsets.all(20),
+              child: Column(
                 children: [
-                  if (room.isPrivate) ...[
-                    const Text(
-                      'Room code',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white60),
-                    ),
-                    SelectableText(
-                      room.code,
-                      key: const Key('roomCode'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, letterSpacing: 8),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => _copy(room.code, 'Code copied'),
-                          icon: const Icon(Icons.copy, size: 18),
-                          label: const Text('Copy code'),
-                        ),
-                        if (kIsWeb)
-                          TextButton.icon(
-                            onPressed: () => _copy(roomLink(room.code), 'Invite link copied'),
-                            icon: const Icon(Icons.link, size: 18),
-                            label: const Text('Copy invite link'),
-                          ),
-                      ],
-                    ),
-                    const Text(
-                      'Friends tap "Play online", type this code and press Join.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white60),
-                    ),
-                  ] else
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text(quickNote!, style: const TextStyle(fontSize: 16))),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  Card(
-                    color: Look.panel,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < Rules.maxPlayers; i++)
-                            if (i < room.seats.length)
-                              ListTile(
-                                dense: true,
-                                leading: CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: Look.player(i),
-                                  child: Icon(room.seats[i].bot ? Icons.smart_toy : Icons.person, size: 16),
-                                ),
-                                title: Text(
-                                  '${room.seats[i].name}${room.seats[i].uid == service.uid ? ' (you)' : ''}',
-                                  style: const TextStyle(fontSize: 16),
-                                ),
-                                subtitle: !room.seats[i].bot && room.seats[i].uid == room.host && room.isPrivate
-                                    ? const Text('Host')
-                                    : null,
-                                trailing: host && room.isPrivate && i > 0
-                                    ? IconButton(
-                                        tooltip: 'Remove',
-                                        icon: const Icon(Icons.close),
-                                        onPressed: () => _try(() => service.removeSeat(room.code, i)),
-                                      )
-                                    : null,
-                              )
-                            else
-                              ListTile(
-                                dense: true,
-                                leading: const CircleAvatar(radius: 14, backgroundColor: Colors.white10),
-                                title: Text(
-                                  i < Rules.minPlayers ? 'Waiting for a player…' : 'Open seat (optional)',
-                                  style: const TextStyle(color: Colors.white38),
-                                ),
-                              ),
-                        ],
-                      ),
+                  const Text('Share this code with your friends', style: TextStyle(color: Colors.white60)),
+                  const SizedBox(height: 6),
+                  SelectableText(
+                    room.code,
+                    key: const Key('roomCode'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 48,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 10,
+                      color: Neon.amber,
+                      shadows: [Shadow(color: Neon.amber, blurRadius: 24)],
                     ),
                   ),
-                  if (room.isPrivate) ...[
-                    const SizedBox(height: 12),
-                    if (host) ...[
-                      OutlinedButton.icon(
-                        key: const Key('addBot'),
-                        onPressed: room.seats.length >= Rules.maxPlayers
-                            ? null
-                            : () => _try(() => service.addBot(room.code)),
-                        icon: const Icon(Icons.smart_toy),
-                        label: const Text('Add a bot'),
-                      ),
-                      const SizedBox(height: 8),
-                      FilledButton(
-                        key: const Key('startMatch'),
-                        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                        onPressed: room.canStart ? () => _try(() => service.startRoom(room.code)) : null,
-                        child: Text(
-                          room.canStart
-                              ? 'Start the match (${room.seats.length} players)'
-                              : 'Needs ${Rules.minPlayers - room.seats.length} more to start',
-                          style: const TextStyle(fontSize: 17),
-                        ),
-                      ),
-                    ] else
-                      const Text(
-                        'Waiting for the host to start the match…',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                  ],
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _leave, child: const Text('Leave the room')),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => _copy(room.code, 'Code copied'),
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        label: const Text('Copy code'),
+                      ),
+                      if (kIsWeb)
+                        TextButton.icon(
+                          onPressed: () => _copy(roomLink(room.code), 'Invite link copied'),
+                          icon: const Icon(Icons.link_rounded, size: 18),
+                          label: const Text('Copy invite link'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          else
+            Glass(
+              glow: Neon.cyan,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Neon.cyan),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(quickNote!, style: const TextStyle(fontSize: 16))),
                 ],
               ),
             ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < Rules.maxPlayers; i++) ...[
+            _SeatTile(
+              index: i,
+              seat: i < room.seats.length ? room.seats[i] : null,
+              you: i < room.seats.length && room.seats[i].uid == service.uid,
+              isHost: i < room.seats.length && !room.seats[i].bot && room.seats[i].uid == room.host && room.isPrivate,
+              onRemove: host && room.isPrivate && i > 0 && i < room.seats.length
+                  ? () => _try(() => service.removeSeat(room.code, i))
+                  : null,
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (room.isPrivate) ...[
+            const SizedBox(height: 8),
+            if (host) ...[
+              OutlinedButton.icon(
+                key: const Key('addBot'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: room.seats.length >= Rules.maxPlayers ? null : () => _try(() => service.addBot(room.code)),
+                icon: const Icon(Icons.smart_toy_rounded),
+                label: const Text('Add a bot'),
+              ),
+              const SizedBox(height: 10),
+              GlowButton(
+                key: const Key('startMatch'),
+                label: room.canStart
+                    ? 'Start the match (${room.seats.length} players)'
+                    : 'Needs ${Rules.minPlayers - room.seats.length} more to start',
+                icon: Icons.bolt_rounded,
+                colors: const [Color(0xFFFF9F1C), Neon.amber],
+                onTap: room.canStart ? () => _try(() => service.startRoom(room.code)) : null,
+              ),
+            ] else
+              const Text(
+                'Waiting for the host to start the match…',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70),
+              ),
+          ],
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _leave,
+            child: const Text('Leave the room', style: TextStyle(color: Colors.white54)),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -617,5 +633,120 @@ class _RoomScreenState extends State<RoomScreen> {
   void _copy(String text, String said) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said), duration: const Duration(seconds: 2)));
+  }
+}
+
+/// The backdrop and frame of the online screens.
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.child, this.onBack});
+  final Widget child;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Neon.ink,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: StormBackdrop()),
+          SafeArea(
+            child: Stack(
+              children: [
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 20),
+                    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
+                  ),
+                ),
+                if (onBack != null)
+                  Align(
+                    alignment: Alignment.topLeft,
+                    child: IconButton(tooltip: 'Leave', icon: const Icon(Icons.arrow_back_rounded), onPressed: onBack),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeatTile extends StatelessWidget {
+  const _SeatTile({required this.index, required this.seat, required this.you, required this.isHost, this.onRemove});
+  final int index;
+  final RoomSeat? seat;
+  final bool you, isHost;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = seat;
+    final col = Look.player(index);
+    if (s == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white12),
+          color: Colors.black26,
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.hourglass_empty_rounded, size: 20, color: Colors.white24),
+            const SizedBox(width: 12),
+            Text(
+              index < Rules.minPlayers ? 'Waiting for a player…' : 'Open seat (optional)',
+              style: const TextStyle(color: Colors.white38),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(colors: [col.withValues(alpha: 0.22), Colors.black.withValues(alpha: 0.3)]),
+        border: Border.all(
+          color: col.withValues(alpha: you ? 0.9 : 0.4),
+          width: you ? 1.6 : 1,
+        ),
+        boxShadow: you ? [BoxShadow(color: col.withValues(alpha: 0.3), blurRadius: 18)] : null,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: col,
+              boxShadow: [BoxShadow(color: col.withValues(alpha: 0.6), blurRadius: 10)],
+            ),
+            child: Icon(s.bot ? Icons.smart_toy : Icons.person, size: 18, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '${s.name}${you ? ' (you)' : ''}',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (isHost)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Neon.amber),
+              ),
+              child: const Text('HOST', style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: Neon.amber)),
+            ),
+          if (onRemove != null)
+            IconButton(tooltip: 'Remove', icon: const Icon(Icons.close_rounded), onPressed: onRemove),
+        ],
+      ),
+    );
   }
 }

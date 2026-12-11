@@ -37,7 +37,10 @@ int playOut(GameController c, {void Function()? afterStep}) {
 void main() {
   for (final players in [3, 4, 5]) {
     test('a solo game against ${players - 1} bots runs to the end', () {
-      final c = GameController(MatchSetup.solo(players: players, seed: 40 + players), botDelay: Duration.zero)..start();
+      final c = GameController(
+        MatchSetup.solo(players: players, seed: 40 + players),
+        botDelay: Duration.zero,
+      )..start();
       playOut(c, afterStep: () => expect(checkInvariants(c.state), isEmpty));
       expect(c.state.result, isNotNull);
       expect(c.state.result!.winners, isNotEmpty);
@@ -50,10 +53,13 @@ void main() {
     final c = GameController(MatchSetup.passAndPlay(humans: 3, players: 4, seed: 99), botDelay: Duration.zero)..start();
     final viewers = <int>{};
     var handoffs = 0;
-    playOut(c, afterStep: () {
-      viewers.add(c.viewer);
-      if (c.handoffPending) handoffs++;
-    });
+    playOut(
+      c,
+      afterStep: () {
+        viewers.add(c.viewer);
+        if (c.handoffPending) handoffs++;
+      },
+    );
     expect(viewers, {0, 1, 2});
     expect(handoffs, greaterThan(10));
     expect(c.state.isOver, isTrue);

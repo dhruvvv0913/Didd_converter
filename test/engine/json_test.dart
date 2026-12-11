@@ -52,12 +52,18 @@ void main() {
   test('actions from a web browser decode even when a 0 arrives as -0.0', () {
     // A web build's JSON encoder writes a negative zero as "-0.0" (tapping a tile in the
     // middle column did this): the server must still read it as the whole number 0.
-    final place = GameAction.fromJson(jsonDecode('{"type":"placeStart","player":1.0,"hex":[-0.0,2]}') as Map<String, dynamic>);
+    final place = GameAction.fromJson(
+      jsonDecode('{"type":"placeStart","player":1.0,"hex":[-0.0,2]}') as Map<String, dynamic>,
+    );
     expect(place, isA<PlaceStart>().having((a) => a.hex, 'hex', const Hex(0, 2)).having((a) => a.player, 'player', 1));
-    final trade = GameAction.fromJson(
-      jsonDecode('{"type":"proposeTrade","player":0,"to":2.0,"give":{"timber":1.0},"get":{"stone":-0.0},"giveCures":0.0}')
-          as Map<String, dynamic>,
-    ) as ProposeTrade;
+    final trade =
+        GameAction.fromJson(
+              jsonDecode(
+                    '{"type":"proposeTrade","player":0,"to":2.0,"give":{"timber":1.0},"get":{"stone":-0.0},"giveCures":0.0}',
+                  )
+                  as Map<String, dynamic>,
+            )
+            as ProposeTrade;
     expect([trade.to, trade.give[Resource.timber], trade.giveCures, trade.getCures], [2, 1, 0, 0]);
     expect(jsonEncode(const Hex(0, -3).toJson()), '[0,-3]');
   });

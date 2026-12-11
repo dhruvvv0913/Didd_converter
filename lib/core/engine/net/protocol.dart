@@ -86,10 +86,10 @@ class SeatInfo {
   const SeatInfo({required this.name, required this.status, this.connected = false});
 
   factory SeatInfo.fromJson(Map<String, dynamic> j) => SeatInfo(
-        name: j['name'] as String,
-        status: SeatStatus.values.byName(j['status'] as String),
-        connected: j['connected'] as bool? ?? false,
-      );
+    name: j['name'] as String,
+    status: SeatStatus.values.byName(j['status'] as String),
+    connected: j['connected'] as bool? ?? false,
+  );
 
   final String name;
   final SeatStatus status;
@@ -105,12 +105,12 @@ class ChatLine {
   const ChatLine({required this.from, required this.name, required this.text, required this.at, this.to});
 
   factory ChatLine.fromJson(Map<String, dynamic> j) => ChatLine(
-        from: j['from'] as int,
-        name: j['name'] as String,
-        text: j['text'] as String,
-        at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
-        to: j['to'] as int?,
-      );
+    from: j['from'] as int,
+    name: j['name'] as String,
+    text: j['text'] as String,
+    at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+    to: j['to'] as int?,
+  );
 
   /// Longest message the server accepts.
   static const int maxLength = 280;
@@ -124,6 +124,11 @@ class ChatLine {
   bool get isWhisper => to != null;
   bool visibleFor(int seat) => to == null || to == seat || from == seat;
 
-  Map<String, Object?> toJson() =>
-      {'from': from, 'name': name, 'text': text, 'at': at.millisecondsSinceEpoch, 'to': ?to};
+  Map<String, Object?> toJson() => {
+    'from': from,
+    'name': name,
+    'text': text,
+    'at': at.millisecondsSinceEpoch,
+    'to': ?to,
+  };
 }

@@ -95,9 +95,15 @@ void _pickFaction(_Ctx c, int player, Faction faction) {
     // Only now is it known which disasters matter to the factions at the table.
     final inPlay = disastersInPlay(s);
     if (inPlay.length < DisasterType.values.length) {
-      s.schedule = _buildSchedule(c.rng, s.rounds, [for (final t in DisasterType.values) if (inPlay.contains(t)) t]);
-      c.log('setup', 'Disasters on this island: ${inPlay.map((t) => t.label).join(', ')}. '
-          'The others cannot strike, and their defenses are not needed.');
+      s.schedule = _buildSchedule(c.rng, s.rounds, [
+        for (final t in DisasterType.values)
+          if (inPlay.contains(t)) t,
+      ]);
+      c.log(
+        'setup',
+        'Disasters on this island: ${inPlay.map((t) => t.label).join(', ')}. '
+            'The others cannot strike, and their defenses are not needed.',
+      );
     }
     _dealObjectives(c);
   }
@@ -111,8 +117,11 @@ void _dealObjectives(_Ctx c) {
   for (final p in s.players) {
     p.dealtObjectives = [deck[i], deck[i + 1]];
     i += 2;
-    c.log('objectives', 'Choose your secret objective: ${p.dealtObjectives.map((o) => o.label).join(' or ')}.',
-        to: {p.id});
+    c.log(
+      'objectives',
+      'Choose your secret objective: ${p.dealtObjectives.map((o) => o.label).join(' or ')}.',
+      to: {p.id},
+    );
   }
   s.phase = Phase.objectives;
 }
