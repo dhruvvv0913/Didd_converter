@@ -26,3 +26,5 @@ Thumbs.db
 
 # Local helper programs (cloudflared for play.bat -Internet)
 tools/bin/
+
+.vercel
