@@ -71,9 +71,14 @@ class IslesBoard extends StatefulWidget {
     this.onCorner,
     this.onSide,
     this.onTile,
+    this.preview = false,
   });
 
   final Game game;
+
+  /// A still picture of the island, as on the landing page: its weather moves, but it makes
+  /// no sound (no ambience, thunder or game sounds).
+  final bool preview;
 
   /// Changes whenever [game] does, so the board repaints.
   final int version;
@@ -97,7 +102,9 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     _fx.removeWhere((f) => f.done(_clock.value));
     // thunder rolls in a moment after each flash of lightning
     final bolt = FxPainter.lightningAt(_clock.value);
-    if (!_calm && before < bolt && _clock.value >= bolt) SoundFx.later('isles_thunder', 1.3, volume: 0.3);
+    if (!_calm && !widget.preview && before < bolt && _clock.value >= bolt) {
+      SoundFx.later('isles_thunder', 1.3, volume: 0.3);
+    }
   });
   bool _calm = false;
   final List<Fx> _fx = [];
@@ -109,7 +116,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
-    SoundFx.loop('isles_ambience', volume: 0.35);
+    if (!widget.preview) SoundFx.loop('isles_ambience', volume: 0.35);
     _art.addListener(_artChanged);
     _artChanged();
   }
@@ -126,8 +133,10 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     if (old.version != widget.version || !identical(old.game, widget.game)) {
       if (identical(old.game, widget.game)) {
         if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
-        for (final (name, delay) in _seen.soundsTo(widget.game)) {
-          SoundFx.later(name, delay);
+        if (!widget.preview) {
+          for (final (name, delay) in _seen.soundsTo(widget.game)) {
+            SoundFx.later(name, delay);
+          }
         }
       }
       _seen = BoardSnapshot.of(widget.game);
@@ -137,7 +146,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   void dispose() {
     _art.removeListener(_artChanged);
-    SoundFx.stopLoop();
+    if (!widget.preview) SoundFx.stopLoop();
     _ticker.dispose();
     _clock.dispose();
     super.dispose();
@@ -267,14 +276,32 @@ class _BoardPainter extends CustomPainter {
     _icon(c, Look.terrainIcon(t.terrain), centre - Offset(0, u * 0.5), u * 0.36, Colors.white.withValues(alpha: 0.75));
 
     if (t.number case final n?) {
+      // an iron plaque rimmed in bronze, as on the rendered board, the odds notched under the number
       final at = centre + Offset(0, u * 0.08);
-      c.drawCircle(at, u * 0.3, Paint()..color = const Color(0xFFF5ECD7));
+      final plate = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: at, width: u * 0.58, height: u * 0.52),
+        Radius.circular(u * 0.09),
+      );
+      c
+        ..drawRRect(plate, Paint()..color = const Color(0xFF221D18))
+        ..drawRRect(
+          plate,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.03
+            ..color = Look.bronze.withValues(alpha: 0.85),
+        );
       final hot = n == 6 || n == 8;
-      final ink = hot ? const Color(0xFFC62828) : const Color(0xFF263238);
+      final ink = hot ? Look.ember : Look.parchment;
       _text(c, '$n', at - Offset(0, u * 0.05), u * 0.27, ink);
-      final pips = Rules.pips(n);
-      for (var i = 0; i < pips; i++) {
-        c.drawCircle(at + Offset((i - (pips - 1) / 2) * u * 0.07, u * 0.17), u * 0.022, Paint()..color = ink);
+      final notches = Rules.pips(n);
+      final notch = Paint()
+        ..color = ink.withValues(alpha: 0.85)
+        ..strokeWidth = u * 0.022
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < notches; i++) {
+        final x = at.dx + (i - (notches - 1) / 2) * u * 0.06;
+        c.drawLine(Offset(x, at.dy + u * 0.13), Offset(x, at.dy + u * 0.19), notch);
       }
     }
 

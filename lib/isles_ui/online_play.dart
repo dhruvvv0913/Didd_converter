@@ -32,10 +32,10 @@ String roomLink(String code) {
 
 /// What an online button asks for.
 enum OnlineGo {
-  quick('Quick Match', 'Searching the seas for players…', Icons.travel_explore_rounded, Neon.cyan),
-  create('Private room', 'Raising your private room…', Icons.add_home_work_rounded, Neon.amber),
-  join('Join a room', 'Boarding the room…', Icons.login_rounded, Neon.amber),
-  rejoin('Back to your match', 'Finding your table…', Icons.replay_rounded, Neon.violet);
+  quick('Quick Match', 'Searching the seas for players…', Icons.travel_explore_rounded, Look.bronze),
+  create('Private room', 'Raising your private room…', Icons.add_home_work_rounded, Look.bronze),
+  join('Join a room', 'Boarding the room…', Icons.login_rounded, Look.bronze),
+  rejoin('Back to your match', 'Finding your table…', Icons.replay_rounded, Look.ember);
 
   const OnlineGo(this.title, this.working, this.icon, this.color);
   final String title;
@@ -137,25 +137,20 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
     final go = widget.go;
     final Widget body;
     if (needName) {
-      body = Glass(
+      body = Panel(
         key: const Key('nameStep'),
-        glow: go.color,
+        accent: go.color,
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.sailing,
-              size: 44,
-              color: go.color,
-              shadows: [Shadow(color: go.color, blurRadius: 20)],
-            ),
+            Icon(Icons.sailing, size: 44, color: go.color),
             const SizedBox(height: 12),
             const Text(
               'What do we call you, captain?',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             const Text(
@@ -175,19 +170,19 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
                 counterText: '',
                 hintText: 'Your name',
                 filled: true,
-                fillColor: Colors.black26,
+                fillColor: Colors.black38,
                 prefixIcon: const Icon(Icons.person),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             const SizedBox(height: 16),
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: name,
-              builder: (context, v, _) => GlowButton(
+              builder: (context, v, _) => ForgeButton(
                 key: const Key('nameGo'),
                 label: go.title,
                 icon: go.icon,
-                colors: [go.color.withValues(alpha: 0.8), go.color],
+                metal: go == OnlineGo.rejoin ? Metal.ember : Metal.bronze,
                 onTap: v.text.trim().isEmpty ? null : _submitName,
               ),
             ),
@@ -195,15 +190,15 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
         ),
       );
     } else if (problem != null) {
-      body = Glass(
+      body = Panel(
         key: const Key('problem'),
-        glow: const Color(0xFFFF6B6B),
+        accent: _alarm,
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.thunderstorm_rounded, size: 48, color: Color(0xFFFF6B6B)),
+            const Icon(Icons.thunderstorm_rounded, size: 48, color: _alarm),
             const SizedBox(height: 12),
             Text(
               problem!,
@@ -223,12 +218,7 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
                 if (widget.go == OnlineGo.quick || widget.go == OnlineGo.create) ...[
                   const SizedBox(width: 12),
                   Expanded(
-                    child: GlowButton(
-                      label: 'Try again',
-                      icon: Icons.refresh,
-                      colors: const [Neon.teal, Neon.cyan],
-                      onTap: _go,
-                    ),
+                    child: ForgeButton(label: 'Try again', icon: Icons.refresh, onTap: _go),
                   ),
                 ],
               ],
@@ -241,25 +231,30 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
         key: const Key('working'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          _Sonar(icon: go.icon, color: go.color),
+          _Ripples(icon: go.icon, color: go.color),
           const SizedBox(height: 24),
           Text(
             go.working,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: const TextStyle(
+              fontFamily: 'Cinzel',
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              shadows: [Shadow(color: Colors.black, blurRadius: 10)],
+            ),
           ),
           if (widget.code != null && widget.code!.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
               widget.code!.toUpperCase(),
-              style: TextStyle(fontSize: 18, letterSpacing: 6, fontWeight: FontWeight.w800, color: go.color),
+              style: TextStyle(fontFamily: 'Cinzel', fontSize: 18, letterSpacing: 6, color: go.color),
             ),
           ],
         ],
       );
     }
     return Scaffold(
-      backgroundColor: Neon.ink,
+      backgroundColor: Look.deepSea,
       body: Stack(
         children: [
           const Positioned.fill(child: StormBackdrop()),
@@ -292,18 +287,19 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
   }
 }
 
-/// Rings sweeping out from an icon, like a ship's sonar.
-class _Sonar extends StatefulWidget {
-  const _Sonar({required this.icon, required this.color});
+/// Rings spreading out from an icon, like ripples on dark water.
+class _Ripples extends StatefulWidget {
+  const _Ripples({required this.icon, required this.color});
   final IconData icon;
   final Color color;
 
   @override
-  State<_Sonar> createState() => _SonarState();
+  State<_Ripples> createState() => _RipplesState();
 }
 
-class _SonarState extends State<_Sonar> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
+class _RipplesState extends State<_Ripples> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))
+    ..repeat();
 
   @override
   void dispose() {
@@ -331,7 +327,7 @@ class _SonarState extends State<_Sonar> with SingleTickerProviderStateMixin {
                     height: 60 + 120 * t,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: col.withValues(alpha: 0.7 * (1 - t)), width: 2),
+                      border: Border.all(color: col.withValues(alpha: 0.6 * (1 - t)), width: 1.5),
                     ),
                   );
                 },
@@ -341,9 +337,12 @@ class _SonarState extends State<_Sonar> with SingleTickerProviderStateMixin {
               height: 72,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: col.withValues(alpha: 0.15),
-                border: Border.all(color: col),
-                boxShadow: [BoxShadow(color: col.withValues(alpha: 0.5), blurRadius: 30)],
+                gradient: const RadialGradient(colors: [Color(0xFF2E2720), Color(0xFF120E0B)]),
+                border: Border.all(color: col, width: 2),
+                boxShadow: [
+                  BoxShadow(color: col.withValues(alpha: 0.25), blurRadius: 24),
+                  const BoxShadow(color: Colors.black87, blurRadius: 12, offset: Offset(0, 4)),
+                ],
               ),
               child: Icon(widget.icon, color: col, size: 34),
             ),
@@ -460,15 +459,18 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Widget _endedByHost(Room room) {
     return _Backdrop(
-      child: Glass(
-        glow: const Color(0xFFFF6B6B),
+      child: Panel(
+        accent: _alarm,
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.stop_circle_outlined, size: 64, color: Color(0xFFFF6B6B)),
+            const Icon(Icons.stop_circle_outlined, size: 64, color: _alarm),
             const SizedBox(height: 12),
-            const Text('Match ended', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+            const Text(
+              'Match ended',
+              style: TextStyle(fontFamily: 'Cinzel', fontSize: 28, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 6),
             Text(
               session.isHost ? 'You ended the match. Nobody wins.' : 'The host ended the match. Nobody wins.',
@@ -476,11 +478,10 @@ class _RoomScreenState extends State<RoomScreen> {
               style: const TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 20),
-            GlowButton(
+            ForgeButton(
               key: const Key('endedHome'),
               label: 'Back home',
               icon: Icons.home_rounded,
-              colors: const [Neon.teal, Neon.cyan],
               onTap: () => Navigator.of(context).pop(),
             ),
           ],
@@ -494,7 +495,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final host = session.isHost;
     final t = service.now();
     final waited = Duration(milliseconds: (t - room.createdAt).clamp(0, 1 << 31));
-    final glow = room.isPrivate ? Neon.amber : Neon.cyan;
+    final glow = room.isPrivate ? Look.bronze : Look.ember;
     String? quickNote;
     if (!room.isPrivate) {
       final n = room.seats.length;
@@ -517,12 +518,12 @@ class _RoomScreenState extends State<RoomScreen> {
           Text(
             room.isPrivate ? 'PRIVATE ROOM' : 'QUICK MATCH',
             textAlign: TextAlign.center,
-            style: TextStyle(letterSpacing: 4, fontWeight: FontWeight.w800, color: glow),
+            style: Look.label.copyWith(fontSize: 15, letterSpacing: 5, color: glow),
           ),
           const SizedBox(height: 12),
           if (room.isPrivate)
-            Glass(
-              glow: Neon.amber,
+            Panel(
+              accent: Look.bronze,
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
@@ -533,11 +534,12 @@ class _RoomScreenState extends State<RoomScreen> {
                     key: const Key('roomCode'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Cinzel',
+                      fontSize: 46,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: 10,
-                      color: Neon.amber,
-                      shadows: [Shadow(color: Neon.amber, blurRadius: 24)],
+                      color: Color(0xFFE2C27F),
+                      shadows: [Shadow(color: Colors.black, blurRadius: 12, offset: Offset(0, 3))],
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -562,15 +564,15 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             )
           else
-            Glass(
-              glow: Neon.cyan,
+            Panel(
+              accent: Look.ember,
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Neon.cyan),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Look.ember),
                   ),
                   const SizedBox(width: 12),
                   Expanded(child: Text(quickNote!, style: const TextStyle(fontSize: 16))),
@@ -597,20 +599,20 @@ class _RoomScreenState extends State<RoomScreen> {
                 key: const Key('addBot'),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  backgroundColor: const Color(0xD9110D0A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: room.seats.length >= Rules.maxPlayers ? null : () => _try(() => service.addBot(room.code)),
                 icon: const Icon(Icons.smart_toy_rounded),
                 label: const Text('Add a bot'),
               ),
               const SizedBox(height: 10),
-              GlowButton(
+              ForgeButton(
                 key: const Key('startMatch'),
                 label: room.canStart
                     ? 'Start the match (${room.seats.length} players)'
                     : 'Needs ${Rules.minPlayers - room.seats.length} more to start',
-                icon: Icons.bolt_rounded,
-                colors: const [Color(0xFFFF9F1C), Neon.amber],
+                icon: Icons.flag_rounded,
                 onTap: room.canStart ? () => _try(() => service.startRoom(room.code)) : null,
               ),
             ] else
@@ -645,7 +647,7 @@ class _Backdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Neon.ink,
+      backgroundColor: Look.deepSea,
       body: Stack(
         children: [
           const Positioned.fill(child: StormBackdrop()),
@@ -672,6 +674,10 @@ class _Backdrop extends StatelessWidget {
   }
 }
 
+/// Red for what went wrong or ended.
+const _alarm = Color(0xFFE0806A);
+
+/// A seat in the waiting room: the player's seal and name on stone, tinted with their colour.
 class _SeatTile extends StatelessWidget {
   const _SeatTile({required this.index, required this.seat, required this.you, required this.isHost, this.onRemove});
   final int index;
@@ -687,9 +693,9 @@ class _SeatTile extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white12),
-          color: Colors.black26,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Look.bronze.withValues(alpha: 0.18)),
+          color: const Color(0xD9110D0A),
         ),
         child: Row(
           children: [
@@ -704,44 +710,43 @@ class _SeatTile extends StatelessWidget {
       );
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(colors: [col.withValues(alpha: 0.22), Colors.black.withValues(alpha: 0.3)]),
-        border: Border.all(
-          color: col.withValues(alpha: you ? 0.9 : 0.4),
-          width: you ? 1.6 : 1,
-        ),
-        boxShadow: you ? [BoxShadow(color: col.withValues(alpha: 0.3), blurRadius: 18)] : null,
+        borderRadius: BorderRadius.circular(12),
+        gradient: LinearGradient(colors: [Color.lerp(const Color(0xFF1E1813), col, 0.22)!, const Color(0xF2110D0A)]),
+        border: Border.all(color: you ? Look.bronze : Look.bronze.withValues(alpha: 0.3), width: you ? 1.6 : 1),
+        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 4))],
       ),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: col,
-              boxShadow: [BoxShadow(color: col.withValues(alpha: 0.6), blurRadius: 10)],
-            ),
-            child: Icon(s.bot ? Icons.smart_toy : Icons.person, size: 18, color: Colors.white),
-          ),
+          Sigil(index, s.name, size: 36),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               '${s.name}${you ? ' (you)' : ''}',
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Look.parchment),
             ),
           ),
+          if (s.bot)
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Tooltip(
+                message: 'Bot',
+                child: Icon(Icons.smart_toy, size: 18, color: Colors.white38),
+              ),
+            ),
           if (isHost)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Neon.amber),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Look.bronze),
               ),
-              child: const Text('HOST', style: TextStyle(fontSize: 10, letterSpacing: 1.5, color: Neon.amber)),
+              child: const Text(
+                'HOST',
+                style: TextStyle(fontFamily: 'Cinzel', fontSize: 10, letterSpacing: 1.5, color: Look.bronze),
+              ),
             ),
           if (onRemove != null)
             IconButton(tooltip: 'Remove', icon: const Icon(Icons.close_rounded), onPressed: onRemove),

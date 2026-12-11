@@ -269,7 +269,7 @@ Future<void> endMatch(BuildContext context, TableCubit t) async {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep playing')),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE53935)),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3402A), foregroundColor: Look.parchment),
           onPressed: () => Navigator.pop(context, true),
           child: const Text('End match'),
         ),
@@ -325,7 +325,7 @@ class _TopBar extends StatelessWidget {
             IconButton(
               key: const Key('endMatch'),
               tooltip: 'End match',
-              icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFFF6B6B)),
+              icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFE0806A)),
               onPressed: () => endMatch(context, t),
             ),
           IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),

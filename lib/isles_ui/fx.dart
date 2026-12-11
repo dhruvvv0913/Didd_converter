@@ -1,123 +1,140 @@
-/// Shared look for the game's menus: neon colours, glass panels, glowing buttons and the
-/// animated storm-and-volcano backdrop.
+/// Shared look for the game's menus, in the board's dark medieval style: stone panels edged in
+/// bronze, forged buttons, and the island under its storm behind every menu, with rain, mist
+/// and distant lightning moving over it.
 library;
 
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-abstract final class Neon {
-  static const cyan = Color(0xFF3DFCE0);
-  static const teal = Color(0xFF14B8A6);
-  static const violet = Color(0xFF8B5CF6);
-  static const magenta = Color(0xFFE040FB);
-  static const amber = Color(0xFFFFC14D);
-  static const ink = Color(0xFF040E16);
-  static const glass = Color(0x2212344A);
-  static const edge = Color(0x3365F0E0);
-}
+import 'look.dart';
 
-/// A frosted, glowing panel.
-class Glass extends StatelessWidget {
-  const Glass({super.key, required this.child, this.padding, this.margin, this.glow = Neon.cyan});
+/// A dark stone panel edged in bronze. [accent] tints its edge and gives it a faint glow.
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.child, this.padding, this.margin, this.accent});
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
-  final Color glow;
+  final Color? accent;
 
   @override
   Widget build(BuildContext context) {
+    final edge = accent ?? Look.bronze;
     return Container(
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [glow.withValues(alpha: 0.10), Neon.glass, Colors.black.withValues(alpha: 0.35)],
+        borderRadius: BorderRadius.circular(14),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xEE1E1813), Color(0xF2110D0A)],
         ),
-        border: Border.all(color: glow.withValues(alpha: 0.28)),
-        boxShadow: [BoxShadow(color: glow.withValues(alpha: 0.12), blurRadius: 40, spreadRadius: -6)],
+        border: Border.all(color: edge.withValues(alpha: accent == null ? 0.45 : 0.6)),
+        boxShadow: [
+          const BoxShadow(color: Colors.black87, blurRadius: 30, offset: Offset(0, 10)),
+          if (accent != null) BoxShadow(color: edge.withValues(alpha: 0.10), blurRadius: 36),
+        ],
       ),
       child: child,
     );
   }
 }
 
-/// A gradient button with a neon glow that brightens on hover.
+/// What a [ForgeButton] is made of: bronze for the main way on, ember for what is urgent,
+/// iron for the quieter choices.
+enum Metal { bronze, ember, iron }
 
-class GlowButton extends StatefulWidget {
-  const GlowButton({
+/// A forged button, lettered in Cinzel, that warms on hover.
+class ForgeButton extends StatefulWidget {
+  const ForgeButton({
     super.key,
     required this.label,
     required this.icon,
-    required this.colors,
+    this.metal = Metal.bronze,
     this.onTap,
     this.big = false,
   });
 
   final String label;
   final IconData icon;
-  final List<Color> colors;
+  final Metal metal;
   final VoidCallback? onTap;
   final bool big;
 
   @override
-  State<GlowButton> createState() => _GlowButtonState();
+  State<ForgeButton> createState() => _ForgeButtonState();
 }
 
-class _GlowButtonState extends State<GlowButton> {
+class _ForgeButtonState extends State<ForgeButton> {
   bool hover = false;
 
   @override
   Widget build(BuildContext context) {
     final on = widget.onTap != null;
-    final colors = on ? widget.colors : [Colors.white12, Colors.white10];
+    final (List<Color> faces, Color ink, Color glow) = switch (on ? widget.metal : null) {
+      Metal.bronze => (
+        const [Color(0xFFE2B76A), Color(0xFFC8963E), Color(0xFF8C652B)],
+        const Color(0xFF1A130A),
+        Look.bronze,
+      ),
+      Metal.ember => (
+        const [Color(0xFFFFB866), Color(0xFFE47A2C), Color(0xFF9C4418)],
+        const Color(0xFF1C0E05),
+        Look.ember,
+      ),
+      Metal.iron => (const [Color(0xFF3B342C), Color(0xFF2A241E), Color(0xFF1C1814)], Look.parchment, Look.bronze),
+      null => (const [Color(0xFF2A2621), Color(0xFF1E1B17), Color(0xFF171411)], Colors.white38, Colors.transparent),
+    };
+    final iron = on && widget.metal == Metal.iron;
     return MouseRegion(
       onEnter: (_) => setState(() => hover = true),
       onExit: (_) => setState(() => hover = false),
       cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: AnimatedScale(
-        scale: hover && on ? 1.04 : 1,
+        scale: hover && on ? 1.03 : 1,
         duration: const Duration(milliseconds: 160),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            gradient: LinearGradient(colors: colors),
-            boxShadow: on
-                ? [
-                    BoxShadow(
-                      color: widget.colors.last.withValues(alpha: hover ? 0.65 : 0.35),
-                      blurRadius: hover ? 30 : 18,
-                      spreadRadius: hover ? 1 : -2,
-                    ),
-                  ]
-                : null,
+            borderRadius: BorderRadius.circular(10),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: faces),
+            border: Border.all(
+              color: iron ? Look.bronze.withValues(alpha: hover ? 0.9 : 0.55) : Colors.black.withValues(alpha: 0.5),
+            ),
+            boxShadow: [
+              const BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4)),
+              if (on)
+                BoxShadow(
+                  color: glow.withValues(alpha: hover ? 0.45 : 0.16),
+                  blurRadius: hover ? 26 : 14,
+                ),
+            ],
           ),
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(10),
               onTap: widget.onTap,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.big ? 28 : 22, vertical: widget.big ? 18 : 14),
+                padding: EdgeInsets.symmetric(horizontal: widget.big ? 28 : 20, vertical: widget.big ? 17 : 13),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(widget.icon, color: on ? Neon.ink : Colors.white38, size: widget.big ? 24 : 20),
+                    Icon(widget.icon, color: ink, size: widget.big ? 22 : 19),
                     const SizedBox(width: 10),
                     Flexible(
                       child: Text(
                         widget.label,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: on ? Neon.ink : Colors.white38,
-                          fontWeight: FontWeight.w800,
-                          fontSize: widget.big ? 18 : 15,
+                          fontFamily: 'Cinzel',
+                          color: ink,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          fontSize: widget.big ? 17 : 14.5,
                         ),
                       ),
                     ),
@@ -134,7 +151,7 @@ class _GlowButtonState extends State<GlowButton> {
 
 /// Fades and lifts its child in, one beat after the one before it.
 class Rise extends StatelessWidget {
-  const Rise({required this.order, required this.child});
+  const Rise({super.key, required this.order, required this.child});
 
   final int order;
   final Widget child;
@@ -154,8 +171,29 @@ class Rise extends StatelessWidget {
   }
 }
 
-/// The animated world behind every menu: a storm over the sea on one side, a live volcano
-/// on the other — the two disasters that shape the island.
+/// Small capitals behind a short bronze rule, above a section.
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 28,
+        height: 2,
+        decoration: const BoxDecoration(gradient: LinearGradient(colors: [Look.bronzeDark, Look.bronze])),
+      ),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Text(text, overflow: TextOverflow.ellipsis, style: Look.label),
+      ),
+    ],
+  );
+}
+
+/// Behind every menu: the island under its storm (the title art), darkened so text reads over
+/// it, with rain, drifting mist and lightning far out at sea.
 class StormBackdrop extends StatefulWidget {
   const StormBackdrop({super.key, this.animation});
 
@@ -179,16 +217,47 @@ class _StormBackdropState extends State<StormBackdrop> with SingleTickerProvider
   }
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(painter: _StormPainter(_t), size: Size.infinite),
-  );
+  Widget build(BuildContext context) {
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return DecoratedBox(
+      decoration: const BoxDecoration(color: Look.deepSea),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/isles/board/title.webp',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, 0.3),
+            errorBuilder: (_, _, _) => const SizedBox(),
+          ),
+          // darker at the top and bottom, and a little everywhere, so the menus read over it
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xD904070A), Color(0xA604070A), Color(0xB804070A), Color(0xF204070A)],
+                stops: [0, 0.35, 0.65, 1],
+              ),
+            ),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(radius: 1.1, colors: [Color(0x0004070A), Color(0xB304070A)], stops: [0.45, 1]),
+            ),
+          ),
+          RepaintBoundary(child: CustomPaint(painter: _WeatherPainter(calm ? const AlwaysStoppedAnimation(0.3) : _t))),
+        ],
+      ),
+    );
+  }
 }
 
 const _loop = Duration(seconds: 14);
 
-/// Storm on the left (rain, lightning), volcano on the right (lava, embers, smoke), waves in front.
-class _StormPainter extends CustomPainter {
-  _StormPainter(this.t) : super(repaint: t);
+/// Rain slanting in the wind, mist drifting low, and two strikes of lightning a loop, far out.
+class _WeatherPainter extends CustomPainter {
+  _WeatherPainter(this.t) : super(repaint: t);
 
   final Animation<double> t;
 
@@ -197,9 +266,6 @@ class _StormPainter extends CustomPainter {
     return x - x.floorToDouble();
   }
 
-  static const _lava = Color(0xFFFF6A1A);
-  static const _magma = Color(0xFFFFB347);
-
   @override
   void paint(Canvas canvas, Size size) {
     final v = t.value;
@@ -207,240 +273,80 @@ class _StormPainter extends CustomPainter {
     final w = size.width, h = size.height;
     final rect = Offset.zero & size;
 
-    // Sky: storm-blue on the left, ash-red towards the volcano.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0B1E33), Color(0xFF0A1622), Color(0xFF1A0E14)],
-          stops: [0, 0.55, 1],
-        ).createShader(rect),
-    );
-
-    void blob(Offset c, double r, Color col) {
-      canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [col, col.withValues(alpha: 0)],
-          ).createShader(Rect.fromCircle(center: c, radius: r)),
-      );
-    }
-
-    // Eruptions: two per loop, each a short surge of light and embers.
-    double surge(double at) {
-      final d = (v - at) % 1;
-      return d < 0.12 ? math.sin(d / 0.12 * math.pi) : 0;
-    }
-
-    final erupt = math.max(surge(0.40), surge(0.88));
-    final pulse = 0.5 + 0.5 * math.sin(a * 5);
-
-    blob(Offset(w * (0.18 + 0.06 * math.sin(a)), h * 0.18), w * 0.45, Neon.teal.withValues(alpha: 0.15));
-    blob(Offset(w * (0.5 + 0.05 * math.cos(a)), h * 0.05), w * 0.3, Neon.violet.withValues(alpha: 0.10));
-
-    // The volcano stands on the right of the horizon.
-    final narrow = w < 700;
-    final cx = w * (narrow ? 0.80 : 0.86);
-    final base = h * 0.88;
-    final peak = h * (narrow ? 0.56 : 0.40);
-    final half = w * (narrow ? 0.45 : 0.30);
-    final crater = w * (narrow ? 0.07 : 0.045);
-    final top = Offset(cx, peak);
-
-    // Red glow of the sky above it.
-    blob(top, w * (0.32 + 0.06 * erupt), _lava.withValues(alpha: 0.20 + 0.18 * erupt + 0.04 * pulse));
-    blob(top.translate(0, -h * 0.12), w * 0.18, _magma.withValues(alpha: 0.06 + 0.12 * erupt));
-
-    // Lightning over the sea (left side), drawn behind the volcano.
-    for (final at in const [0.18, 0.66]) {
+    // Lightning out at sea: the clouds flare, then a thin bolt to the horizon.
+    for (final at in const [0.21, 0.69]) {
       final d = v - at;
-      if (d >= 0 && d < 0.035) {
-        final fade = 1 - d / 0.035;
-        final flicker = (d * 400).floor().isEven ? 1.0 : 0.55;
-        canvas.drawRect(rect, Paint()..color = const Color(0xFFBFD9FF).withValues(alpha: 0.09 * fade * flicker));
-        final seedBase = (at * 1000).round();
-        var p = Offset(w * (0.08 + 0.42 * _hash(seedBase)), 0);
-        final path = Path()..moveTo(p.dx, p.dy);
-        const steps = 12;
-        for (var i = 1; i <= steps; i++) {
-          p = Offset(p.dx + (_hash(seedBase + i) - 0.5) * 70, h * 0.6 * i / steps);
-          path.lineTo(p.dx, p.dy);
-        }
-        canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 7
-            ..color = Neon.cyan.withValues(alpha: 0.25 * fade)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-        );
-        canvas.drawPath(
-          path,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6
-            ..color = Colors.white.withValues(alpha: 0.9 * fade * flicker),
-        );
-      }
-    }
-
-    // Smoke and ash rising from the crater, leaning with the wind.
-    for (var i = 0; i < 14; i++) {
-      final life = (_hash(i + 40) + v * (0.8 + 0.4 * _hash(i + 41))) % 1;
-      final c = top.translate(-w * 0.12 * life + math.sin(a + i) * 10, -h * 0.42 * life);
-      final r = crater * (0.8 + 3.2 * life);
-      canvas.drawCircle(
-        c,
-        r,
+      if (d < 0 || d >= 0.04) continue;
+      final fade = 1 - d / 0.04;
+      final flicker = (d * 380).floor().isEven ? 1.0 : 0.5;
+      canvas.drawRect(
+        rect,
         Paint()
-          ..color = Color.lerp(
-            const Color(0xFF5A3A3A),
-            const Color(0xFF26303A),
-            life,
-          )!.withValues(alpha: 0.22 * (1 - life))
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.5),
-      );
-    }
-
-    // The mountain.
-    final mountain = Path()
-      ..moveTo(cx - half, base)
-      ..quadraticBezierTo(cx - half * 0.35, base - (base - peak) * 0.35, cx - crater, peak)
-      ..lineTo(cx - crater * 0.4, peak + crater * 0.25)
-      ..lineTo(cx + crater * 0.4, peak + crater * 0.25)
-      ..lineTo(cx + crater, peak)
-      ..quadraticBezierTo(cx + half * 0.35, base - (base - peak) * 0.35, cx + half, base)
-      ..close();
-    canvas.drawPath(
-      mountain,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [const Color(0xFF8C3A26), const Color(0xFF4A1E1E), const Color(0xFF1A0E14)],
-        ).createShader(Rect.fromLTRB(cx - half, peak, cx + half, base)),
-    );
-    // Rim light from the lava.
-    canvas.drawPath(
-      mountain,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..color = _lava.withValues(alpha: 0.45 + 0.35 * erupt)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
-    );
-
-    // Lava streams running down the slopes, with light flowing along them.
-    canvas.save();
-    canvas.clipPath(mountain);
-    for (var k = 0; k < 3; k++) {
-      final side = k == 1 ? 1.0 : -1.0;
-      final spread = [0.55, 0.62, 0.25][k];
-      final start = Offset(cx + side * crater * 0.4 * (k == 2 ? 0.2 : 1), peak + crater * 0.2);
-      final end = Offset(cx + side * half * spread, base - (base - peak) * [0.08, 0.15, 0.3][k]);
-      final ctrl = Offset((start.dx + end.dx) / 2 + side * 8 * math.sin(k * 2.0), (start.dy + end.dy) / 2);
-      final stream = Path()
-        ..moveTo(start.dx, start.dy)
-        ..quadraticBezierTo(ctrl.dx, ctrl.dy, end.dx, end.dy);
-      canvas.drawPath(
-        stream,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 8
-          ..color = _lava.withValues(alpha: 0.30 + 0.25 * erupt)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-      );
-      final flow = (v * 3 + k * 0.3) % 1;
-      canvas.drawPath(
-        stream,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.5
-          ..strokeCap = StrokeCap.round
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [_magma, _lava, _magma, _lava.withValues(alpha: 0.3)],
-            stops: [0, flow * 0.8, flow * 0.8 + 0.1, 1],
-          ).createShader(Rect.fromPoints(start, end).inflate(4)),
+            colors: [
+              const Color(0xFFC9D8EA).withValues(alpha: 0.16 * fade * flicker),
+              Colors.transparent,
+            ],
+            stops: const [0, 0.55],
+          ).createShader(rect),
       );
+      final seed = (at * 1000).round();
+      var p = Offset(w * (0.12 + 0.76 * _hash(seed)), h * 0.04);
+      final path = Path()..moveTo(p.dx, p.dy);
+      const steps = 10;
+      for (var i = 1; i <= steps; i++) {
+        p = Offset(p.dx + (_hash(seed + i) - 0.5) * w * 0.035, h * (0.04 + 0.3 * i / steps));
+        path.lineTo(p.dx, p.dy);
+      }
+      canvas
+        ..drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 6
+            ..color = const Color(0xFFB8CCE6).withValues(alpha: 0.18 * fade)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+        )
+        ..drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3
+            ..color = const Color(0xFFEFF4FA).withValues(alpha: 0.75 * fade * flicker),
+        );
     }
 
-    canvas.restore();
-
-    // The crater's glow.
-    blob(top.translate(0, crater * 0.2), crater * (2.2 + 1.5 * erupt), _magma.withValues(alpha: 0.55 + 0.35 * erupt));
-
-    // Embers flung up, arcing and fading; many more during an eruption.
-    final embers = 26 + (50 * erupt).round();
-    for (var i = 0; i < embers; i++) {
-      final speed = 0.9 + 0.8 * _hash(i + 60);
-      final life = (_hash(i + 61) + v * 4 * speed) % 1;
-      final dir = (_hash(i + 62) - 0.5) * 2;
-      final height = h * (0.12 + 0.18 * _hash(i + 63)) * (1 + erupt);
-      final x = cx + dir * w * 0.08 * life;
-      final y = peak - height * (2 * life - life * life * 1.3);
-      final glow = (1 - life);
-      final col = Color.lerp(_magma, _lava, life)!;
-      canvas.drawCircle(
-        Offset(x, y),
-        1.2 + 1.6 * _hash(i + 64),
+    // Mist rolling slowly along the water.
+    for (var i = 0; i < 4; i++) {
+      final drift = (_hash(i + 20) + v * (0.25 + 0.1 * i)) % 1;
+      final c = Offset(-w * 0.3 + drift * w * 1.6, h * (0.7 + 0.08 * i));
+      final r = Size(w * (0.35 + 0.15 * _hash(i + 21)), h * 0.09);
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: r.width, height: r.height),
         Paint()
-          ..color = col.withValues(alpha: 0.9 * glow)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+          ..color = const Color(0xFF9AA8B4).withValues(alpha: 0.05 + 0.03 * math.sin(a + i))
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r.height * 0.6),
       );
     }
 
-    // Rain, thinning out over the volcano.
+    // Rain, slanting in the wind.
     final rain = Paint()
       ..strokeWidth = 1
       ..strokeCap = StrokeCap.round;
-    const drops = 140;
+    const drops = 130;
     for (var i = 0; i < drops; i++) {
       final speed = 3 + 3 * _hash(i + 7);
-      final len = 10 + 18 * _hash(i + 11);
+      final len = 12 + 20 * _hash(i + 11);
       final x0 = _hash(i) * (w + 200) - 100;
       final y = ((_hash(i + 3) + v * speed) % 1) * (h + len) - len;
-      final x = x0 + y * 0.18;
-      final nearFire = ((x - cx).abs() / (half + 1)).clamp(0.0, 1.0);
-      rain.color = Colors.white.withValues(alpha: (0.05 + 0.10 * _hash(i + 5)) * (0.25 + 0.75 * nearFire));
-      canvas.drawLine(Offset(x, y), Offset(x + len * 0.18, y + len), rain);
-    }
-
-    // Waves rolling along the bottom, lit orange near the volcano.
-    for (var layer = 0; layer < 3; layer++) {
-      final y0 = h * (0.86 + layer * 0.05);
-      final amp = 10.0 + layer * 4;
-      final path = Path()..moveTo(0, h);
-      for (double x = 0; x <= w + 10; x += 10) {
-        final y =
-            y0 +
-            amp * math.sin(x / (140 + layer * 40) + a * (layer.isEven ? 1 : -1) * (1 + layer)) +
-            amp * 0.5 * math.sin(x / 60 + a * 2);
-        path.lineTo(x, y);
-      }
-      path
-        ..lineTo(w, h)
-        ..close();
-      canvas.drawPath(
-        path,
-        Paint()
-          ..shader = LinearGradient(
-            colors: [
-              Color.lerp(const Color(0xFF0C4A5E), Neon.ink, layer / 2.5)!.withValues(alpha: 0.6),
-              Color.lerp(const Color(0xFF0C4A5E), Neon.ink, layer / 2.5)!.withValues(alpha: 0.6),
-              Color.lerp(const Color(0xFF5A2410), Neon.ink, layer / 2.5)!.withValues(alpha: 0.6 + 0.1 * erupt),
-            ],
-            stops: const [0, 0.55, 1],
-          ).createShader(rect),
-      );
+      final x = x0 + y * 0.2;
+      rain.color = const Color(0xFFC8D2DC).withValues(alpha: 0.05 + 0.09 * _hash(i + 5));
+      canvas.drawLine(Offset(x, y), Offset(x + len * 0.2, y + len), rain);
     }
   }
 
   @override
-  bool shouldRepaint(_StormPainter old) => false;
+  bool shouldRepaint(_WeatherPainter old) => old.t != t;
 }
