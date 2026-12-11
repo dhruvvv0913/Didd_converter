@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../isles/isles.dart';
+import 'art.dart';
 
 abstract final class Look {
   static const sea = Color(0xFF0E161B);
@@ -85,6 +86,34 @@ abstract final class Look {
   };
 }
 
+/// A resource's rendered picture, or its plain icon until the art has loaded.
+class ResourceIcon extends StatelessWidget {
+  const ResourceIcon(this.resource, {super.key, this.size = 18});
+  final Resource resource;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = IslesArt.instance;
+    return ListenableBuilder(
+      listenable: art,
+      builder: (context, _) {
+        final s = art.sprites['res_${resource.name}'];
+        if (s == null) return Icon(Look.resourceIcon(resource), size: size, color: Look.resource(resource));
+        // the pictures have a margin round them: draw them a little larger than an icon
+        return SizedBox.square(
+          dimension: size,
+          child: OverflowBox(
+            maxWidth: size * 1.45,
+            maxHeight: size * 1.45,
+            child: RawImage(image: s.image, width: size * 1.45, height: size * 1.45, filterQuality: FilterQuality.medium),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// A row of resource counts, like "2 Wood 1 Clay".
 class BagChips extends StatelessWidget {
   const BagChips(this.bag, {super.key, this.size = 16, this.showZero = false, this.rates});
@@ -121,7 +150,7 @@ class BagChips extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Look.resourceIcon(r), size: size, color: Look.resource(r)),
+                    ResourceIcon(r, size: size),
                     const SizedBox(width: 2),
                     Text(
                       '${bag[r]}',
@@ -172,7 +201,7 @@ class BagPicker extends StatelessWidget {
                   onPressed: value[r] > 0 ? () => onChanged(value.copy()..[r] = value[r] - 1) : null,
                   icon: const Icon(Icons.remove),
                 ),
-                Icon(Look.resourceIcon(r), size: 16, color: Look.resource(r)),
+                ResourceIcon(r, size: 16),
                 SizedBox(width: 18, child: Text('${value[r]}', textAlign: TextAlign.center)),
                 IconButton(
                   visualDensity: VisualDensity.compact,

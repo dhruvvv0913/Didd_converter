@@ -108,7 +108,7 @@ class _Rules extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       children: [
-                        Icon(Look.resourceIcon(r), size: 16, color: Look.resource(r)),
+                        ResourceIcon(r, size: 16),
                         const SizedBox(width: 4),
                         Text(r.label),
                       ],

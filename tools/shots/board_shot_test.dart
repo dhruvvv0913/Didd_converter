@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stormbound_client/isles/isles.dart';
 import 'package:stormbound_client/isles_ui/art.dart';
 import 'package:stormbound_client/isles_ui/board.dart';
+import 'package:stormbound_client/isles_ui/start_screen.dart';
 import 'package:stormbound_client/isles_ui/table.dart';
 import 'package:stormbound_client/isles_ui/table_screen.dart';
 
@@ -121,6 +122,20 @@ void main() {
       await IslesArt.instance.load();
     });
     expect(IslesArt.instance.ready, isTrue);
+    for (final size in [const Size(1600, 1000), const Size(420, 860)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Roboto', brightness: Brightness.dark, useMaterial3: true),
+          home: const IslesHomeScreen(),
+        ),
+      );
+      final ctx = tester.element(find.byType(IslesHomeScreen));
+      await tester.runAsync(() => precacheImage(const AssetImage('assets/isles/board/title.webp'), ctx));
+      await shootWidget(tester, 'start_${size.width.round()}', size, const IslesHomeScreen());
+    }
     final mid = played(5, 160);
     await shoot(tester, 'midgame_1600', mid, const Size(1600, 1000));
     await shoot(tester, 'midgame_phone', mid, const Size(420, 860));

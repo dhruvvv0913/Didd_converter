@@ -755,7 +755,13 @@ class _ArtBoardPainter extends _BoardPainter {
           ..strokeWidth = u * 0.03,
       );
     if (h.resource case final res?) {
-      _icon(c, Look.resourceIcon(res), at - Offset(0, r * 0.28), r * 0.95, Look.resource(res));
+      if (art.sprites['res_${res.name}'] case final s?) {
+        final d = r * 1.25;
+        final box = Rect.fromCenter(center: at - Offset(0, r * 0.25), width: d, height: d);
+        c.drawImageRect(s.image, Offset.zero & Size(s.image.width.toDouble(), s.image.height.toDouble()), box, _smooth);
+      } else {
+        _icon(c, Look.resourceIcon(res), at - Offset(0, r * 0.28), r * 0.95, Look.resource(res));
+      }
       _text(c, '2:1', at + Offset(0, r * 0.5), r * 0.5, const Color(0xFFEDE3CB));
     } else {
       _text(c, '3:1', at, r * 0.72, const Color(0xFFEDE3CB));

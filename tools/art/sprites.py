@@ -1,7 +1,7 @@
 """Renders the game's board sprites into assets/isles/ and records where each one anchors.
 
 blender -b --factory-startup -P tools/art/sprites.py -- <group> [filter...] [--preview] [--samples N]
-groups: tiles | pieces | background | all
+groups: tiles | pieces | icons | background | all
 Every sprite is rendered with the same orthographic camera angle and pixels-per-unit (PPU),
 so the game places it by matching its anchor pixel to the projected board point.
 The manifest assets/isles/sprites.json maps name -> {file, w, h, ax, ay} (anchor in pixels).
@@ -88,6 +88,9 @@ def main():
     if GROUP in ('pieces', 'all'):
         import pieces
         pieces.render_all(entries, shoot, wanted, PPU)
+    if GROUP in ('icons', 'all'):
+        import icons
+        icons.render(entries, ASSETS, PREVIEW, SAMPLES, wanted)
     if GROUP in ('background', 'all'):
         import background
         background.render(entries, ASSETS, PREVIEW, PPU, SAMPLES, '--preview' in FLAGS)

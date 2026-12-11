@@ -351,6 +351,46 @@
   "ppu": 256,
   "w": 512
  },
+ "res_clay": {
+  "ax": 96.0,
+  "ay": 96.0,
+  "file": "assets/isles/icons/res_clay.webp",
+  "h": 192,
+  "ppu": 213.33333333333331,
+  "w": 192
+ },
+ "res_fish": {
+  "ax": 96.0,
+  "ay": 96.0,
+  "file": "assets/isles/icons/res_fish.webp",
+  "h": 192,
+  "ppu": 213.33333333333331,
+  "w": 192
+ },
+ "res_stone": {
+  "ax": 96.0,
+  "ay": 96.0,
+  "file": "assets/isles/icons/res_stone.webp",
+  "h": 192,
+  "ppu": 213.33333333333331,
+  "w": 192
+ },
+ "res_wheat": {
+  "ax": 96.0,
+  "ay": 96.0,
+  "file": "assets/isles/icons/res_wheat.webp",
+  "h": 192,
+  "ppu": 213.33333333333331,
+  "w": 192
+ },
+ "res_wood": {
+  "ax": 96.0,
+  "ay": 96.0,
+  "file": "assets/isles/icons/res_wood.webp",
+  "h": 192,
+  "ppu": 213.33333333333331,
+  "w": 192
+ },
  "ruin": {
   "ax": 128.0,
   "ay": 128.1,

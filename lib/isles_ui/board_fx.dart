@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../isles/isles.dart';
+import 'art.dart';
 import 'board.dart' show BoardLayout;
 import 'look.dart';
 
@@ -194,14 +195,35 @@ class HarvestFx extends Fx {
       final from = l.corner(v) + l.lift(0.25);
       final at = from + Offset(0, -u * 0.75 * _easeOut(local));
       final alpha = _bump(local, 0.12, 0.3);
-      _token(c, at, u, Look.resourceIcon(resource), Look.resource(resource), '+$n', Look.player(owner), alpha);
+      _token(
+        c,
+        at,
+        u,
+        Look.resourceIcon(resource),
+        Look.resource(resource),
+        '+$n',
+        Look.player(owner),
+        alpha,
+        resourceName: 'res_${resource.name}',
+      );
     }
   }
 }
 
 /// A small floating token: an icon and a label on a dark chip edged in [edge].
-void _token(Canvas c, Offset at, double u, IconData icon, Color iconColour, String label, Color edge, double alpha) {
+void _token(
+  Canvas c,
+  Offset at,
+  double u,
+  IconData icon,
+  Color iconColour,
+  String label,
+  Color edge,
+  double alpha, {
+  String? resourceName,
+}) {
   final h = u * 0.3;
+  final picture = IslesArt.instance.sprites[resourceName];
   final iconTp = TextPainter(
     text: TextSpan(
       text: String.fromCharCode(icon.codePoint),
@@ -246,7 +268,19 @@ void _token(Canvas c, Offset at, double u, IconData icon, Color iconColour, Stri
         ..strokeWidth = h * 0.08,
     );
   final x0 = at.dx - w / 2 + h * 0.22;
-  iconTp.paint(c, Offset(x0, at.dy - iconTp.height / 2));
+  if (picture != null) {
+    final d = h * 1.25;
+    c.drawImageRect(
+      picture.image,
+      Offset.zero & Size(picture.image.width.toDouble(), picture.image.height.toDouble()),
+      Rect.fromCenter(center: Offset(x0 + iconTp.width / 2, at.dy), width: d, height: d),
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(255, 255, 255, alpha),
+    );
+  } else {
+    iconTp.paint(c, Offset(x0, at.dy - iconTp.height / 2));
+  }
   textTp.paint(c, Offset(x0 + iconTp.width + h * 0.1, at.dy - textTp.height / 2));
 }
 

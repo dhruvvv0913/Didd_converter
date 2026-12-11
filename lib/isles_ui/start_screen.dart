@@ -94,157 +94,182 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> {
     final humans = seats.take(players).where((s) => s == Seat.human).length;
     final s = saved;
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Look.sea, Look.deepSea],
+      backgroundColor: Look.deepSea,
+      body: Stack(
+        children: [
+          // the title picture: the island under the storm (falls back to plain dark water)
+          Positioned.fill(
+            child: Image.asset(
+              'assets/isles/board/title.webp',
+              fit: BoxFit.cover,
+              alignment: const Alignment(0, 0.35),
+              errorBuilder: (_, _, _) => const SizedBox(),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                shrinkWrap: true,
-                children: [
-                  const Icon(Icons.tsunami, size: 64, color: Look.bronze),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Stormbound Isles',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontFamily: 'Cinzel', fontSize: 34, fontWeight: FontWeight.w800, color: Look.parchment),
-                  ),
-                  const Text(
-                    'Build, trade and outlast the disasters.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 24),
-                  if (s != null) ...[
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                      onPressed: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
-                      icon: const Icon(Icons.play_arrow),
-                      label: Text('Continue: ${s.config.names.join(', ')}'),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-                  FilledButton.icon(
-                    key: const Key('playOnline'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      backgroundColor: Look.bronze,
-                    ),
-                    onPressed: () => _open(const OnlinePlayScreen()),
-                    icon: const Icon(Icons.public),
-                    label: const Text(
-                      'Play online: Quick Match or a room with friends',
-                      style: TextStyle(fontSize: 16),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Card(
-                    color: Look.panel,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text('Pass & play', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                          const Text(
-                            'One device, passed between players. Any seat can be a bot.',
-                            style: TextStyle(color: Colors.white60),
-                          ),
-                          const SizedBox(height: 12),
-                          SegmentedButton<int>(
-                            segments: const [
-                              ButtonSegment(value: 3, label: Text('3 players')),
-                              ButtonSegment(value: 4, label: Text('4 players')),
-                            ],
-                            selected: {players},
-                            onSelectionChanged: (v) => setState(() => players = v.first),
-                          ),
-                          const SizedBox(height: 12),
-                          for (var i = 0; i < players; i++)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                children: [
-                                  CircleAvatar(radius: 9, backgroundColor: Look.player(i)),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: TextField(
-                                      controller: names[i],
-                                      decoration: InputDecoration(
-                                        isDense: true,
-                                        border: const OutlineInputBorder(),
-                                        hintText: seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  SegmentedButton<Seat>(
-                                    showSelectedIcon: false,
-                                    segments: const [
-                                      ButtonSegment(value: Seat.human, icon: Icon(Icons.person), tooltip: 'Person'),
-                                      ButtonSegment(value: Seat.bot, icon: Icon(Icons.smart_toy), tooltip: 'Bot'),
-                                    ],
-                                    selected: {seats[i]},
-                                    onSelectionChanged: (v) => setState(() => seats[i] = v.first),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: seed,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                              labelText: 'Island number (optional: the same number makes the same island)',
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          FilledButton(
-                            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                            onPressed: humans == 0 ? null : _start,
-                            child: Text(
-                              humans == 0
-                                  ? 'Make at least one seat a person'
-                                  : s != null
-                                  ? 'Start a new match (replaces the saved one)'
-                                  : 'Start the match',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => showRulesSheet(context),
-                        icon: const Icon(Icons.menu_book),
-                        label: const Text('How to play'),
-                      ),
-                      TextButton(
-                        onPressed: () =>
-                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HomeScreen())),
-                        child: const Text('Old version (online)', style: TextStyle(color: Colors.white38)),
-                      ),
-                    ],
-                  ),
-                ],
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x99040608), Color(0x33040608), Color(0x66040608), Color(0xE6040608)],
+                  stops: [0, 0.3, 0.6, 1],
+                ),
               ),
             ),
           ),
-        ),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: ListView(
+                  padding: const EdgeInsets.all(24),
+                  shrinkWrap: true,
+                  children: [
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Stormbound Isles',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontSize: 34,
+                        fontWeight: FontWeight.w800,
+                        color: Look.parchment,
+                      ),
+                    ),
+                    const Text(
+                      'Build, trade and outlast the disasters.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Look.parchment, fontSize: 15, shadows: [Shadow(blurRadius: 8)]),
+                    ),
+                    const SizedBox(height: 24),
+                    if (s != null) ...[
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                        onPressed: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
+                        icon: const Icon(Icons.play_arrow),
+                        label: Text('Continue: ${s.config.names.join(', ')}'),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+                    FilledButton.icon(
+                      key: const Key('playOnline'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        backgroundColor: Look.bronze,
+                      ),
+                      onPressed: () => _open(const OnlinePlayScreen()),
+                      icon: const Icon(Icons.public),
+                      label: const Text(
+                        'Play online: Quick Match or a room with friends',
+                        style: TextStyle(fontSize: 16),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Card(
+                      color: Look.panel.withValues(alpha: 0.88),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: Look.bronze.withValues(alpha: 0.35)),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text('Pass & play', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                            const Text(
+                              'One device, passed between players. Any seat can be a bot.',
+                              style: TextStyle(color: Colors.white60),
+                            ),
+                            const SizedBox(height: 12),
+                            SegmentedButton<int>(
+                              segments: const [
+                                ButtonSegment(value: 3, label: Text('3 players')),
+                                ButtonSegment(value: 4, label: Text('4 players')),
+                              ],
+                              selected: {players},
+                              onSelectionChanged: (v) => setState(() => players = v.first),
+                            ),
+                            const SizedBox(height: 12),
+                            for (var i = 0; i < players; i++)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(radius: 9, backgroundColor: Look.player(i)),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: names[i],
+                                        decoration: InputDecoration(
+                                          isDense: true,
+                                          border: const OutlineInputBorder(),
+                                          hintText: seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SegmentedButton<Seat>(
+                                      showSelectedIcon: false,
+                                      segments: const [
+                                        ButtonSegment(value: Seat.human, icon: Icon(Icons.person), tooltip: 'Person'),
+                                        ButtonSegment(value: Seat.bot, icon: Icon(Icons.smart_toy), tooltip: 'Bot'),
+                                      ],
+                                      selected: {seats[i]},
+                                      onSelectionChanged: (v) => setState(() => seats[i] = v.first),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: seed,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                labelText: 'Island number (optional: the same number makes the same island)',
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            FilledButton(
+                              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                              onPressed: humans == 0 ? null : _start,
+                              child: Text(
+                                humans == 0
+                                    ? 'Make at least one seat a person'
+                                    : s != null
+                                    ? 'Start a new match (replaces the saved one)'
+                                    : 'Start the match',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => showRulesSheet(context),
+                          icon: const Icon(Icons.menu_book),
+                          label: const Text('How to play'),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HomeScreen())),
+                          child: const Text('Old version (online)', style: TextStyle(color: Colors.white38)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

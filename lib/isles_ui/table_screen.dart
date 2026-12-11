@@ -215,8 +215,9 @@ class _Board extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = t.me ?? 0;
-    return Padding(
-      padding: const EdgeInsets.all(8),
+    // pinch or scroll to look closer: on a phone the island is small
+    return InteractiveViewer(
+      maxScale: 3,
       child: IslesBoard(
         game: g,
         version: s.version * 10 + s.tool.index,
@@ -785,7 +786,7 @@ class _TradeDialogState extends State<_TradeDialog> {
     Widget pick(Resource r, bool selected, bool enabled, VoidCallback onTap, String label) => ChoiceChip(
       selected: selected,
       onSelected: enabled ? (_) => setState(onTap) : null,
-      avatar: Icon(Look.resourceIcon(r), size: 16, color: Look.resource(r)),
+      avatar: ResourceIcon(r, size: 16),
       label: Text(label),
     );
     return AlertDialog(
