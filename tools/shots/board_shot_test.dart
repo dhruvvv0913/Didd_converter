@@ -10,6 +10,7 @@ import 'package:flutter/material.dart' hide Action;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stormbound_client/core/app.dart';
 import 'package:stormbound_client/isles/isles.dart';
 import 'package:stormbound_client/isles_ui/art.dart';
 import 'package:stormbound_client/isles_ui/board.dart';
@@ -52,7 +53,7 @@ Future<void> shootWidget(WidgetTester tester, String name, Size size, Widget chi
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamily: 'Roboto', brightness: Brightness.dark, useMaterial3: true),
+      theme: stormboundTheme(),
       home: RepaintBoundary(key: key, child: child),
     ),
   );
@@ -138,7 +139,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(fontFamily: 'Roboto', brightness: Brightness.dark, useMaterial3: true),
+          theme: stormboundTheme(),
           home: const IslesHomeScreen(),
         ),
       );
@@ -159,6 +160,32 @@ void main() {
     );
     await shootWidget(tester, 'table_1600', const Size(1600, 1000), table);
     await shootWidget(tester, 'table_phone', const Size(420, 860), table);
+    await shootWidget(
+      tester,
+      'game_over',
+      const Size(1600, 1000),
+      TableScreen(
+        config: GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']),
+        seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot],
+        autoplay: 6000,
+        save: false,
+      ),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(
+      () => precacheImage(const AssetImage('assets/isles/board/title.webp'), tester.binding.rootElement!),
+    );
+    await shootWidget(
+      tester,
+      'pass_curtain',
+      const Size(1600, 1000),
+      TableScreen(
+        config: GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']),
+        seats: const [Seat.human, Seat.human, Seat.bot, Seat.bot],
+        autoplay: 40,
+        save: false,
+      ),
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
     // a harvest: a roll that pays at least 3 players

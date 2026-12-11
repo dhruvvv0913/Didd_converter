@@ -27,6 +27,24 @@ abstract final class Look {
   static const players = [Color(0xFFD8372B), Color(0xFF2F7FE0), Color(0xFFE3A21A), Color(0xFFE9E1CF)];
   static Color player(int p) => players[p % players.length];
 
+  /// A dark panel edged in bronze, for cards and dialogs over the board.
+  static BoxDecoration card({double radius = 14, double glow = 0}) => BoxDecoration(
+    gradient: const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF1E1813), Color(0xFF110D0A)],
+    ),
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: bronze.withValues(alpha: 0.5)),
+    boxShadow: [
+      const BoxShadow(color: Colors.black87, blurRadius: 30, offset: Offset(0, 10)),
+      if (glow > 0) BoxShadow(color: ember.withValues(alpha: glow), blurRadius: 40),
+    ],
+  );
+
+  /// Small capitals spaced out, for labels above headings.
+  static const label = TextStyle(fontFamily: 'Cinzel', fontSize: 13, letterSpacing: 3, color: bronze);
+
   static Color terrain(Terrain t) => switch (t) {
     Terrain.fields => const Color(0xFFD9B84E),
     Terrain.forest => const Color(0xFF2E7D32),
@@ -87,6 +105,46 @@ abstract final class Look {
 }
 
 /// A resource's rendered picture, or its plain icon until the art has loaded.
+/// A player's seal: their colour in a bronze ring, their initial cut in it.
+class Sigil extends StatelessWidget {
+  const Sigil(this.player, this.name, {super.key, this.size = 72});
+  final int player;
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = Look.player(player);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [Color.lerp(colour, Colors.black, 0.25)!, Color.lerp(colour, Colors.black, 0.7)!],
+        ),
+        border: Border.all(color: Look.bronze, width: size * 0.05),
+        boxShadow: [
+          BoxShadow(color: colour.withValues(alpha: 0.45), blurRadius: size * 0.5),
+          const BoxShadow(color: Colors.black87, blurRadius: 12, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Text(
+        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+        style: TextStyle(
+          fontFamily: 'Cinzel',
+          fontWeight: FontWeight.w800,
+          fontSize: size * 0.46,
+          height: 1,
+          color: Look.parchment,
+          shadows: const [Shadow(color: Colors.black, blurRadius: 6, offset: Offset(0, 2))],
+        ),
+      ),
+    );
+  }
+}
+
 class ResourceIcon extends StatelessWidget {
   const ResourceIcon(this.resource, {super.key, this.size = 18});
   final Resource resource;
@@ -106,7 +164,12 @@ class ResourceIcon extends StatelessWidget {
           child: OverflowBox(
             maxWidth: size * 1.45,
             maxHeight: size * 1.45,
-            child: RawImage(image: s.image, width: size * 1.45, height: size * 1.45, filterQuality: FilterQuality.medium),
+            child: RawImage(
+              image: s.image,
+              width: size * 1.45,
+              height: size * 1.45,
+              filterQuality: FilterQuality.medium,
+            ),
           ),
         );
       },

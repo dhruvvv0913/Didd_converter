@@ -1011,26 +1011,65 @@ class _PassCurtain extends StatelessWidget {
       _ when g.offer?.from == p => 'Your offer has been answered.',
       _ => 'It is your turn.',
     };
+    // Fully opaque: the hand on the panel behind must not show through.
     return Positioned.fill(
-      child: Container(
-        color: Look.deepSea.withValues(alpha: 0.96),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(color: Look.deepSea),
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            Icon(Icons.phone_android, size: 56, color: Look.player(p)),
-            const SizedBox(height: 12),
-            Text('Pass the device to $name', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text(why, style: const TextStyle(color: Colors.white70, fontSize: 16)),
-            const SizedBox(height: 24),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Look.player(p),
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+            Opacity(
+              opacity: 0.35,
+              child: Image.asset(
+                'assets/isles/board/title.webp',
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox(),
               ),
-              onPressed: t.takeDevice,
-              child: Text('I am $name', style: const TextStyle(fontSize: 18, color: Colors.white)),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(radius: 0.9, colors: [Color(0x9904070A), Color(0xF204070A)]),
+              ),
+            ),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Sigil(p, name, size: 84),
+                    const SizedBox(height: 22),
+                    const Text('PASS THE DEVICE TO', style: Look.label),
+                    const SizedBox(height: 6),
+                    Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontSize: 40,
+                        fontWeight: FontWeight.w800,
+                        color: Look.parchment,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 12)],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(why, style: const TextStyle(color: Colors.white70, fontSize: 16)),
+                    const SizedBox(height: 28),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Color.lerp(Look.player(p), Colors.black, 0.35),
+                        side: const BorderSide(color: Look.bronze),
+                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
+                      ),
+                      onPressed: t.takeDevice,
+                      child: Text(
+                        'I am $name',
+                        style: const TextStyle(fontFamily: 'Cinzel', fontSize: 18, color: Look.parchment),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -1043,6 +1082,8 @@ class _GameOver extends StatelessWidget {
   const _GameOver(this.t);
   final TableCubit t;
 
+  static const _ranks = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+
   @override
   Widget build(BuildContext context) {
     final g = t.game;
@@ -1050,63 +1091,89 @@ class _GameOver extends StatelessWidget {
     final w = g.winner!;
     return Positioned.fill(
       child: Container(
-        color: Colors.black.withValues(alpha: 0.7),
+        color: Colors.black.withValues(alpha: 0.72),
         alignment: Alignment.center,
-        child: Card(
-          color: Look.panel,
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 380),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.emoji_events, size: 56, color: Look.player(w)),
-                  Text('${g.players[w].name} wins!', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                  Text('in round ${g.round}', style: const TextStyle(color: Colors.white60)),
-                  const SizedBox(height: 16),
-                  for (final p in order)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          CircleAvatar(radius: 7, backgroundColor: Look.player(p)),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(g.players[p].name)),
-                          Text(
-                            '${g.bunkers(p)} Bunkers, ${g.strongholds(p)} Strongholds   ',
-                            style: const TextStyle(color: Colors.white60, fontSize: 12),
-                          ),
-                          Text('${g.points(p)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+        padding: const EdgeInsets.all(16),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.fromLTRB(26, 28, 26, 22),
+          decoration: Look.card(radius: 18, glow: 0.12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Sigil(w, g.players[w].name, size: 76),
+              const SizedBox(height: 16),
+              const Text('THE ISLAND IS WON', style: Look.label),
+              const SizedBox(height: 4),
+              Text(
+                g.players[w].name,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Cinzel',
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: Look.parchment,
+                  shadows: [Shadow(color: Look.player(w).withValues(alpha: 0.6), blurRadius: 18)],
+                ),
+              ),
+              Text('in round ${g.round}', style: const TextStyle(color: Colors.white54)),
+              const SizedBox(height: 18),
+              const Divider(color: Look.bronzeDark, height: 1),
+              const SizedBox(height: 10),
+              for (final (i, p) in order.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
                     children: [
-                      OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Home')),
-                      if (t.online == null) const SizedBox(width: 12),
-                      if (t.online == null)
-                        FilledButton(
-                          onPressed: () => Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => TableScreen(
-                                config: GameConfig(
-                                  seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
-                                  names: g.config.names,
-                                ),
-                                seats: t.seats,
-                              ),
-                            ),
-                          ),
-                          child: const Text('Play again'),
+                      SizedBox(
+                        width: 34,
+                        child: Text(
+                          _ranks[i],
+                          style: TextStyle(fontFamily: 'Cinzel', color: i == 0 ? Look.bronze : Colors.white38),
                         ),
+                      ),
+                      CircleAvatar(radius: 6, backgroundColor: Look.player(p)),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
+                      _stat(Icons.cottage_outlined, g.bunkers(p)),
+                      _stat(Icons.fort_outlined, g.strongholds(p)),
+                      const SizedBox(width: 12),
+                      Text(
+                        '${g.points(p)}',
+                        style: const TextStyle(
+                          fontFamily: 'Cinzel',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
+                          color: Look.parchment,
+                        ),
+                      ),
                     ],
                   ),
+                ),
+              const SizedBox(height: 22),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Home')),
+                  if (t.online == null) const SizedBox(width: 12),
+                  if (t.online == null)
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TableScreen(
+                            config: GameConfig(
+                              seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+                              names: g.config.names,
+                            ),
+                            seats: t.seats,
+                          ),
+                        ),
+                      ),
+                      child: const Text('Play again'),
+                    ),
                 ],
               ),
-            ),
+            ],
           ),
         ),
       ),
