@@ -257,23 +257,17 @@ class BagPicker extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 16,
-                  tooltip: 'Less ${r.label}',
-                  onPressed: value[r] > 0 ? () => onChanged(value.copy()..[r] = value[r] - 1) : null,
-                  icon: const Icon(Icons.remove),
+                _Step(
+                  Icons.remove,
+                  'Less ${r.label}',
+                  value[r] > 0 ? () => onChanged(value.copy()..[r] = value[r] - 1) : null,
                 ),
-                ResourceIcon(r, size: 16),
+                ResourceIcon(r, size: 18),
                 SizedBox(width: 18, child: Text('${value[r]}', textAlign: TextAlign.center)),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 16,
-                  tooltip: 'More ${r.label}',
-                  onPressed: max == null || value[r] < max![r]
-                      ? () => onChanged(value.copy()..[r] = value[r] + 1)
-                      : null,
-                  icon: const Icon(Icons.add),
+                _Step(
+                  Icons.add,
+                  'More ${r.label}',
+                  max == null || value[r] < max![r] ? () => onChanged(value.copy()..[r] = value[r] + 1) : null,
                 ),
               ],
             ),
@@ -281,4 +275,26 @@ class BagPicker extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A small + or − button for [BagPicker], narrower than an IconButton so five fit in a row.
+class _Step extends StatelessWidget {
+  const _Step(this.icon, this.tooltip, this.onTap);
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: InkResponse(
+      onTap: onTap,
+      radius: 16,
+      child: SizedBox(
+        width: 26,
+        height: 34,
+        child: Icon(icon, size: 15, color: onTap == null ? Colors.white24 : Colors.white70),
+      ),
+    ),
+  );
 }
