@@ -32,6 +32,7 @@ sealed class Action {
       ),
       'offerTrade' => OfferTrade(p, (j['to'] as num).toInt(), bag('give'), bag('get')),
       'answerOffer' => AnswerOffer(p, accept: j['accept'] as bool),
+      'counterOffer' => CounterOffer(p, bag('give'), bag('get')),
       'cancelOffer' => CancelOffer(p),
       'endTurn' => EndTurn(p),
       final t => throw FormatException('Unknown action $t'),
@@ -165,6 +166,18 @@ class AnswerOffer extends Action {
   String get type => 'answerOffer';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'accept': accept};
+}
+
+/// The player an offer was made to sends back a changed one instead: they give [give] for
+/// [get]. It replaces the offer, and the other player answers it.
+class CounterOffer extends Action {
+  const CounterOffer(super.player, this.give, this.get);
+  final Bag give;
+  final Bag get;
+  @override
+  String get type => 'counterOffer';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'give': give.toJson(), 'get': get.toJson()};
 }
 
 class CancelOffer extends Action {

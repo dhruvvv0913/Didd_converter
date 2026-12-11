@@ -81,7 +81,8 @@ class _Rules extends StatelessWidget {
         p(
           'The bank swaps ${Rules.bankRate} of one resource for 1 of another. A building on a harbour corner '
           'improves that: ${Rules.harbourRate}:1 for anything, or ${Rules.specialHarbourRate}:1 for the resource on the harbour. '
-          'You can also offer any trade to another player.',
+          'You can also offer any trade to another player. They accept, decline or send back a counter-offer, '
+          'and you answer that the same way: up to ${Rules.maxCounters} counters per trade, then it is accept or decline.',
         ),
         const Text('Disasters', style: h),
         p(
@@ -106,13 +107,7 @@ class _Rules extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        ResourceIcon(r, size: 16),
-                        const SizedBox(width: 4),
-                        Text(r.label),
-                      ],
-                    ),
+                    child: Row(children: [ResourceIcon(r, size: 16), const SizedBox(width: 4), Text(r.label)]),
                   ),
                   Text(Rules.effects[EventKind.flood]![r]!.label),
                   Text(Rules.effects[EventKind.volcano]![r]!.label),

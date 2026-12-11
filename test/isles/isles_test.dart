@@ -469,6 +469,60 @@ void main() {
       g.apply(CancelOffer(p));
       expect(g.offer, isNull);
     });
+
+    test('counter-offers: sent back changed, back and forth, up to 3 per trade', () {
+      final g = afterSetup();
+      final p = g.current, q = (p + 1) % 4;
+      g.apply(Roll(p));
+      final mine = g.players[p].hand, theirs = g.players[q].hand;
+      mine
+        ..subtract(mine.copy())
+        ..add(Bag({Resource.wood: 3}));
+      theirs
+        ..subtract(theirs.copy())
+        ..add(Bag({Resource.fish: 3}));
+      expect(g.validate(CounterOffer(p, Bag(), Bag({Resource.wood: 1}))), contains('no offer'));
+
+      g.apply(OfferTrade(p, q, Bag({Resource.wood: 1}), Bag({Resource.fish: 2})));
+      // only the player answering can counter, and only with what they hold
+      expect(g.validate(CounterOffer(p, Bag({Resource.wood: 1}), Bag())), isNotNull);
+      expect(g.validate(CounterOffer(q, Bag({Resource.fish: 4}), Bag())), contains('do not have'));
+      expect(g.validate(CounterOffer(q, Bag(), Bag())), contains('needs something'));
+
+      g.apply(CounterOffer(q, Bag({Resource.fish: 1}), Bag({Resource.wood: 1})));
+      expect(g.offer!.from, q);
+      expect(g.offer!.to, p);
+      expect(g.actor, p);
+      expect(g.validate(EndTurn(p)), contains('Answer'));
+      g.apply(CounterOffer(p, Bag({Resource.wood: 2}), Bag({Resource.fish: 3})));
+      g.apply(CounterOffer(q, Bag({Resource.fish: 2}), Bag({Resource.wood: 2})));
+      expect(g.offer!.counters, 3);
+      expect(g.validate(CounterOffer(p, Bag({Resource.wood: 1}), Bag({Resource.fish: 2}))), contains('No more'));
+      g.apply(AnswerOffer(p, accept: true));
+      expect(g.offer, isNull);
+      expect(mine.toJson(), {'wood': 1, 'fish': 2});
+      expect(theirs.toJson(), {'wood': 2, 'fish': 1});
+      expect(g.actor, p);
+
+      // declining a counter ends the trade; a new offer starts the count again
+      g.apply(OfferTrade(p, q, Bag({Resource.wood: 1}), Bag({Resource.fish: 1})));
+      g.apply(CounterOffer(q, Bag({Resource.fish: 1}), Bag({Resource.wood: 1})));
+      g.apply(AnswerOffer(p, accept: false));
+      expect(g.offer, isNull);
+      g.apply(OfferTrade(p, q, Bag({Resource.wood: 1}), Bag({Resource.fish: 1})));
+      expect(g.offer!.counters, 0);
+
+      final json = CounterOffer(q, Bag({Resource.fish: 1}), Bag({Resource.wood: 2})).toJson();
+      final back = Action.fromJson(json) as CounterOffer;
+      expect(
+        [back.player, back.give.toJson(), back.get.toJson()],
+        [
+          q,
+          {'fish': 1},
+          {'wood': 2},
+        ],
+      );
+    });
   });
 
   group('whole games', () {

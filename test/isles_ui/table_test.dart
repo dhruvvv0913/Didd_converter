@@ -39,6 +39,45 @@ void main() {
     await t.close();
   });
 
+  testWidgets('a counter-offer passes the device back to the player who made the offer', (tester) async {
+    // bots play every seat until it is P0's turn, after the roll
+    final probe = Game(config(4));
+    final bots = <int, Bot>{};
+    var moves = 0;
+    while (moves < 40 || !(probe.actor == 0 && probe.rolled && !probe.placingTotem && probe.offer == null)) {
+      probe.apply((bots[probe.actor] ??= Bot(probe.actor)).decide(probe));
+      moves++;
+    }
+    final t = TableCubit(
+      config: config(4),
+      seats: [Seat.human, Seat.human, Seat.bot, Seat.bot],
+      botDelay: Duration.zero,
+      autoplay: moves,
+    );
+    final g = t.game;
+    expect(g.actor, 0);
+    if (t.mustPass) t.takeDevice();
+    final hand0 = g.players[0].hand, hand1 = g.players[1].hand;
+    hand0
+      ..subtract(hand0.copy())
+      ..add(Bag({Resource.wood: 2}));
+    hand1
+      ..subtract(hand1.copy())
+      ..add(Bag({Resource.fish: 2}));
+    expect(t.act(OfferTrade(0, 1, Bag({Resource.wood: 1}), Bag({Resource.fish: 2}))), isNull);
+    expect(t.mustPass, isTrue);
+    t.takeDevice();
+    expect(t.me, 1);
+    expect(t.act(CounterOffer(1, Bag({Resource.fish: 1}), Bag({Resource.wood: 1}))), isNull);
+    expect(t.mustPass, isTrue, reason: 'P0 answers the counter');
+    t.takeDevice();
+    expect(t.me, 0);
+    expect(t.act(AnswerOffer(0, accept: true)), isNull);
+    expect(hand0.toJson(), {'wood': 1, 'fish': 1});
+    expect(hand1.toJson(), {'wood': 1, 'fish': 1});
+    await t.close();
+  });
+
   testWidgets('a solo player never has to pass the device', (tester) async {
     final t = TableCubit(config: config(3), seats: [Seat.bot, Seat.human, Seat.bot], botDelay: Duration.zero);
     expect(t.mustPass, isFalse);

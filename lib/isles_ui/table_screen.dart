@@ -537,8 +537,10 @@ class _TurnCard extends StatelessWidget {
 
     if (g.offer case final o?) {
       if (o.to == me) {
+        final from = g.players[o.from].name;
+        final left = Rules.maxCounters - o.counters;
         return [
-          _Hint('${g.players[o.from].name} offers you a trade.'),
+          _Hint(o.counters == 0 ? '$from offers you a trade.' : '$from sends back a counter-offer.'),
           _OfferLine('You get', o.give),
           _OfferLine('You give', o.get),
           const SizedBox(height: 6),
@@ -560,6 +562,17 @@ class _TurnCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 6),
+          Tooltip(
+            message: 'Send back a changed offer. $left more on this trade.',
+            child: OutlinedButton.icon(
+              onPressed: o.canCounter
+                  ? () => showDialog<void>(context: context, builder: (_) => _CounterDialog(t, me, o))
+                  : null,
+              icon: const Icon(Icons.reply, size: 18),
+              label: Text(o.canCounter ? 'Counter ($left left)' : 'No counters left: accept or decline'),
+            ),
           ),
         ];
       }
@@ -670,6 +683,84 @@ class _Hint extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Text(text, style: const TextStyle(color: Look.bronze)),
   );
+}
+
+/// Sending a changed offer back: it starts from the offer as it stands, seen from this side.
+class _CounterDialog extends StatefulWidget {
+  const _CounterDialog(this.t, this.me, this.offer);
+  final TableCubit t;
+  final int me;
+  final Offer offer;
+
+  @override
+  State<_CounterDialog> createState() => _CounterDialogState();
+}
+
+class _CounterDialogState extends State<_CounterDialog> {
+  late Bag give = widget.offer.get.copy();
+  late Bag get = widget.offer.give.copy();
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.t.game;
+    final o = widget.offer;
+    final them = g.players[o.from].name;
+    final hand = g.players[widget.me].hand;
+    final counter = CounterOffer(widget.me, give, get);
+    final error = g.validate(counter);
+    final left = Rules.maxCounters - o.counters - 1;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 520),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+        decoration: Look.card(radius: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('COUNTER-OFFER', style: Look.label),
+            const SizedBox(height: 4),
+            Text(
+              'Send $them a changed offer',
+              style: const TextStyle(fontFamily: 'Cinzel', fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              left > 0
+                  ? 'They can accept, decline or counter again ($left more counter${left == 1 ? '' : 's'} on this trade).'
+                  : 'This is the last counter on this trade: they can only accept or decline it.',
+              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+            const SizedBox(height: 14),
+            const Text('You give', style: TextStyle(color: Colors.white54, fontSize: 12)),
+            BagPicker(value: give, max: hand, onChanged: (b) => setState(() => give = b)),
+            const SizedBox(height: 8),
+            const Text('You get', style: TextStyle(color: Colors.white54, fontSize: 12)),
+            BagPicker(value: get, onChanged: (b) => setState(() => get = b)),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(error ?? '', style: const TextStyle(color: Look.ember, fontSize: 12)),
+                ),
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: error == null
+                      ? () {
+                          if (widget.t.act(counter) == null) Navigator.pop(context);
+                        }
+                      : null,
+                  child: Text('Send to $them'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _OfferLine extends StatelessWidget {
@@ -1112,6 +1203,8 @@ class _PassCurtain extends StatelessWidget {
     final name = g.players[p].name;
     final why = switch (g.phase) {
       Phase.setup => 'Time to place your Bunker.',
+      _ when g.offer?.to == p && g.offer!.counters > 0 =>
+        '${g.players[g.offer!.from].name} sends back a counter-offer.',
       _ when g.offer?.to == p => '${g.players[g.offer!.from].name} offers you a trade.',
       _ when g.offer?.from == p => 'Your offer has been answered.',
       _ => 'It is your turn.',

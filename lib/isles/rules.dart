@@ -118,6 +118,10 @@ abstract final class Rules {
   /// Trading with the bank: this many of one resource for 1 of any other.
   static const bankRate = 4;
 
+  /// How many times an offer between two players can be sent back changed, in all, before it
+  /// must be accepted or declined.
+  static const maxCounters = 3;
+
   /// Harbours on the coast give a better rate to whoever has a building on one of their
   /// 2 corners: a general harbour takes 3 of anything, a special one 2 of its own resource.
   static const harbourRate = 3;

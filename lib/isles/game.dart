@@ -102,10 +102,16 @@ class Harbour {
   Hex land(Map<Hex, Tile> tiles) => tiles.containsKey(side.a) ? side.a : side.b;
 }
 
+/// A trade on the table: [from] gives [give] for [get] from [to], who answers it.
 class Offer {
-  const Offer(this.from, this.to, this.give, this.get);
+  const Offer(this.from, this.to, this.give, this.get, {this.counters = 0});
   final int from, to;
   final Bag give, get;
+
+  /// How many times this trade has been sent back changed (see [Rules.maxCounters]).
+  final int counters;
+
+  bool get canCounter => counters < Rules.maxCounters;
 }
 
 class PlayerState {
@@ -304,9 +310,15 @@ class Game {
       }
     }
 
-    // An open offer waits for its answer; the player who made it may withdraw it.
+    // An open offer waits for its answer (or a counter-offer); the player who made it may withdraw it.
     if (offer case final o?) {
-      if (p == o.to) return a is AnswerOffer ? _validateAnswer(o, a) : 'Answer the trade offer first.';
+      if (p == o.to) {
+        return switch (a) {
+          AnswerOffer() => _validateAnswer(o, a),
+          CounterOffer() => _validateCounter(o, a),
+          _ => 'Answer the trade offer first.',
+        };
+      }
       if (p == o.from) return a is CancelOffer ? null : 'Waiting for an answer to your offer.';
       return 'It is not your move.';
     }
@@ -365,6 +377,8 @@ class Game {
         return null;
       case AnswerOffer():
         return 'There is no offer to answer.';
+      case CounterOffer():
+        return 'There is no offer to counter.';
       case PlaceBunker() || PlaceTunnel():
         return 'Setup is over.';
     }
@@ -372,6 +386,13 @@ class Game {
 
   String? _afford(Bag hand, BuildKind k) =>
       hand.covers(Rules.cost(k)) ? null : 'You need ${hand.shortfall(Rules.cost(k))} more.';
+
+  String? _validateCounter(Offer o, CounterOffer a) {
+    if (!o.canCounter) return 'No more counter-offers on this trade: accept or decline it.';
+    if (a.give.isEmpty && a.get.isEmpty) return 'A counter-offer needs something in it.';
+    if (!players[a.player].hand.covers(a.give)) return 'You do not have what you are offering.';
+    return null;
+  }
 
   String? _validateAnswer(Offer o, AnswerOffer a) {
     if (!a.accept) return null;
@@ -486,6 +507,10 @@ class Game {
         } else {
           log.add('${me.name} declines ${from.name}\'s offer.');
         }
+      case CounterOffer(:final give, :final get):
+        final o = offer!;
+        offer = Offer(p, o.from, give.copy(), get.copy(), counters: o.counters + 1);
+        log.add('${me.name} counters: offers ${players[o.from].name} $give for $get.');
       case CancelOffer():
         offer = null;
       case EndTurn():

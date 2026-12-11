@@ -56,6 +56,7 @@ Future<void> shootWidget(
   final key = GlobalKey();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
+  await tester.pumpWidget(const SizedBox()); // close any dialog the last shot left open
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -201,6 +202,34 @@ void main() {
       const Size(1600, 1000),
       TableScreen(config: config, seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot], autoplay: moves, save: false),
       then: () => tester.tap(find.text('Trade')),
+    );
+    // an offer from Ana to Bo, both at this device: Bo takes it and opens the counter-offer
+    final offerAt = Game(config);
+    final sofar = <Action>[];
+    final seatBots = <int, Bot>{};
+    while (sofar.length < 60 || !(offerAt.actor == 0 && offerAt.rolled && offerAt.offer == null)) {
+      final a = (seatBots[offerAt.actor] ??= Bot(offerAt.actor)).decide(offerAt);
+      offerAt.apply(a);
+      sofar.add(a);
+    }
+    final give = Resource.values.firstWhere((r) => offerAt.players[0].hand[r] > 0);
+    final want = Resource.values.firstWhere((r) => r != give && offerAt.players[1].hand[r] > 0);
+    sofar.add(OfferTrade(0, 1, Bag({give: 1}), Bag({want: 1})));
+    await shootWidget(
+      tester,
+      'counter',
+      const Size(1600, 1000),
+      TableScreen(
+        config: config,
+        seats: const [Seat.human, Seat.human, Seat.bot, Seat.bot],
+        actions: sofar,
+        save: false,
+      ),
+      then: () async {
+        await tester.tap(find.textContaining('I am '));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tap(find.textContaining('Counter ('));
+      },
     );
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(

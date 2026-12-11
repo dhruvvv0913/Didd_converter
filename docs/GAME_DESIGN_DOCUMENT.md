@@ -128,8 +128,10 @@ A **round** is one turn for every player. On your turn:
   - 5 **special harbours: 2:1**, one for each resource.
 - You can use a harbour if **one of your buildings stands on either corner** of its side.
 - **Disasters never affect harbours.**
-- **Player trades:** on your turn you can offer any trade to one other player. They accept or decline; you can
-  withdraw it while they decide. Only the player whose turn it is makes offers.
+- **Player trades:** on your turn you can offer any trade to one other player. They accept, decline, or send back
+  a **counter-offer** (a changed trade, which replaces yours); you then accept, decline or counter in turn. A trade
+  can be countered **3 times in all**, after which it must be accepted or declined. Whoever is waiting for an answer
+  can withdraw. Only the player whose turn it is starts offers, and only the two players in the trade take part.
 
 ---
 

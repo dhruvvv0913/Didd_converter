@@ -138,8 +138,10 @@ Tile "Forest 8". Asha has a Bunker on one of its corners and Ben a Stronghold on
   automatically.
 - **Disasters never affect harbours.**
 - **Player trades:** on your turn, offer any mix of resources to one other player in exchange for any mix of theirs.
-  They accept or decline; you can withdraw the offer while they decide. Only the player whose turn it is can make
-  offers.
+  They accept, decline, or send back a counter-offer (a changed trade); you can then accept, decline or counter
+  again, up to 3 counters per trade, after which it must be accepted or declined. You can withdraw an offer while
+  they decide. Only the player whose turn it is can start offers. (Bots accept or decline counters, but do not send
+  their own.)
 
 ### 3.9 Disasters (Flood and Volcano)
 
