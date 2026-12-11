@@ -271,7 +271,12 @@ class _TopBar extends StatelessWidget {
           ),
           Text(
             g.phase == Phase.setup ? 'Setting up' : 'Round ${g.round}',
-            style: const TextStyle(fontFamily: 'Cinzel', fontSize: 19, fontWeight: FontWeight.w700, color: Look.parchment),
+            style: const TextStyle(
+              fontFamily: 'Cinzel',
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              color: Look.parchment,
+            ),
           ),
           const SizedBox(width: 12),
           if (t.online != null && !g.isOver) _TurnTimer(t),
@@ -448,7 +453,12 @@ class _TurnCard extends StatelessWidget {
           Expanded(
             child: Text(
               g.phase == Phase.setup ? '${g.players[actor].name} is placing' : '${g.players[g.current].name}\'s turn',
-              style: const TextStyle(fontFamily: 'Cinzel', fontSize: 18, fontWeight: FontWeight.w700, color: Look.parchment),
+              style: const TextStyle(
+                fontFamily: 'Cinzel',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Look.parchment,
+              ),
             ),
           ),
           if (g.dice case (final a, final b)) RollingDice(a, b, size: 30),
@@ -918,22 +928,30 @@ class _Players extends StatelessWidget {
                     child: Text('(you)', style: TextStyle(fontSize: 12)),
                   ),
                 Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
-                Flexible(
-                  flex: 2,
-                  child: Tooltip(
-                    message: 'Bunkers · Strongholds · cards in hand · harbours',
-                    child: Text(
-                      '${g.bunkers(p)}B ${g.strongholds(p)}S · ${g.players[p].hand.total} cards'
-                      '${g.harboursOf(p).isEmpty ? '' : ' · ${g.harboursOf(p).length}⚓'}',
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 12, color: Colors.white60),
-                    ),
+                Tooltip(
+                  message: 'Bunkers · Strongholds · cards in hand · harbours',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _stat(Icons.cottage_outlined, g.bunkers(p)),
+                      _stat(Icons.fort_outlined, g.strongholds(p)),
+                      _stat(Icons.style_outlined, g.players[p].hand.total),
+                      if (g.harboursOf(p).isNotEmpty) _stat(Icons.anchor, g.harboursOf(p).length),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text('${g.points(p)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                const Icon(Icons.star, size: 16, color: Colors.amber),
+                const SizedBox(width: 8),
+                Text(
+                  '${g.points(p)}',
+                  style: const TextStyle(
+                    fontFamily: 'Cinzel',
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Look.parchment,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(Icons.star, size: 16, color: Color(0xFFE3B04B)),
               ],
             ),
           ),
@@ -941,6 +959,18 @@ class _Players extends StatelessWidget {
     );
   }
 }
+
+Widget _stat(IconData icon, int n) => Padding(
+  padding: const EdgeInsets.only(left: 8),
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 13, color: Colors.white38),
+      const SizedBox(width: 2),
+      Text('$n', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+    ],
+  ),
+);
 
 class _Log extends StatelessWidget {
   const _Log(this.g);

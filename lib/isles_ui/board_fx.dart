@@ -511,16 +511,21 @@ class FxPainter extends CustomPainter {
     final colour = Look.event(next.kind);
     final pulse = 0.5 + 0.5 * math.sin(now * math.pi * 2 / 1.8);
     for (final h in game.nextTiles) {
-      final centre = l.hex(h);
-      final inner = Path()..addPolygon([for (final p in l.outline(h)) centre + (p - centre) * 0.9], true);
-      c.drawPath(
-        inner,
-        Paint()
-          ..color = colour.withValues(alpha: 0.12 + 0.3 * pulse)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = l.unit * 0.12
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, l.unit * 0.08),
-      );
+      // the glow seeping in from the edges breathes
+      final shape = Path()..addPolygon(l.outline(h), true);
+      c
+        ..save()
+        ..clipPath(shape)
+        ..drawPath(
+          shape,
+          Paint()
+            ..color = colour.withValues(alpha: 0.18 * pulse)
+            ..blendMode = BlendMode.plus
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = l.unit * 0.2
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, l.unit * 0.1),
+        )
+        ..restore();
     }
   }
 

@@ -656,28 +656,30 @@ class _ArtBoardPainter extends _BoardPainter {
     // A disaster's pattern on the ground: shadowed while it makes nothing, gilded while double.
     final effect = t.activeEffect(g.round);
     if (effect == null || t.terrain.resource == null) return;
-    final shape = _path(l.outline(t.hex));
+    final centre = l.hex(t.hex);
     final m = t.multiplier(g.round);
     if (m == 0) {
-      c.drawPath(shape, Paint()..color = const Color(0xFF05040A).withValues(alpha: 0.3));
+      // nothing grows: the tile lies in shadow
+      c.drawPath(_path(l.outline(t.hex)), Paint()..color = const Color(0xFF05040A).withValues(alpha: 0.38));
     } else if (m == 2) {
-      final centre = l.hex(t.hex);
-      final inner = _path([for (final p in l.outline(t.hex)) centre + (p - centre) * 0.93]);
+      // a bounty: warm light over the land and a soft gilt edge
+      final glow = Rect.fromCenter(center: centre, width: u * 2, height: u * 2 * l.squash);
       c
-        ..drawPath(
-          inner,
+        ..drawOval(
+          glow,
           Paint()
-            ..color = const Color(0xFFFFC84A).withValues(alpha: 0.85)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.07
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
+            ..blendMode = BlendMode.plus
+            ..shader = RadialGradient(
+              colors: [const Color(0xFFFFB84A).withValues(alpha: 0.12), const Color(0x00FFB84A)],
+            ).createShader(glow),
         )
         ..drawPath(
-          inner,
+          _path([for (final p in l.outline(t.hex)) centre + (p - centre) * 0.95]),
           Paint()
-            ..color = const Color(0xFFFFE08A)
+            ..color = const Color(0xFFFFC84A).withValues(alpha: 0.5)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.02,
+            ..strokeWidth = u * 0.05
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
         );
     }
   }
@@ -713,9 +715,112 @@ class _ArtBoardPainter extends _BoardPainter {
     final effect = t.activeEffect(g.round);
     if (effect != null && t.terrain.resource != null) {
       final m = t.multiplier(g.round);
-      if (m == 0) _badge(c, at + Offset(u * 0.36, -u * 0.12), '×0', Colors.white, const Color(0xE6120E14));
-      if (m == 2) _badge(c, at + Offset(u * 0.36, -u * 0.12), '×2', Colors.black, const Color(0xFFFFC84A));
-      _strip(c, at + Offset(0, u * 0.34), effect);
+      if (m != 1) _tag(c, at + Offset(u * 0.3, -u * 0.08), m);
+      _patternBar(c, at + Offset(0, u * 0.3), effect);
+    }
+  }
+
+  /// This round's yield beside the plaque, cut in a small iron tag: ×2 in gold, ×0 in ash.
+  void _tag(Canvas c, Offset at, int m) {
+    final gold = m == 2;
+    final box = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: at, width: u * 0.3, height: u * 0.2),
+      Radius.circular(u * 0.05),
+    );
+    c
+      ..drawRRect(box.shift(Offset(0, u * 0.025)), Paint()..color = Colors.black.withValues(alpha: 0.55))
+      ..drawRRect(
+        box,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: gold ? const [Color(0xFF3A2A12), Color(0xFF1C140A)] : const [Color(0xFF23201F), Color(0xFF121010)],
+          ).createShader(box.outerRect),
+      )
+      ..drawRRect(
+        box,
+        Paint()
+          ..color = gold ? const Color(0xFFD9A441) : const Color(0xFF5E5650)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.016,
+      );
+    final tp = _carved(
+      gold ? '×2' : '×0',
+      u * 0.13,
+      gold ? const Color(0xFFFFD27A) : const Color(0xFF9C948C),
+      glow: gold,
+    );
+    tp.paint(c, at - Offset(tp.width / 2, tp.height * 0.52));
+  }
+
+  /// The disaster's five rounds as studs on an iron bar, its colour at the end: an ember for
+  /// double, a pale stud for normal, an empty socket for nothing; this round's stud is ringed.
+  void _patternBar(Canvas c, Offset at, TileEffect e) {
+    final boxes = e.pattern.boxes;
+    final step = u * 0.085, r = u * 0.028;
+    final width = step * (boxes.length - 1) + u * 0.13;
+    final bar = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: at + Offset(u * 0.02, 0), width: width + u * 0.04, height: u * 0.1),
+      Radius.circular(u * 0.05),
+    );
+    final cause = Look.event(e.cause);
+    c
+      ..drawRRect(bar.shift(Offset(0, u * 0.018)), Paint()..color = Colors.black.withValues(alpha: 0.55))
+      ..drawRRect(bar, Paint()..color = const Color(0xFF15110D))
+      ..drawRRect(
+        bar,
+        Paint()
+          ..color = const Color(0xFF7D6440)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.012,
+      );
+    // the disaster's colour on the bar's end
+    final cap = Offset(bar.left + u * 0.05, at.dy);
+    c.drawCircle(cap, u * 0.026, Paint()..color = cause);
+    final now = g.round - e.start;
+    final first = cap.dx + u * 0.075;
+    for (var i = 0; i < boxes.length; i++) {
+      final p = Offset(first + i * step, at.dy);
+      final past = i < now;
+      final a = past ? 0.3 : 1.0;
+      switch (boxes[i]) {
+        case 0:
+          c.drawCircle(p, r, Paint()..color = const Color(0xFF050404).withValues(alpha: a));
+          c.drawCircle(
+            p,
+            r,
+            Paint()
+              ..color = const Color(0xFF6B3328).withValues(alpha: a)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.01,
+          );
+        case 2:
+          if (!past) {
+            c.drawCircle(
+              p,
+              r * 2.2,
+              Paint()
+                ..blendMode = BlendMode.plus
+                ..shader = RadialGradient(
+                  colors: [const Color(0xFFFF9A3C).withValues(alpha: 0.5), const Color(0x00FF9A3C)],
+                ).createShader(Rect.fromCircle(center: p, radius: r * 2.2)),
+            );
+          }
+          c.drawCircle(p, r * 1.1, Paint()..color = const Color(0xFFFFC14D).withValues(alpha: a));
+        default:
+          c.drawCircle(p, r * 0.8, Paint()..color = const Color(0xFFCFC3A8).withValues(alpha: a));
+      }
+      if (i == now) {
+        c.drawCircle(
+          p,
+          r * 1.75,
+          Paint()
+            ..color = const Color(0xFFEDE3CB)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.012,
+        );
+      }
     }
   }
 
@@ -823,30 +928,60 @@ class _ArtBoardPainter extends _BoardPainter {
     if (next == null || next.kind == EventKind.apocalypse) return;
     final colour = Look.event(next.kind);
     for (final h in g.nextTiles) {
-      final centre = l.hex(h);
-      final inner = _path([for (final p in l.outline(h)) centre + (p - centre) * 0.9]);
+      // the coming disaster seeps in from the tile's edges
+      final shape = _path(l.outline(h));
       c
-        ..drawPath(inner, Paint()..color = colour.withValues(alpha: 0.1))
+        ..save()
+        ..clipPath(shape)
+        ..drawPath(shape, Paint()..color = colour.withValues(alpha: 0.035))
         ..drawPath(
-          inner,
+          shape,
           Paint()
-            ..color = colour.withValues(alpha: 0.8)
+            ..color = colour.withValues(alpha: 0.4)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.06
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.04),
+            ..strokeWidth = u * 0.14
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.07),
         )
         ..drawPath(
-          inner,
+          shape,
           Paint()
-            ..color = colour
+            ..color = colour.withValues(alpha: 0.6)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.018,
-        );
+            ..strokeWidth = u * 0.025,
+        )
+        ..restore();
     }
     if (next.crater case final crater?) {
       final at = l.onHex(crater, 0.45, -0.45);
-      c.drawCircle(at, u * 0.2, Paint()..color = Colors.black87);
-      _icon(c, Icons.volcano, at, u * 0.3, colour);
+      final glow = Rect.fromCenter(center: at, width: u * 0.9, height: u * 0.9 * l.squash);
+      c.drawOval(
+        glow,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = RadialGradient(
+            colors: [const Color(0xFFFF6A1A).withValues(alpha: 0.5), const Color(0x00FF6A1A)],
+          ).createShader(glow),
+      );
+      final r = u * 0.17;
+      c
+        ..drawCircle(at + Offset(0, r * 0.15), r * 1.1, Paint()..color = Colors.black.withValues(alpha: 0.55))
+        ..drawCircle(
+          at,
+          r,
+          Paint()
+            ..shader = const RadialGradient(
+              colors: [Color(0xFF3A1608), Color(0xFF120806)],
+            ).createShader(Rect.fromCircle(center: at, radius: r)),
+        )
+        ..drawCircle(
+          at,
+          r,
+          Paint()
+            ..color = const Color(0xFFB4561E)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.02,
+        );
+      _icon(c, Icons.volcano, at - Offset(0, r * 0.05), r * 1.2, const Color(0xFFFF9A3C));
     }
   }
 

@@ -113,6 +113,16 @@ Future<void> shootFx(WidgetTester tester, String name, Game g, Action act, List<
   throw StateError('never found');
 }
 
+/// A bot game played until [want] holds.
+Game until(int seed, bool Function(Game g) want) {
+  final g = Game(GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']));
+  for (var i = 0; i < 4000 && !g.isOver; i++) {
+    g.apply(Bot(g.actor).decide(g));
+    if (want(g)) return g;
+  }
+  throw StateError('never found');
+}
+
 void main() {
   testWidgets('board shots', (tester) async {
     await tester.runAsync(() async {
@@ -161,6 +171,15 @@ void main() {
     final (builder, build) = upTo(7, (g, a) => a is BuildBunker || a is BuildStronghold);
     await shootFx(tester, 'fx_build', builder, build, [0.25]);
     await tester.pumpWidget(const SizedBox());
+    for (final seed in [1, 2, 3, 4, 5, 6]) {
+      try {
+        final volcano = until(seed, (g) => g.next?.kind == EventKind.volcano);
+        await shoot(tester, 'volcano_warning', volcano, const Size(1600, 1000));
+        break;
+      } on StateError {
+        continue;
+      }
+    }
     final setup = played(2, 3);
     await shoot(
       tester,
