@@ -51,9 +51,9 @@ def M():
         dict(tid='brown_mud_02', scale=1.6, brightness=0.5, mask=('lowheight', -0.06, -0.02)),
     ])
     _M['desert'] = A.terrain_material('g_desert', [
-        dict(tid='mud_cracked_dry_03', scale=1.1, brightness=0.2, sat=0.3, bump=0.45),
-        dict(tid='burned_ground_01', scale=1.5, brightness=0.45, mask=('noise', 2.5, 0.45, 0.62)),
-        dict(tid='dark_rock', scale=2.0, brightness=0.55, sat=0.3, mask=('slope', 0.7, 0.9)),
+        dict(tid='forest_ground_04', scale=1.8, brightness=0.42, sat=0.55, bump=0.4),
+        dict(tid='burned_ground_01', scale=2.0, brightness=0.5, sat=0.7, mask=('noise', 2.6, 0.46, 0.6)),
+        dict(tid='mud_cracked_dry_03', scale=3.6, brightness=0.17, sat=0.5, mask=('noise', 3.2, 0.55, 0.64)),
     ])
     _M['ash'] = A.terrain_material('g_ash', [
         dict(tid='moon_dusted_01', scale=1.4, brightness=0.32, tint=(0.55, 0.52, 0.5), bump=0.4),
@@ -230,10 +230,10 @@ def round_tree(name, seed=0):
     return A.join([trunk, crown], name)
 
 
-def dead_tree(name, seed=0, bleached=True):
+def dead_tree(name, seed=0, bleached=True, mat=None):
     m = M()
     rng = random.Random(seed)
-    mat = m['bone'] if bleached else m['charred']
+    mat = mat or (m['bone'] if bleached else m['charred'])
     parts = [A.cylinder(name + '_t', 0.03, 0.5, (0, 0, 0.25), mat, 7, radius2=0.012)]
     for i in range(5):
         b = A.cylinder(f'{name}_b{i}', 0.012, rng.uniform(0.15, 0.28), (0, 0, 0), mat, 6, radius2=0.003)
@@ -598,27 +598,72 @@ def _clay(t, state):
 
 
 def _desert(t, state):
+    """The barrens: a bare heath rising to an old stone circle round a fire that never goes out."""
     m = M()
+    ring = Vector((0.0, 0.1))
 
     def h(x, y):
         p = Vector((x, y))
-        mesa = 0.06 * (1 - A.smoothstep(0.22, 0.3, (p - Vector((0.05, 0.3))).length))
-        return (0.02 * A.fbm(x, y, 2.8, 5, t.seed) + mesa) * rim_fade(x, y)
+        mound = 0.075 * (1 - A.smoothstep(0.05, 0.5, (p - ring).length))
+        knolls = 0.03 * max(0.0, A.fbm(x, y, 2.2, 4, t.seed + 5))
+        return (mound + knolls + 0.018 * A.fbm(x, y, 6.0, 4, t.seed)) * rim_fade(x, y, 0.6, 0.88)
 
     g = _ground(t, 'desert', h, 'desert', state)
-    # a ring of ancient standing stones on the low mesa, dead trees and bleached boulders
-    for i in range(7):
-        a = i / 7 * math.tau
-        st = A.box('menhir', (0.025, 0.035, 0.1), mat=m['rock'], bevel=0.004)
-        st.rotation_euler = (t.rng.uniform(-0.15, 0.15), t.rng.uniform(-0.15, 0.15), a)
-        t.put(st, 0.05 + 0.16 * math.cos(a), 0.3 + 0.13 * math.sin(a), 0.1)
-    for i, (x, y) in enumerate([(-0.4, 0.0), (0.38, -0.05), (-0.15, -0.42)]):
-        tr = dead_tree(f'dead{i}', t.seed + i)
-        tr.scale = (0.3, 0.3, 0.3)
-        t.put(tr, x, y, 0.0)
-    for i in range(6):
-        r = A.rock('boulder', 0.035, t.seed + 20 + i, m['rock'], squash=0.6)
-        t.put(r, -0.45 + i * 0.17, -0.2 + (i % 3) * 0.1, 0.008)
+    # the circle: nine weathered monoliths, two of them fallen
+    rng = t.rng
+    for i in range(9):
+        a = i / 9 * math.tau + 0.2
+        x, y = ring.x + 0.27 * math.cos(a), ring.y + 0.23 * math.sin(a)
+        if i in (2, 6):
+            st = A.rock('fallen', 0.045, t.seed + 40 + i, m['rock'], squash=0.55, rough=0.25)
+            st.scale = (2.6, 1.0, 1.0)
+            st.rotation_euler.z = a + 1.3
+            t.put(st, x, y, h(x, y) + 0.01)
+            continue
+        tall = rng.uniform(2.3, 3.0)
+        st = A.rock('menhir', 0.045, t.seed + 40 + i, m['rock'], squash=tall, rough=0.2)
+        st.scale = (1.0, 0.65, 1.0)
+        st.rotation_euler = (rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), a + math.pi / 2)
+        t.put(st, x, y, h(x, y) + 0.045 * tall * 0.75)
+    # a low altar at the heart with a smouldering fire before it
+    altar = A.box('altar', (0.12, 0.06, 0.026), mat=m['rock'], bevel=0.006)
+    t.put(altar, ring.x, ring.y + 0.03, h(ring.x, ring.y + 0.03) + 0.022, rot=0.1)
+    for dx in (-0.04, 0.04):
+        foot = A.box('foot', (0.03, 0.05, 0.02), mat=m['rock'], bevel=0.004)
+        t.put(foot, ring.x + dx, ring.y + 0.03, h(ring.x, ring.y) + 0.006, rot=0.1)
+    if state != 'flood':
+        fx, fy = ring.x + 0.01, ring.y - 0.08
+        for i in range(6):
+            a = i / 6 * math.tau
+            stone = A.rock('hearth', 0.014, t.seed + 60 + i, m['rock'], squash=0.6)
+            t.put(stone, fx + 0.035 * math.cos(a), fy + 0.03 * math.sin(a), h(fx, fy) + 0.004)
+        ash = A.rock('ashbed', 0.024, 7, m['charred'], squash=0.3, rough=0.3)
+        t.put(ash, fx, fy, h(fx, fy) + 0.002)
+        for i in range(7):
+            a = i * 2.4
+            coal = A.rock('coal', 0.0055, 11 + i, m['ember'], squash=0.6, rough=0.3)
+            t.put(coal, fx + 0.012 * math.cos(a) * (i % 3), fy + 0.01 * math.sin(a) * (i % 3), h(fx, fy) + 0.007)
+        for i in range(3):
+            log = A.cylinder('log', 0.006, 0.05, (0, 0, 0), m['charred'], 6)
+            log.rotation_euler = (math.pi / 2, 0, i * 2.1)
+            t.put(log, fx, fy, h(fx, fy) + 0.01)
+        A.point_light(t.o + Vector((fx, fy, h(fx, fy) + 0.05)), 0.18, (1.0, 0.42, 0.12), 0.015)
+    # dead trees leaning from the wind, dry heath and scattered stones
+    for i, (x, y, lean) in enumerate([(-0.46, -0.08, 0.25), (0.42, -0.18, -0.3), (-0.12, -0.48, 0.15)]):
+        tr = dead_tree(f'dead{i}', t.seed + i, mat=m['bark'])
+        tr.scale = (0.6, 0.6, 0.6)
+        tr.rotation_euler = (lean * 0.4, 0.05, i * 2.0)
+        t.put(tr, x, y, h(x, y) - 0.005)
+    if state != 'ash':
+        _scatter_on(t, g, 'heath', lib()['grass'], 420,
+                    lambda x, y, z: (0.75 if (Vector((x, y)) - ring).length > 0.32 else 0.12) * rim_fade(x, y, 0.5, 0.84),
+                    0.042, 0.6)
+    _scatter_on(t, g, 'stones', lib()['pebbles'], 90,
+                lambda x, y, z: 0.6 * rim_fade(x, y, 0.5, 0.86), 0.014, 0.7)
+    for i in range(5):
+        x, y = -0.42 + i * 0.2, -0.3 + (i % 2) * 0.16
+        r = A.rock('boulder', 0.04, t.seed + 20 + i, m['rock'], squash=0.6)
+        t.put(r, x, y, h(x, y) + 0.008)
     if state == 'ash':
         _embers(t, g, 40)
 
