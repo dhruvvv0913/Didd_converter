@@ -340,7 +340,12 @@ class HeuristicBot extends Bot {
         if (give == need) pay(RottenPledge(defense.type, give), give);
       }
     }
-    if (salvager && cur != null && me.omenEra != s.era && (s.era > 0 || s.config.omenInCalm) && e >= 1 && (e >= 2 || eraEnd || pressure >= 0.6)) {
+    if (salvager &&
+        cur != null &&
+        me.omenEra != s.era &&
+        (s.era > 0 || s.config.omenInCalm) &&
+        e >= 1 &&
+        (e >= 2 || eraEnd || pressure >= 0.6)) {
       plan.orders.add(const CastOmen());
     }
     if (!salvager && pressure >= 0.7 && me.restoredRound != s.round) {
@@ -400,8 +405,10 @@ class HeuristicBot extends Bot {
           !me.improvements.containsKey(Improvement.weatherTower) &&
           s.round < Rules.tideStart(s.rounds) &&
           budget.basicTotal >= 7) {
-        pay(BuildImprovement(Improvement.weatherTower, anyBuilding.hex),
-            Rules.improvementCost(Improvement.weatherTower));
+        pay(
+          BuildImprovement(Improvement.weatherTower, anyBuilding.hex),
+          Rules.improvementCost(Improvement.weatherTower),
+        );
       }
     }
 
@@ -415,15 +422,20 @@ class HeuristicBot extends Bot {
       }
     }
     if (me.faction == Faction.ashborn && abilityAvailable(s, seat)) {
-      final forests = [
-        for (final t in s.tiles.values)
-          if (t.terrain == Terrain.forest && !t.fireproof && (t.owner == seat || (t.owner == null && adjacentToOwned(s, seat, t.hex))))
-            t,
-      ]..sort((a, b) {
-          final mine = (b.owner == seat ? 1 : 0).compareTo(a.owner == seat ? 1 : 0);
-          return mine != 0 ? mine : a.hex.compareTo(b.hex);
-        });
-      if (forests.isNotEmpty && !claimed.contains(forests.first.hex)) plan.orders.add(ControlledBurn(forests.first.hex));
+      final forests =
+          [
+            for (final t in s.tiles.values)
+              if (t.terrain == Terrain.forest &&
+                  !t.fireproof &&
+                  (t.owner == seat || (t.owner == null && adjacentToOwned(s, seat, t.hex))))
+                t,
+          ]..sort((a, b) {
+            final mine = (b.owner == seat ? 1 : 0).compareTo(a.owner == seat ? 1 : 0);
+            return mine != 0 ? mine : a.hex.compareTo(b.hex);
+          });
+      if (forests.isNotEmpty && !claimed.contains(forests.first.hex)) {
+        plan.orders.add(ControlledBurn(forests.first.hex));
+      }
     }
 
     // 6. Restoration when the island is in trouble.
@@ -485,7 +497,8 @@ class HeuristicBot extends Bot {
     final me = v.me;
     final cur = s.current;
     final candidates = <GameAction?>[
-      if (cur != null && me.faction == Faction.stormcallers && cur.card.type == DisasterType.cyclone) _bestSteer(s, cur),
+      if (cur != null && me.faction == Faction.stormcallers && cur.card.type == DisasterType.cyclone)
+        _bestSteer(s, cur),
       if (cur != null && me.faction == Faction.stormcallers) _bestGust(s, cur),
       if (me.faction == Faction.healers && !me.isActiveSalvager) _quarantine(s),
       if (s.observatoryOwner == seat && !me.isActiveSalvager) _proclaim(s),
@@ -561,9 +574,9 @@ class HeuristicBot extends Bot {
 
   /// Suspicion from public evidence: honor each player pledged to projects that crumbled.
   Map<int, int> _suspicion(GameState s) => {
-        for (final e in crumbledPledges(s).entries)
-          if (e.key != seat && !s.players[e.key].exposed && !s.players[e.key].cleared) e.key: e.value,
-      };
+    for (final e in crumbledPledges(s).entries)
+      if (e.key != seat && !s.players[e.key].exposed && !s.players[e.key].cleared) e.key: e.value,
+  };
 
   GameAction? _negotiate(PlayerView v) {
     final s = v.state;
@@ -721,8 +734,8 @@ class HeuristicBot extends Bot {
     }
     if (give == null) return null;
     final lack = keep.isEmpty ? ResourceBag() : left.lacking(rite);
-    final want = _mostWanted(lack) ??
-        Resource.basics.where((r) => r != give).reduce((a, b) => left[a] <= left[b] ? a : b);
+    final want =
+        _mostWanted(lack) ?? Resource.basics.where((r) => r != give).reduce((a, b) => left[a] <= left[b] ? a : b);
     _marketTrades++;
     return MarketTrade(seat, give: give, get: want);
   }

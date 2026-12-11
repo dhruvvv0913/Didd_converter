@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stormbound_client/core/prefs.dart';
 import 'package:stormbound_client/isles/isles.dart';
 import 'package:stormbound_client/isles_ui/online_play.dart';
 import 'package:stormbound_client/online/online_service.dart';
@@ -12,7 +13,8 @@ void main() {
   late MemoryRoomStore store;
   var clock = 1000000;
 
-  OnlineService device(String uid) => OnlineService(store.as(uid), clock: () => clock, random: math.Random(uid.hashCode));
+  OnlineService device(String uid) =>
+      OnlineService(store.as(uid), clock: () => clock, random: math.Random(uid.hashCode));
 
   setUp(() {
     store = MemoryRoomStore();
@@ -31,10 +33,17 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final me = device('me');
-    await tester.pumpWidget(MaterialApp(home: OnlinePlayScreen(service: me)));
+    Prefs.name.value = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnlinePlayScreen(go: OnlineGo.create, service: me),
+      ),
+    );
     await settle(tester);
-    await tester.enterText(find.byType(TextField).first, 'Asha');
-    await tester.tap(find.byKey(const Key('createRoom')));
+    // No name yet: asked first, then the room is made straight away.
+    await tester.enterText(find.byKey(const Key('nameField')), 'Asha');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('nameGo')));
     await settle(tester);
 
     final code = (tester.widget<SelectableText>(find.byKey(const Key('roomCode')))).data!;
@@ -89,9 +98,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final me = device('solo');
-    await tester.pumpWidget(MaterialApp(home: OnlinePlayScreen(service: me)));
-    await settle(tester);
-    await tester.tap(find.byKey(const Key('quickMatch')));
+    Prefs.name.value = 'Solo';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnlinePlayScreen(go: OnlineGo.quick, service: me),
+      ),
+    );
     await settle(tester);
     expect(find.textContaining('Looking for players'), findsOneWidget);
     clock += quickFillWithBots.inMilliseconds + 1000;
@@ -104,12 +116,13 @@ void main() {
   });
 
   testWidgets('a wrong code says so', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: OnlinePlayScreen(service: device('x'))));
-    await settle(tester);
-    await tester.enterText(find.byKey(const Key('codeField')), 'ABCDEF');
-    await tester.tap(find.byKey(const Key('joinRoom')));
+    Prefs.name.value = 'X';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnlinePlayScreen(go: OnlineGo.join, code: 'ABCDEF', service: device('x')),
+      ),
+    );
     await settle(tester);
     expect(find.text('No room has that code.'), findsOneWidget);
   });
 }
-

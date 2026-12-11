@@ -65,6 +65,9 @@ await denied('joining a private room and kicking someone', pick('join private', 
   const i = a.seatUids.indexOf('ana'); a.seatUids.splice(i, 1); a.names.splice(i, 1); a.bots.splice(i, 1);
   a.members = a.members.filter((u) => u !== 'ana'); delete a.seen.ana;
 });
+const ends = pick('host ends match');
+await denied('non-host ends the match', ends, 'q2', () => {});
+await denied('host ends the match and names a winner', ends, ends.uid, (a) => { a.winner = 0; });
 const create = pick('create private');
 await denied('creating a room for someone else', create, 'mallory', () => {});
 await denied('creating a room with a match already in it', create, create.uid, (a) => { a.status = 'playing'; });

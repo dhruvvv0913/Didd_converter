@@ -99,6 +99,9 @@ Future<void> main(List<String> args) async {
   step = 'quick own move';
   final g = (await room(qc)).replay();
   await q[0].play(qc, Bot(0).decide(g));
+  step = 'host ends match';
+  clock += 1000;
+  await q[0].endMatch(qc);
 
   // Lobby tidy in quick match: a stale seat dropped by another member
   step = 'quick create 2';

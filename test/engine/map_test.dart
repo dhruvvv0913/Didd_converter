@@ -20,7 +20,10 @@ void main() {
       test('land is one connected piece', () {
         for (var seed = 1; seed <= 150; seed++) {
           final tiles = generateIsland(n, Rng(seed));
-          final land = {for (final t in tiles.values) if (t.isLand) t.hex};
+          final land = {
+            for (final t in tiles.values)
+              if (t.isLand) t.hex,
+          };
           final seen = <Hex>{land.first};
           final queue = [land.first];
           while (queue.isNotEmpty) {

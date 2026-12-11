@@ -16,8 +16,8 @@ class PlayerView {
 
   factory PlayerView.fromJson(Map<String, dynamic> j) {
     Map<int, int> ints(Object? o) => {
-          for (final e in (o as Map).cast<String, dynamic>().entries) int.parse(e.key): e.value as int,
-        };
+      for (final e in (o as Map).cast<String, dynamic>().entries) int.parse(e.key): e.value as int,
+    };
     return PlayerView._(
       j['viewer'] as int,
       GameState.fromJson((j['state'] as Map).cast<String, dynamic>()),
@@ -83,9 +83,7 @@ class PlayerView {
       for (final o in s.offers)
         if (o.from == viewer || o.to == viewer) o,
     ];
-    s.submittedActs = {
-      for (final e in s.submittedActs.entries) e.key: e.key == viewer ? e.value : const <ActOrder>[],
-    };
+    s.submittedActs = {for (final e in s.submittedActs.entries) e.key: e.key == viewer ? e.value : const <ActOrder>[]};
     if (includeLog) {
       s.log = [
         for (final e in s.log)
@@ -124,9 +122,9 @@ class PlayerView {
   }
 
   Map<String, Object?> toJson() => {
-        'viewer': viewer,
-        'state': state.toJson(),
-        'handSizes': {for (final e in handSizes.entries) '${e.key}': e.value},
-        'cureCounts': {for (final e in cureCounts.entries) '${e.key}': e.value},
-      };
+    'viewer': viewer,
+    'state': state.toJson(),
+    'handSizes': {for (final e in handSizes.entries) '${e.key}': e.value},
+    'cureCounts': {for (final e in cureCounts.entries) '${e.key}': e.value},
+  };
 }

@@ -73,6 +73,6 @@ Iterable<Tile> inlandLand(GameState s) =>
 
 /// Public log lines of one kind from the given round onwards.
 List<GameEvent> events(GameState s, String kind, {int? round}) => [
-      for (final e in s.log)
-        if (e.kind == kind && (round == null || e.round == round)) e,
-    ];
+  for (final e in s.log)
+    if (e.kind == kind && (round == null || e.round == round)) e,
+];

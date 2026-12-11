@@ -8,16 +8,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     var chosen = 12;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Padding(
-          padding: const EdgeInsets.all(16),
-          child: StatefulBuilder(
-            builder: (context, setState) => RoundsPicker(value: chosen, onChanged: (r) => setState(() => chosen = r)),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: StatefulBuilder(
+              builder: (context, setState) => RoundsPicker(value: chosen, onChanged: (r) => setState(() => chosen = r)),
+            ),
           ),
         ),
       ),
-    ));
+    );
     expect(find.textContaining('Standard: about'), findsOneWidget);
     await tester.tap(find.text('20'));
     await tester.pump();

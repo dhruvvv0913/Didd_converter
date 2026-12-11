@@ -133,6 +133,20 @@ class OnlineService {
     });
   }
 
+  /// The host ends a running match for everyone. Nobody wins.
+  Future<void> endMatch(String code) async {
+    await signIn();
+    return store.transact(code, (room, write) {
+      if (room == null) throw const RoomError('That room is gone.');
+      if (room.host != _me) throw const RoomError('Only the host can end the match.');
+      if (room.status != RoomStatus.playing) return;
+      room.status = RoomStatus.over;
+      room.winner = -1;
+      room.updatedAt = now();
+      write(room);
+    });
+  }
+
   /// The host is kept in the room's first human seat (rules check `host` for private-room changes).
   Room _withHost(Room room) {
     final firstHuman = room.seats.where((s) => !s.bot).firstOrNull;

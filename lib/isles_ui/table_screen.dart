@@ -35,6 +35,9 @@ class TableScreen extends StatelessWidget {
 
   final RoomSession? online;
 
+  /// What a local match's route returns when it was ended (its save is then dropped).
+  static const ended = 'ended';
+
   final GameConfig? config;
   final List<Seat> seats;
   final List<Action> actions;
@@ -251,6 +254,43 @@ class _Board extends StatelessWidget {
   }
 }
 
+/// Asks, then ends the match: online (host only) for everyone, on this device by dropping the save.
+Future<void> endMatch(BuildContext context, TableCubit t) async {
+  final online = t.online;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('End the match?'),
+      content: Text(
+        online != null
+            ? 'The match ends for everyone at the table. Nobody wins.'
+            : 'The match is thrown away and cannot be continued.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep playing')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE53935)),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('End match'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  if (online != null) {
+    try {
+      await online.endMatch();
+    } on Object catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not end the match: $e')));
+      }
+    }
+    return;
+  }
+  Prefs.islesMatch.value = '';
+  Navigator.of(context).pop(TableScreen.ended);
+}
+
 // ---- The bar above the board -------------------------------------------------------------------
 
 class _TopBar extends StatelessWidget {
@@ -281,6 +321,13 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: 12),
           if (t.online != null && !g.isOver) _TurnTimer(t),
           Expanded(child: _EventChip(g)),
+          if (!g.isOver && (t.online == null || (t.online!.isHost && !t.online!.endedEarly)))
+            IconButton(
+              key: const Key('endMatch'),
+              tooltip: 'End match',
+              icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFFF6B6B)),
+              onPressed: () => endMatch(context, t),
+            ),
           IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),
         ],
       ),

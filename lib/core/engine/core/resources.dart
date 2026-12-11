@@ -13,8 +13,7 @@ class ResourceBag {
     int fish = 0,
     int coal = 0,
     int obsidian = 0,
-  }) =>
-      ResourceBag._([timber, stone, grain, fish, coal, obsidian]);
+  }) => ResourceBag._([timber, stone, grain, fish, coal, obsidian]);
 
   factory ResourceBag.single(Resource r, [int n = 1]) => ResourceBag()..[r] = n;
 
@@ -94,9 +93,9 @@ class ResourceBag {
   }
 
   Map<String, int> toJson() => {
-        for (final r in Resource.values)
-          if (this[r] != 0) r.name: this[r],
-      };
+    for (final r in Resource.values)
+      if (this[r] != 0) r.name: this[r],
+  };
 
   @override
   bool operator ==(Object other) {

@@ -26,7 +26,7 @@ enum BotKind {
   random;
 
   Bot create(int seat, int seed) => switch (this) {
-        BotKind.heuristic => HeuristicBot(seat, seed),
-        BotKind.random => RandomBot(seat, seed),
-      };
+    BotKind.heuristic => HeuristicBot(seat, seed),
+    BotKind.random => RandomBot(seat, seed),
+  };
 }

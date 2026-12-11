@@ -1,11 +1,13 @@
-/// The new game's home: start a pass & play match (any seat can be a bot) or continue one.
+/// The landing page: a storm-lit dashboard for every way to play the new game.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../core/prefs.dart';
 import '../isles/isles.dart';
-import '../presentation/ui/home_screen.dart';
+import 'fx.dart';
 import 'look.dart';
 import 'online_play.dart';
 import 'rules_sheet.dart';
@@ -45,6 +47,13 @@ List<String> _defaultNames(List<Seat> seats) => [
   for (var i = 0; i < seats.length; i++) seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
 ];
 
+/// The landing page's own palette, on top of [Look].
+/// Today's island: the same for everyone on the same day.
+int _islandOfTheDay() {
+  final d = DateTime.now();
+  return d.year * 10000 + d.month * 100 + d.day;
+}
+
 class IslesHomeScreen extends StatefulWidget {
   const IslesHomeScreen({super.key});
 
@@ -52,34 +61,97 @@ class IslesHomeScreen extends StatefulWidget {
   State<IslesHomeScreen> createState() => _IslesHomeScreenState();
 }
 
-class _IslesHomeScreenState extends State<IslesHomeScreen> {
+class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController storm = AnimationController(vsync: this, duration: const Duration(seconds: 14))
+    ..repeat();
+
+  // Pass & play setup.
   int players = 4;
   final seats = [Seat.human, Seat.human, Seat.bot, Seat.bot];
   final names = [for (var i = 0; i < Rules.maxPlayers; i++) TextEditingController()];
   final seed = TextEditingController();
+
+  final roomCode = TextEditingController();
+  final daily = _islandOfTheDay();
+  late final Game dailyIsland = Game(GameConfig(seed: daily, names: const ['a', 'b', 'c']));
+
   SavedTable? saved;
+  Game? savedGame;
 
   @override
   void initState() {
     super.initState();
+    _loadSaved();
+  }
+
+  void _loadSaved() {
     saved = SavedTable.tryParse(Prefs.islesMatch.value);
+    final s = saved;
+    savedGame = s == null ? null : Game.replay(s.config, s.actions);
   }
 
   @override
   void dispose() {
+    storm.dispose();
     for (final n in names) {
       n.dispose();
     }
     seed.dispose();
+    roomCode.dispose();
     super.dispose();
   }
 
   Future<void> _open(Widget screen) async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
-    if (mounted) setState(() => saved = SavedTable.tryParse(Prefs.islesMatch.value));
+    final result = await Navigator.of(context).push(
+      PageRouteBuilder<Object?>(
+        transitionDuration: const Duration(milliseconds: 450),
+        pageBuilder: (_, _, _) => screen,
+        transitionsBuilder: (_, a, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+          child: ScaleTransition(
+            scale: Tween(begin: 1.04, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+            child: child,
+          ),
+        ),
+      ),
+    );
+    // An ended match: drop its save again, in case a bot moved while the page closed.
+    if (result == TableScreen.ended) Prefs.islesMatch.value = '';
+    if (mounted) setState(_loadSaved);
   }
 
-  void _start() {
+  Future<void> _endSaved() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Look.panel,
+        title: const Text('End this match?'),
+        content: const Text('The saved match is thrown away and cannot be continued.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE53935)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('End match'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    Prefs.islesMatch.value = '';
+    setState(_loadSaved);
+  }
+
+  String get _me => Prefs.nameOr('You');
+
+  /// Solo matches are played on today's island.
+  void _solo() {
+    final chosen = [Seat.human, Seat.bot, Seat.bot, Seat.bot];
+    final config = GameConfig(seed: daily, names: [_me, _botNames[1], _botNames[2], _botNames[3]]);
+    _open(TableScreen(config: config, seats: chosen));
+  }
+
+  void _startPassAndPlay() {
     final chosen = seats.take(players).toList();
     final fallback = _defaultNames(chosen);
     final config = GameConfig(
@@ -89,188 +161,1195 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> {
     _open(TableScreen(config: config, seats: chosen));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final humans = seats.take(players).where((s) => s == Seat.human).length;
-    final s = saved;
-    return Scaffold(
-      backgroundColor: Look.deepSea,
-      body: Stack(
-        children: [
-          // the title picture: the island under the storm (falls back to plain dark water)
-          Positioned.fill(
-            child: Image.asset(
-              'assets/isles/board/title.webp',
-              fit: BoxFit.cover,
-              alignment: const Alignment(0, 0.35),
-              errorBuilder: (_, _, _) => const SizedBox(),
-            ),
-          ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x99040608), Color(0x33040608), Color(0x66040608), Color(0xE6040608)],
-                  stops: [0, 0.3, 0.6, 1],
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
+  void _online(OnlineGo go, [String? code]) => _open(OnlinePlayScreen(go: go, code: code));
+
+  String get _typedCode => roomCode.text.replaceAll(RegExp('[^A-Za-z0-9]'), '').toUpperCase();
+
+  void _joinRoom() {
+    if (_typedCode.length != 6) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Room codes have 6 letters and numbers.')));
+      return;
+    }
+    _online(OnlineGo.join, _typedCode);
+  }
+
+  Future<void> _editName() async {
+    final c = TextEditingController(text: Prefs.name.value);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Look.panel,
+        title: const Text('Your captain name'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 20,
+          onSubmitted: (t) => Navigator.pop(context, t),
+          decoration: const InputDecoration(border: OutlineInputBorder(), prefixIcon: Icon(Icons.sailing)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v != null && mounted) setState(() => Prefs.name.value = v.trim());
+  }
+
+  void _passAndPlaySheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheet) {
+          void update(VoidCallback f) {
+            setState(f);
+            setSheet(() {});
+          }
+
+          final humans = seats.take(players).where((s) => s == Seat.human).length;
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
             child: Center(
+              heightFactor: 1,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: ListView(
-                  padding: const EdgeInsets.all(24),
-                  shrinkWrap: true,
-                  children: [
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Stormbound Isles',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Cinzel',
-                        fontSize: 34,
-                        fontWeight: FontWeight.w800,
-                        color: Look.parchment,
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Glass(
+                  margin: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(20),
+                  glow: Neon.violet,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.groups_rounded, color: Neon.violet),
+                          SizedBox(width: 10),
+                          Text('Set the table', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                        ],
                       ),
-                    ),
-                    const Text(
-                      'Build, trade and outlast the disasters.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Look.parchment, fontSize: 15, shadows: [Shadow(blurRadius: 8)]),
-                    ),
-                    const SizedBox(height: 24),
-                    if (s != null) ...[
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                        onPressed: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
-                        icon: const Icon(Icons.play_arrow),
-                        label: Text('Continue: ${s.config.names.join(', ')}'),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'One device, passed around. Any seat can be a bot.',
+                        style: TextStyle(color: Colors.white60),
                       ),
-                      const SizedBox(height: 20),
-                    ],
-                    FilledButton.icon(
-                      key: const Key('playOnline'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 18),
-                        backgroundColor: Look.bronze,
+                      const SizedBox(height: 16),
+                      SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 3, label: Text('3 players')),
+                          ButtonSegment(value: 4, label: Text('4 players')),
+                        ],
+                        selected: {players},
+                        onSelectionChanged: (v) => update(() => players = v.first),
                       ),
-                      onPressed: () => _open(const OnlinePlayScreen()),
-                      icon: const Icon(Icons.public),
-                      label: const Text(
-                        'Play online: Quick Match or a room with friends',
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Card(
-                      color: Look.panel.withValues(alpha: 0.88),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(color: Look.bronze.withValues(alpha: 0.35)),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text('Pass & play', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                            const Text(
-                              'One device, passed between players. Any seat can be a bot.',
-                              style: TextStyle(color: Colors.white60),
-                            ),
-                            const SizedBox(height: 12),
-                            SegmentedButton<int>(
-                              segments: const [
-                                ButtonSegment(value: 3, label: Text('3 players')),
-                                ButtonSegment(value: 4, label: Text('4 players')),
-                              ],
-                              selected: {players},
-                              onSelectionChanged: (v) => setState(() => players = v.first),
-                            ),
-                            const SizedBox(height: 12),
-                            for (var i = 0; i < players; i++)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  children: [
-                                    CircleAvatar(radius: 9, backgroundColor: Look.player(i)),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: TextField(
-                                        controller: names[i],
-                                        decoration: InputDecoration(
-                                          isDense: true,
-                                          border: const OutlineInputBorder(),
-                                          hintText: seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    SegmentedButton<Seat>(
-                                      showSelectedIcon: false,
-                                      segments: const [
-                                        ButtonSegment(value: Seat.human, icon: Icon(Icons.person), tooltip: 'Person'),
-                                        ButtonSegment(value: Seat.bot, icon: Icon(Icons.smart_toy), tooltip: 'Bot'),
-                                      ],
-                                      selected: {seats[i]},
-                                      onSelectionChanged: (v) => setState(() => seats[i] = v.first),
-                                    ),
-                                  ],
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < players; i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  color: Look.player(i),
+                                  shape: BoxShape.circle,
+                                  boxShadow: [BoxShadow(color: Look.player(i), blurRadius: 10)],
                                 ),
                               ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: seed,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                labelText: 'Island number (optional: the same number makes the same island)',
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextField(
+                                  controller: names[i],
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white.withValues(alpha: 0.04),
+                                    border: const OutlineInputBorder(),
+                                    hintText: seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 14),
-                            FilledButton(
-                              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                              onPressed: humans == 0 ? null : _start,
-                              child: Text(
-                                humans == 0
-                                    ? 'Make at least one seat a person'
-                                    : s != null
-                                    ? 'Start a new match (replaces the saved one)'
-                                    : 'Start the match',
+                              const SizedBox(width: 8),
+                              SegmentedButton<Seat>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(value: Seat.human, icon: Icon(Icons.person), tooltip: 'Person'),
+                                  ButtonSegment(value: Seat.bot, icon: Icon(Icons.smart_toy), tooltip: 'Bot'),
+                                ],
+                                selected: {seats[i]},
+                                onSelectionChanged: (v) => update(() => seats[i] = v.first),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: seed,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.04),
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.tag),
+                          labelText: 'Island number (optional)',
+                          helperText: 'The same number always raises the same island.',
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => showRulesSheet(context),
-                          icon: const Icon(Icons.menu_book),
-                          label: const Text('How to play'),
+                      const SizedBox(height: 16),
+                      GlowButton(
+                        label: humans == 0 ? 'Make at least one seat a person' : 'Raise the island',
+                        icon: Icons.bolt,
+                        colors: const [Neon.violet, Neon.magenta],
+                        onTap: humans == 0
+                            ? null
+                            : () {
+                                Navigator.pop(sheetContext);
+                                _startPassAndPlay();
+                              },
+                      ),
+                      if (saved != null)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Starting a new match replaces your saved one.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white38, fontSize: 12),
+                          ),
                         ),
-                        TextButton(
-                          onPressed: () =>
-                              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HomeScreen())),
-                          child: const Text('Old version (online)', style: TextStyle(color: Colors.white38)),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Neon.ink,
+      body: Stack(
+        children: [
+          Positioned.fill(child: StormBackdrop(animation: storm)),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final wide = box.maxWidth >= 900;
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: wide ? 40 : 16, vertical: 16),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1180),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Rise(order: 0, child: _topBar(wide)),
+                          SizedBox(height: wide ? 36 : 20),
+                          Rise(order: 1, child: _hero(wide)),
+                          if (Prefs.islesRoom.value.isNotEmpty) ...[
+                            const SizedBox(height: 28),
+                            Rise(order: 2, child: _rejoinCard()),
+                          ],
+                          if (saved != null) ...[
+                            const SizedBox(height: 28),
+                            Rise(order: 2, child: _continueCard(wide)),
+                          ],
+                          const SizedBox(height: 36),
+                          Rise(order: 3, child: _label('CHOOSE YOUR STORM')),
+                          const SizedBox(height: 14),
+                          Rise(order: 3, child: _modes(wide)),
+                          const SizedBox(height: 40),
+                          Rise(order: 4, child: _label('WHAT RULES THE ISLAND')),
+                          const SizedBox(height: 14),
+                          Rise(order: 4, child: _features(wide)),
+                          const SizedBox(height: 32),
+                          Rise(order: 5, child: _footer()),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _label(String text) => Row(
+    children: [
+      Container(
+        width: 28,
+        height: 3,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Neon.cyan, Neon.violet]),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Text(
+          text,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(letterSpacing: 3, fontWeight: FontWeight.w700, fontSize: 13, color: Colors.white70),
+        ),
+      ),
+    ],
+  );
+
+  Widget _topBar(bool wide) {
+    return Row(
+      children: [
+        _PulseLogo(animation: storm),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'STORMBOUND ISLES',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: wide ? 4 : 2, fontSize: wide ? 18 : 15),
+              ),
+              if (wide)
+                const Text(
+                  'Hex survival · build · trade · outlast',
+                  style: TextStyle(color: Colors.white38, fontSize: 12),
+                ),
+            ],
+          ),
+        ),
+        _Pill(
+          icon: Icons.sailing,
+          text: Prefs.name.value.trim().isEmpty ? (wide ? 'Set your name' : 'Name') : Prefs.name.value.trim(),
+          color: Neon.cyan,
+          onTap: _editName,
+        ),
+        const SizedBox(width: 8),
+        ValueListenableBuilder<bool>(
+          valueListenable: Prefs.sound,
+          builder: (context, on, _) => IconButton(
+            tooltip: on ? 'Sound on' : 'Sound off',
+            onPressed: () => Prefs.sound.value = !on,
+            icon: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Colors.white70),
+          ),
+        ),
+        IconButton(
+          tooltip: 'How to play',
+          onPressed: () => showRulesSheet(context),
+          icon: const Icon(Icons.menu_book_rounded, color: Colors.white70),
+        ),
+      ],
+    );
+  }
+
+  Widget _hero(bool wide) {
+    final text = Column(
+      crossAxisAlignment: wide ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _LiveBadge(animation: storm),
+        const SizedBox(height: 18),
+        ShaderMask(
+          shaderCallback: (r) => const LinearGradient(
+            colors: [Colors.white, Neon.cyan, Neon.violet],
+            stops: [0.0, 0.55, 1.0],
+          ).createShader(r),
+          child: Text(
+            'Build. Trade.\nSurvive the storm.',
+            textAlign: wide ? TextAlign.start : TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: wide ? 64 : 40,
+              height: 1.02,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.5,
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Claim corners of a hex island, dig Tunnels, raise Bunkers and Strongholds. '
+          'First to ${Rules.targetPoints} points wins. Every ${Rules.eventEvery} rounds a Flood, '
+          'a Volcano or the Apocalypse tears the map apart.',
+          textAlign: wide ? TextAlign.start : TextAlign.center,
+          style: const TextStyle(fontSize: 17, height: 1.5, color: Colors.white70),
+        ),
+        const SizedBox(height: 28),
+        Wrap(
+          spacing: 14,
+          runSpacing: 12,
+          alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+          children: [
+            GlowButton(
+              key: const Key('playOnline'),
+              label: 'Quick Match',
+              icon: Icons.public,
+              colors: const [Neon.teal, Neon.cyan],
+              big: true,
+              onTap: () => _online(OnlineGo.quick),
+            ),
+            GlowButton(
+              key: const Key('soloBots'),
+              label: 'Solo vs bots',
+              icon: Icons.smart_toy_rounded,
+              colors: const [Neon.violet, Neon.magenta],
+              big: true,
+              onTap: _solo,
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        Wrap(
+          spacing: 22,
+          runSpacing: 10,
+          alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+          children: [
+            _Stat(value: '${Rules.minPlayers}–${Rules.maxPlayers}', label: 'players'),
+            _Stat(value: '${Rules.targetPoints}', label: 'points to win'),
+            _Stat(value: '${dailyIsland.tiles.length}', label: 'hex tiles'),
+            const _Stat(value: '3', label: 'disasters'),
+          ],
+        ),
+      ],
+    );
+
+    final island = _islandCard();
+    if (!wide) return Column(children: [text, const SizedBox(height: 28), island]);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(flex: 11, child: text),
+        const SizedBox(width: 32),
+        Expanded(flex: 9, child: island),
+      ],
+    );
+  }
+
+  Widget _islandCard() {
+    return Glass(
+      padding: const EdgeInsets.all(18),
+      glow: Neon.cyan,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.today_rounded, size: 18, color: Neon.cyan),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text("TODAY'S ISLAND", style: TextStyle(letterSpacing: 2, fontWeight: FontWeight.w700)),
+              ),
+              Text(
+                '#$daily',
+                style: const TextStyle(color: Colors.white38, fontFeatures: []),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          AspectRatio(aspectRatio: 1.05, child: CustomPaint(painter: _IslandPainter(dailyIsland, storm))),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final t in Terrain.values)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Look.terrainIcon(t), size: 14, color: Look.terrain(t)),
+                    const SizedBox(width: 4),
+                    Text(t.label, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Solo matches are played on this island. Come back tomorrow for a new one.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white38, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rejoinCard() {
+    final code = Prefs.islesRoom.value;
+    return Glass(
+      glow: Neon.violet,
+      padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_tethering_rounded, color: Neon.violet),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'You have an online table waiting  '),
+                  TextSpan(
+                    text: code,
+                    style: const TextStyle(letterSpacing: 3, fontWeight: FontWeight.w800, color: Neon.violet),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          TextButton.icon(
+            key: const Key('rejoin'),
+            onPressed: () => _online(OnlineGo.rejoin, code),
+            icon: const Icon(Icons.replay_rounded),
+            label: const Text('Back to it'),
+          ),
+          IconButton(
+            tooltip: 'Forget it',
+            onPressed: () => setState(() => Prefs.islesRoom.value = ''),
+            icon: const Icon(Icons.close_rounded, color: Colors.white38),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _continueCard(bool wide) {
+    final s = saved!;
+    final g = savedGame!;
+    var lead = 0;
+    for (var p = 1; p < g.playerCount; p++) {
+      if (g.points(p) > g.points(lead)) lead = p;
+    }
+    final status = g.phase == Phase.setup ? 'Placing first buildings' : 'Round ${g.round}';
+    return Glass(
+      glow: Neon.amber,
+      padding: const EdgeInsets.all(18),
+      child: Flex(
+        direction: wide ? Axis.horizontal : Axis.vertical,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: wide ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Neon.amber.withValues(alpha: 0.15),
+                  border: Border.all(color: Neon.amber.withValues(alpha: 0.6)),
+                ),
+                child: const Icon(Icons.hourglass_top_rounded, color: Neon.amber),
+              ),
+              const SizedBox(width: 14),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'MATCH IN PROGRESS',
+                      style: TextStyle(letterSpacing: 2, fontSize: 12, color: Neon.amber),
+                    ),
+                    Text(status, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(width: wide ? 32 : 0, height: wide ? 0 : 16),
+          _ExpandIf(
+            wide,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var p = 0; p < g.playerCount; p++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Icon(s.seats[p] == Seat.bot ? Icons.smart_toy : Icons.person, size: 16, color: Look.player(p)),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 110,
+                          child: Text(
+                            g.players[p].name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: p == lead ? FontWeight.w800 : FontWeight.w500),
+                          ),
+                        ),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              minHeight: 8,
+                              value: (g.points(p) / Rules.targetPoints).clamp(0.0, 1.0),
+                              color: Look.player(p),
+                              backgroundColor: Colors.white10,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            '${g.points(p)}/${Rules.targetPoints}',
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(color: Colors.white60, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(width: wide ? 28 : 0, height: wide ? 0 : 16),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              GlowButton(
+                key: const Key('continueMatch'),
+                label: 'Continue',
+                icon: Icons.play_arrow_rounded,
+                colors: const [Color(0xFFFF9F1C), Neon.amber],
+                onTap: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('endSaved'),
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF6B6B)),
+                onPressed: _endSaved,
+                icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                label: const Text('End match'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modes(bool wide) {
+    final cards = [
+      _ModeCard(
+        key: const Key('modeFriends'),
+        icon: Icons.vpn_key_rounded,
+        glow: Neon.amber,
+        tag: 'ONLINE',
+        title: 'Friends room',
+        text: 'Make a private room and share the code, or join a friend\'s room with theirs.',
+        extra: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 14),
+            GlowButton(
+              key: const Key('createRoom'),
+              label: 'Create a room',
+              icon: Icons.add_home_work_rounded,
+              colors: const [Color(0xFFFF9F1C), Neon.amber],
+              onTap: () => _online(OnlineGo.create),
+            ),
+            const SizedBox(height: 12),
+            const Row(
+              children: [
+                Expanded(child: Divider(color: Colors.white12)),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text('OR JOIN', style: TextStyle(fontSize: 11, letterSpacing: 2, color: Colors.white38)),
+                ),
+                Expanded(child: Divider(color: Colors.white12)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('landingCode'),
+              controller: roomCode,
+              textCapitalization: TextCapitalization.characters,
+              maxLength: 7,
+              onSubmitted: (_) => _joinRoom(),
+              style: const TextStyle(letterSpacing: 4, fontWeight: FontWeight.w800),
+              decoration: InputDecoration(
+                isDense: true,
+                counterText: '',
+                hintText: 'ROOM CODE',
+                filled: true,
+                fillColor: Colors.black26,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                suffixIcon: IconButton(
+                  key: const Key('joinRoom'),
+                  tooltip: 'Join',
+                  onPressed: _joinRoom,
+                  icon: const Icon(Icons.arrow_forward_rounded, color: Neon.amber),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      _ModeCard(
+        key: const Key('modePass'),
+        icon: Icons.groups_rounded,
+        glow: Neon.violet,
+        tag: 'ONE DEVICE',
+        title: 'Pass & play',
+        text: '3 or 4 seats around one screen. Mix people and bots, pick any island number.',
+        action: 'Set the table',
+        onTap: _passAndPlaySheet,
+      ),
+    ];
+    if (!wide) {
+      return Column(
+        children: [for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: 14), child: c)],
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < cards.length; i++) ...[if (i > 0) const SizedBox(width: 16), Expanded(child: cards[i])],
+        ],
+      ),
+    );
+  }
+
+  Widget _features(bool wide) {
+    final items = [
+      _Feature(
+        icon: Icons.castle_rounded,
+        color: Neon.cyan,
+        title: 'Build to ${Rules.targetPoints}',
+        text:
+            'Tunnels link your corners. Bunkers score ${Rules.bunkerPoints}, Strongholds score ${Rules.strongholdPoints} and produce double.',
+      ),
+      _Feature(
+        icon: Icons.flood_rounded,
+        color: Look.event(EventKind.flood),
+        title: 'Floods & Volcanoes',
+        text:
+            'A disaster every ${Rules.eventEvery} rounds, warned one round early. Each one makes some resources boom and others crash.',
+      ),
+      _Feature(
+        icon: Icons.dangerous_rounded,
+        color: Look.event(EventKind.apocalypse),
+        title: 'The Apocalypse',
+        text: 'Grows likelier with every disaster. When it hits, every Stronghold drops to a Bunker.',
+      ),
+      _Feature(
+        icon: Icons.casino_rounded,
+        color: Neon.amber,
+        title: 'Roll a 7: the totem',
+        text:
+            'Move the totem anywhere and steal ${Rules.totemSteal} from a rival there. The next disaster hits its tile too.',
+      ),
+      _Feature(
+        icon: Icons.anchor_rounded,
+        color: Look.resource(Resource.fish),
+        title: 'Harbours & trade',
+        text:
+            'Bank at ${Rules.bankRate}:1, harbours at ${Rules.harbourRate}:1 or ${Rules.specialHarbourRate}:1, or deal with rivals.',
+      ),
+      _Feature(
+        icon: Icons.explore_rounded,
+        color: Look.resource(Resource.wood),
+        title: 'Expeditions',
+        text: 'Each Stronghold sends one Expedition a turn to a tile next to it and brings back loot.',
+      ),
+    ];
+    final columns = wide ? 3 : 1;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = (box.maxWidth - 14 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 14,
+          runSpacing: 14,
+          children: [for (final f in items) SizedBox(width: w, child: f)],
+        );
+      },
+    );
+  }
+
+  Widget _footer() {
+    return Column(
+      children: [
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final r in Resource.values)
+              Chip(
+                avatar: Icon(Look.resourceIcon(r), size: 16, color: Look.resource(r)),
+                label: Text(r.label),
+                backgroundColor: Colors.white.withValues(alpha: 0.05),
+                side: BorderSide(color: Look.resource(r).withValues(alpha: 0.35)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        TextButton.icon(
+          onPressed: () => showRulesSheet(context),
+          icon: const Icon(Icons.menu_book_rounded),
+          label: const Text('Read the full rules'),
+        ),
+        const SizedBox(height: 4),
+        const Text('Stormbound Isles · early build', style: TextStyle(color: Colors.white24, fontSize: 12)),
+      ],
+    );
+  }
+}
+
+/// [Expanded] in a row, as it is in a column.
+class _ExpandIf extends StatelessWidget {
+  const _ExpandIf(this.expand, {required this.child});
+
+  final bool expand;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => expand ? Expanded(child: child) : child;
+}
+
+// ---- Pieces --------------------------------------------------------------------------------
+
+class _ModeCard extends StatefulWidget {
+  const _ModeCard({
+    super.key,
+    required this.icon,
+    required this.glow,
+    required this.tag,
+    required this.title,
+    required this.text,
+    this.action,
+    this.onTap,
+    this.extra,
+  });
+
+  final IconData icon;
+  final Color glow;
+  final String tag, title, text;
+  final String? action;
+  final VoidCallback? onTap;
+  final Widget? extra;
+
+  @override
+  State<_ModeCard> createState() => _ModeCardState();
+}
+
+class _ModeCardState extends State<_ModeCard> {
+  bool hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.glow;
+    return MouseRegion(
+      onEnter: (_) => setState(() => hover = true),
+      onExit: (_) => setState(() => hover = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, hover ? -6 : 0, 0),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              g.withValues(alpha: hover ? 0.22 : 0.12),
+              Colors.black.withValues(alpha: 0.4),
+            ],
+          ),
+          border: Border.all(
+            color: g.withValues(alpha: hover ? 0.8 : 0.3),
+            width: hover ? 1.5 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: g.withValues(alpha: hover ? 0.35 : 0.1),
+              blurRadius: hover ? 36 : 24,
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: widget.onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          color: g.withValues(alpha: 0.16),
+                          boxShadow: [BoxShadow(color: g.withValues(alpha: 0.3), blurRadius: 16)],
+                        ),
+                        child: Icon(widget.icon, color: g, size: 28),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: g.withValues(alpha: 0.5)),
+                        ),
+                        child: Text(
+                          widget.tag,
+                          style: TextStyle(fontSize: 10, letterSpacing: 2, color: g, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text(widget.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text(widget.text, style: const TextStyle(color: Colors.white60, height: 1.45)),
+                  ?widget.extra,
+                  if (widget.action != null) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Text(
+                          widget.action!,
+                          style: TextStyle(color: g, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(width: 6),
+                        AnimatedSlide(
+                          offset: Offset(hover ? 0.3 : 0, 0),
+                          duration: const Duration(milliseconds: 200),
+                          child: Icon(Icons.arrow_forward_rounded, size: 18, color: g),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Feature extends StatelessWidget {
+  const _Feature({required this.icon, required this.color, required this.title, required this.text});
+
+  final IconData icon;
+  final Color color;
+  final String title, text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Glass(
+      glow: color,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            color: color,
+            size: 30,
+            shadows: [Shadow(color: color, blurRadius: 16)],
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 4),
+                Text(text, style: const TextStyle(color: Colors.white60, height: 1.4, fontSize: 13)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+
+  final String value, label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            color: Neon.cyan,
+            shadows: [Shadow(color: Neon.cyan, blurRadius: 14)],
+          ),
+        ),
+        Text(label.toUpperCase(), style: const TextStyle(fontSize: 10, letterSpacing: 1.5, color: Colors.white54)),
+      ],
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.icon, required this.text, required this.color, required this.onTap});
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.10),
+      shape: StadiumBorder(side: BorderSide(color: color.withValues(alpha: 0.45))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Text(
+                  text,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge({required this.animation});
+
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        color: Colors.black38,
+        border: Border.all(color: Neon.edge),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: animation,
+            builder: (context, _) {
+              final pulse = 0.5 + 0.5 * math.sin(animation.value * math.pi * 2 * 7);
+              return Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF4ADE80),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF4ADE80).withValues(alpha: pulse),
+                      blurRadius: 4 + 8 * pulse,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+          const Flexible(
+            child: Text(
+              'ONLINE MULTIPLAYER IS LIVE',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PulseLogo extends StatelessWidget {
+  const _PulseLogo({required this.animation});
+
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        final glow = 0.5 + 0.5 * math.sin(animation.value * math.pi * 2 * 3);
+        return Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: const LinearGradient(colors: [Neon.teal, Neon.violet]),
+            boxShadow: [
+              BoxShadow(
+                color: Neon.cyan.withValues(alpha: 0.25 + 0.35 * glow),
+                blurRadius: 10 + 14 * glow,
+              ),
+            ],
+          ),
+          child: const Icon(Icons.tsunami, color: Colors.white, size: 28),
+        );
+      },
+    );
+  }
+}
+
+/// The real island for a seed, drawn as glowing hexes, with a storm ring sweeping over it.
+class _IslandPainter extends CustomPainter {
+  _IslandPainter(this.game, this.t) : super(repaint: t);
+
+  final Game game;
+  final Animation<double> t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = t.value;
+    final a = v * math.pi * 2;
+    final hexes = game.tiles.keys.toList();
+    var radius = 0;
+    for (final h in hexes) {
+      radius = math.max(radius, math.max(h.q.abs(), math.max(h.r.abs(), (h.q + h.r).abs())));
+    }
+    final span = radius * 2 + 1.6;
+    final unit = math.min(size.width / (span * math.sqrt(3)), size.height / (span * 1.5 + 0.5));
+    final center = size.center(Offset(0, 3 * math.sin(a * 2)));
+
+    Offset at(Hex h) => center + Offset(unit * math.sqrt(3) * (h.q + h.r / 2), unit * 1.5 * h.r);
+    Path hexPath(Offset c, double r) {
+      final p = Path();
+      for (var i = 0; i < 6; i++) {
+        final ang = math.pi / 180 * (60 * i - 90);
+        final pt = c + Offset(r * math.cos(ang), r * math.sin(ang));
+        i == 0 ? p.moveTo(pt.dx, pt.dy) : p.lineTo(pt.dx, pt.dy);
+      }
+      return p..close();
+    }
+
+    // Sea halo.
+    final halo = unit * (radius + 1.4) * 1.75;
+    canvas.drawCircle(
+      center,
+      halo,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Neon.cyan.withValues(alpha: 0.18), Look.sea.withValues(alpha: 0.25), Colors.transparent],
+          stops: const [0.4, 0.75, 1],
+        ).createShader(Rect.fromCircle(center: center, radius: halo)),
+    );
+
+    // Which tile the storm strikes this beat.
+    final beat = (v * 6).floor();
+    final struck = hexes[(beat * 7 + 3) % hexes.length];
+    final strikePhase = (v * 6) - beat;
+
+    for (final h in hexes) {
+      final tile = game.tiles[h]!;
+      final c = at(h);
+      final col = Look.terrain(tile.terrain);
+      final path = hexPath(c, unit * 0.94);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color.lerp(col, Colors.white, 0.15)!, Color.lerp(col, Colors.black, 0.35)!],
+          ).createShader(Rect.fromCircle(center: c, radius: unit)),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = Colors.white.withValues(alpha: 0.25),
+      );
+      if (h == struck && strikePhase < 0.35) {
+        final f = 1 - strikePhase / 0.35;
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.55 * f)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        );
+      }
+      final n = tile.number;
+      if (n != null) {
+        final hot = n == 6 || n == 8;
+        canvas.drawCircle(c, unit * 0.36, Paint()..color = const Color(0xFFF5EBD6));
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '$n',
+            style: TextStyle(
+              fontSize: unit * 0.38,
+              fontWeight: FontWeight.w800,
+              color: hot ? const Color(0xFFD32F2F) : const Color(0xFF1B2A33),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+      }
+    }
+
+    // Storm sweep: a rotating arc of light around the island.
+    final ring = Rect.fromCircle(center: center, radius: unit * (radius + 1) * 1.62);
+    canvas.drawArc(
+      ring,
+      a * 2,
+      1.4,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          startAngle: a * 2,
+          endAngle: a * 2 + 1.4,
+          colors: [Colors.transparent, Neon.cyan, Neon.violet],
+          transform: GradientRotation(0),
+        ).createShader(ring),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_IslandPainter old) => old.game != game;
 }

@@ -17,11 +17,7 @@ void _endGame(_Ctx c, {required bool collapsed}) {
         for (final p in s.players)
           if (p.loyalty != Loyalty.salvager) p.id,
       ];
-      winners = _best(eligible, [
-        (id) => s.players[id].honor,
-        (id) => scores[id]!.total,
-        (id) => buildingCount(s, id),
-      ]);
+      winners = _best(eligible, [(id) => s.players[id].honor, (id) => scores[id]!.total, (id) => buildingCount(s, id)]);
       reason = 'honor';
     }
   } else {

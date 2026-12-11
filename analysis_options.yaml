@@ -1,5 +1,9 @@
 include: package:lints/recommended.yaml
 
+# Everyone formats at 120 columns, so `dart format .` never rewraps the other person's files.
+formatter:
+  page_width: 120
+
 analyzer:
   language:
     strict-casts: true

@@ -62,15 +62,15 @@ bool canClaimOutpost(GameState s, int player, Hex h) {
 
 /// Legal targets for an ordinary BuildOutpost order.
 List<Hex> outpostSites(GameState s, int player) => [
-      for (final t in s.tiles.values)
-        if (canClaimOutpost(s, player, t.hex)) t.hex,
-    ];
+  for (final t in s.tiles.values)
+    if (canClaimOutpost(s, player, t.hex)) t.hex,
+];
 
 /// How many of [give] [player] pays the Market for one resource.
 int marketRateFor(GameState s, int player, Resource give) =>
     give == Resource.coal && s.players[player].faction == Faction.deepminers
-        ? Rules.deepminersCoalRate
-        : Rules.marketRate;
+    ? Rules.deepminersCoalRate
+    : Rules.marketRate;
 
 ResourceBag outpostCostFor(GameState s, int player, Hex h) {
   final t = s.tiles[h];
@@ -88,10 +88,7 @@ bool abilityAvailable(GameState s, int player) => s.players[player].abilityEra !
 /// is over, only those some faction in play profits from or fears; otherwise all seven.
 Set<DisasterType> disastersInPlay(GameState s) {
   if (!s.config.relevantDisasters || s.players.any((p) => p.faction == null)) return DisasterType.values.toSet();
-  return {
-    for (final p in s.players) ...p.faction!.thrives,
-    for (final p in s.players) p.faction!.fears,
-  };
+  return {for (final p in s.players) ...p.faction!.thrives, for (final p in s.players) p.faction!.fears};
 }
 
 /// Whether the island needs [type]. The Sea Wall always counts: level 2 stops the Tide Rise.
@@ -142,9 +139,9 @@ bool isTradeBlocked(GameState s, int player) {
 
 /// The next disaster cards the Observatory reveals (round -> card).
 Map<int, DisasterCard> upcomingCards(GameState s) => {
-      for (var r = s.round + 1; r <= s.round + Rules.observatoryForecastRounds; r++)
-        if (s.schedule[r] != null) r: s.schedule[r]!,
-    };
+  for (var r = s.round + 1; r <= s.round + Rules.observatoryForecastRounds; r++)
+    if (s.schedule[r] != null) r: s.schedule[r]!,
+};
 
 /// What [player] will produce this round if nothing changes.
 ResourceBag productionFor(GameState s, int player) {
@@ -187,8 +184,7 @@ ResourceBag productionFor(GameState s, int player) {
 
 // ---- Scoring ------------------------------------------------------------------
 
-int buildingLegacy(GameState s, int player) =>
-    ownedTiles(s, player).fold(0, (sum, t) => sum + Rules.legacy[t.level]);
+int buildingLegacy(GameState s, int player) => ownedTiles(s, player).fold(0, (sum, t) => sum + Rules.legacy[t.level]);
 
 /// Legacy without end-of-game bonuses (used for tile races and live scoreboards).
 int currentLegacy(GameState s, int player) =>
@@ -235,12 +231,12 @@ bool objectiveMet(GameState s, int player) {
 }
 
 ScoreBreakdown scoreFor(GameState s, int player) => ScoreBreakdown(
-      buildings: buildingLegacy(s, player),
-      observatory: s.observatoryOwner == player ? Rules.observatoryLegacy : 0,
-      honorLegacy: s.players[player].honor ~/ Rules.honorPerLegacy,
-      factionGoal: factionGoalMet(s, player) ? Rules.factionGoalLegacy : 0,
-      objective: objectiveMet(s, player) ? Rules.objectiveLegacy : 0,
-    );
+  buildings: buildingLegacy(s, player),
+  observatory: s.observatoryOwner == player ? Rules.observatoryLegacy : 0,
+  honorLegacy: s.players[player].honor ~/ Rules.honorPerLegacy,
+  factionGoal: factionGoalMet(s, player) ? Rules.factionGoalLegacy : 0,
+  objective: objectiveMet(s, player) ? Rules.objectiveLegacy : 0,
+);
 
 Map<int, ScoreBreakdown> computeScores(GameState s) => {for (final p in s.players) p.id: scoreFor(s, p.id)};
 
@@ -274,7 +270,9 @@ Map<int, int> crumbledPledges(GameState s) {
 List<Evidence> publicEvidence(GameState s, int player) {
   final p = s.players[player];
   if (p.exposed) return const [Evidence('Exposed as the Salvager.', 100)];
-  if (p.cleared) return const [Evidence('Proven loyal: a vote passed against them and they were not the Salvager.', -100)];
+  if (p.cleared) {
+    return const [Evidence('Proven loyal: a vote passed against them and they were not the Salvager.', -100)];
+  }
   final out = <Evidence>[];
   for (final proj in s.projects.values) {
     final amount = proj.pledgedBy[player] ?? 0;
@@ -283,7 +281,10 @@ List<Evidence> publicEvidence(GameState s, int player) {
     }
   }
   int pledged(int id) => s.projects.values.fold(0, (sum, proj) => sum + (proj.pledgedBy[id] ?? 0));
-  final others = [for (final o in s.players) if (o.id != player) pledged(o.id)];
+  final others = [
+    for (final o in s.players)
+      if (o.id != player) pledged(o.id),
+  ];
   final mine = pledged(player);
   final average = others.isEmpty ? 0.0 : others.reduce((a, b) => a + b) / others.length;
   if (average >= 4) {

@@ -130,5 +130,7 @@ class MatchRunner {
     );
   }
 
-  Map<String, Object?> get _meta => {'bots': [for (final b in bots) b.kind]};
+  Map<String, Object?> get _meta => {
+    'bots': [for (final b in bots) b.kind],
+  };
 }

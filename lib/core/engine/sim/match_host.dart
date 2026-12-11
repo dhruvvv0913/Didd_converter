@@ -12,9 +12,9 @@ import '../view/player_view.dart';
 /// [nextAutomatic] for the next bot move (or [EndPhase]) and [apply]s it, pacing as it likes.
 class MatchHost {
   MatchHost(GameConfig config, List<Bot?> bots)
-      : state = Engine.newGame(config),
-        _bots = List.of(bots),
-        assert(bots.length == config.playerCount);
+    : state = Engine.newGame(config),
+      _bots = List.of(bots),
+      assert(bots.length == config.playerCount);
 
   GameState state;
   final List<Bot?> _bots;
@@ -30,7 +30,10 @@ class MatchHost {
 
   int get playerCount => state.playerCount;
   bool isHuman(int seat) => _bots[seat] == null;
-  List<int> get humans => [for (var i = 0; i < _bots.length; i++) if (_bots[i] == null) i];
+  List<int> get humans => [
+    for (var i = 0; i < _bots.length; i++)
+      if (_bots[i] == null) i,
+  ];
   Bot? botAt(int seat) => _bots[seat];
 
   /// Hand [seat] to a bot (a player left) or back to a human (null).

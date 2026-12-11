@@ -1,47 +1,27 @@
 import 'package:flutter/material.dart';
 
-import '../data/datasources/net_session.dart';
-import '../presentation/ui/game_screen.dart';
-import '../presentation/ui/online_screen.dart';
 import '../isles_ui/online_play.dart';
 import '../isles_ui/start_screen.dart';
-import 'dev_launch.dart';
-import 'prefs.dart';
 
 class StormboundApp extends StatelessWidget {
-  const StormboundApp({super.key, this.launch, this.isles, this.joinCode, this.roomCode, this.name});
+  const StormboundApp({super.key, this.isles, this.roomCode});
 
-  final DevLaunch? launch;
   final IslesLaunch? isles;
-  final String? joinCode;
 
   /// A new-game online room from an invite link (`?room=CODE`).
   final String? roomCode;
-  final String? name;
 
   @override
   Widget build(BuildContext context) {
-    final launch = this.launch;
-    final saved = SavedSeat.tryParse(Prefs.onlineSeat.value);
-    final resume = joinCode != null && saved != null && saved.fresh && saved.code == joinCode!.trim().toUpperCase()
-        ? saved
-        : null;
     return MaterialApp(
       title: 'Stormbound Isles',
       debugShowCheckedModeBanner: false,
       theme: stormboundTheme(),
       home: isles != null
           ? isles!.screen()
-          : launch != null
-          ? _Launched(launch: launch)
           : roomCode != null
-          ? _WithHome(child: OnlinePlayScreen(joinCode: roomCode))
-          : joinCode != null
-          ? OnlineScreen(
-              joinCode: joinCode,
-              resume: resume,
-              name: name ?? Prefs.name.value.trim(),
-              autoJoin: name != null || Prefs.name.value.trim().isNotEmpty,
+          ? _WithHome(
+              child: OnlinePlayScreen(go: OnlineGo.join, code: roomCode),
             )
           : const IslesHomeScreen(),
     );
@@ -68,28 +48,6 @@ class _WithHomeState extends State<_WithHome> {
 
   @override
   Widget build(BuildContext context) => const IslesHomeScreen();
-}
-
-class _Launched extends StatefulWidget {
-  const _Launched({required this.launch});
-
-  final DevLaunch launch;
-
-  @override
-  State<_Launched> createState() => _LaunchedState();
-}
-
-class _LaunchedState extends State<_Launched> {
-  late final controller = widget.launch.controller();
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => GameScreen(session: controller);
 }
 
 /// The app's dark medieval look: bronze on stone, ember for what is urgent, Cinzel for titles.

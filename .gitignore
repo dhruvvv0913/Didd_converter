@@ -35,3 +35,6 @@ tools/art/out/
 research_notes/
 reports/
 __pycache__/
+
+# Vercel deploy settings (local)
+.vercel

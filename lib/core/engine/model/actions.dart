@@ -27,29 +27,29 @@ sealed class GameAction {
       'quarantine' => Quarantine(p(), jsonInt(j['target'])),
       'proclaim' => Proclaim(p()),
       'proposeTrade' => ProposeTrade(
-          p(),
-          to: jsonInt(j['to']),
-          give: bag('give'),
-          get: bag('get'),
-          giveCures: jsonIntOr(j['giveCures'], 0),
-          getCures: jsonIntOr(j['getCures'], 0),
-          smuggle: j['smuggle'] as bool? ?? false,
-          forecast: j['forecast'] as bool? ?? false,
-        ),
+        p(),
+        to: jsonInt(j['to']),
+        give: bag('give'),
+        get: bag('get'),
+        giveCures: jsonIntOr(j['giveCures'], 0),
+        getCures: jsonIntOr(j['getCures'], 0),
+        smuggle: j['smuggle'] as bool? ?? false,
+        forecast: j['forecast'] as bool? ?? false,
+      ),
       'acceptTrade' => AcceptTrade(p(), jsonInt(j['offer'])),
       'cancelTrade' => CancelTrade(p(), jsonInt(j['offer'])),
       'marketTrade' => MarketTrade(
-          p(),
-          give: Resource.values.byName(j['give'] as String),
-          get: Resource.values.byName(j['get'] as String),
-        ),
+        p(),
+        give: Resource.values.byName(j['give'] as String),
+        get: Resource.values.byName(j['get'] as String),
+      ),
       'sellObsidian' => SellObsidian(p(), bag('get')),
       'accuse' => Accuse(p(), jsonInt(j['target'])),
       'vote' => CastVote(p(), yes: j['yes'] as bool),
       'ready' => Ready(p()),
       'submitAct' => SubmitAct(p(), [
-          for (final o in j['orders'] as List<dynamic>) ActOrder.fromJson((o as Map).cast<String, dynamic>()),
-        ]),
+        for (final o in j['orders'] as List<dynamic>) ActOrder.fromJson((o as Map).cast<String, dynamic>()),
+      ]),
       final t => throw FormatException('Unknown action type: $t'),
     };
   }
@@ -174,16 +174,16 @@ class ProposeTrade extends PlayerAction {
   String get type => 'proposeTrade';
   @override
   Map<String, Object?> toJson() => {
-        'type': type,
-        'player': player,
-        'to': to,
-        'give': give.toJson(),
-        'get': get.toJson(),
-        if (giveCures != 0) 'giveCures': giveCures,
-        if (getCures != 0) 'getCures': getCures,
-        if (smuggle) 'smuggle': true,
-        if (forecast) 'forecast': true,
-      };
+    'type': type,
+    'player': player,
+    'to': to,
+    'give': give.toJson(),
+    'get': get.toJson(),
+    if (giveCures != 0) 'giveCures': giveCures,
+    if (getCures != 0) 'getCures': getCures,
+    if (smuggle) 'smuggle': true,
+    if (forecast) 'forecast': true,
+  };
 }
 
 class AcceptTrade extends PlayerAction {
@@ -263,10 +263,10 @@ class SubmitAct extends PlayerAction {
   String get type => 'submitAct';
   @override
   Map<String, Object?> toJson() => {
-        'type': type,
-        'player': player,
-        'orders': [for (final o in orders) o.toJson()],
-      };
+    'type': type,
+    'player': player,
+    'orders': [for (final o in orders) o.toJson()],
+  };
 }
 
 sealed class ActOrder {

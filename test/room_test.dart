@@ -393,7 +393,10 @@ void main() {
     final sent = <String>[];
     var closed = false;
     final conn = Connection(lobby, sent.add, close: () => closed = true);
-    List<String> errors() => [for (final t in sent) if ((jsonDecode(t) as Map)['type'] == 'error') (jsonDecode(t) as Map)['message'] as String];
+    List<String> errors() => [
+      for (final t in sent)
+        if ((jsonDecode(t) as Map)['type'] == 'error') (jsonDecode(t) as Map)['message'] as String,
+    ];
 
     conn.onText('x' * (Connection.maxMessageLength + 1));
     expect(errors().last, contains('too long'));
@@ -423,7 +426,10 @@ void main() {
     expect(sent.single, contains('Reload'));
     expect(lobby.rooms, isEmpty);
     final ok = <String>[];
-    Connection(lobby, ok.add).onText(jsonEncode({'type': 'create', 'name': 'A', 'players': 3, 'protocol': Protocol.version}));
+    Connection(
+      lobby,
+      ok.add,
+    ).onText(jsonEncode({'type': 'create', 'name': 'A', 'players': 3, 'protocol': Protocol.version}));
     expect((jsonDecode(ok.first) as Map)['type'], 'joined');
   });
 
@@ -521,9 +527,9 @@ void main() {
     room.chat(ma, '  hello all  ');
     room.chat(ma, 'psst B', to: 1);
     List<String> texts(FakeLink l) => [
-          for (final m in l.messages)
-            if (m['type'] == 'chat') (m['line'] as Map)['text'] as String,
-        ];
+      for (final m in l.messages)
+        if (m['type'] == 'chat') (m['line'] as Map)['text'] as String,
+    ];
     expect(texts(a), ['hello all', 'psst B']);
     expect(texts(b), ['hello all', 'psst B']);
     expect(texts(c), ['hello all']);

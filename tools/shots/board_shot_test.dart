@@ -222,18 +222,19 @@ void main() {
       tester,
       'online_home',
       const Size(1600, 1000),
-      OnlinePlayScreen(service: device('me')),
+      OnlinePlayScreen(go: OnlineGo.create, service: device('me')),
       then: settle,
     );
     await shootWidget(
       tester,
       'online_room',
       const Size(1600, 1000),
-      OnlinePlayScreen(service: device('host')),
+      OnlinePlayScreen(go: OnlineGo.create, service: device('host')),
       then: () async {
         await settle();
-        await tester.enterText(find.byType(TextField).first, 'Asha');
-        await tester.tap(find.byKey(const Key('createRoom')));
+        await tester.enterText(find.byKey(const Key('nameField')), 'Asha');
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('nameGo')));
         await settle();
         final code = tester.widget<SelectableText>(find.byKey(const Key('roomCode'))).data!;
         await tester.runAsync(() async => device('ben').joinRoom(code, 'Ben'));

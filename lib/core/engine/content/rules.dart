@@ -8,6 +8,7 @@ abstract final class Rules {
   // ---- Players, rounds, eras -------------------------------------------
   static const int minPlayers = 3;
   static const int maxPlayers = 5;
+
   /// Match length ([GameConfig.rounds]). 12 is the designed game; 16 and 20 are being
   /// play-tested (December 2026, GDD 11).
   static const int defaultRounds = 12;
@@ -48,11 +49,11 @@ abstract final class Rules {
   static bool omenInCalmByDefault(int players) => players != 3;
 
   static int salvagerChancePercent(int players) => switch (players) {
-        3 => 50,
-        4 => 70,
-        5 => 85,
-        _ => throw ArgumentError.value(players, 'players'),
-      };
+    3 => 50,
+    4 => 70,
+    5 => 85,
+    _ => throw ArgumentError.value(players, 'players'),
+  };
 
   // ---- Economy ------------------------------------------------------------
   static const int storageLimit = 12;
@@ -61,16 +62,15 @@ abstract final class Rules {
   static const int obsidianSellValue = 2;
   static const int maxOpenOffersPerPlayer = 5;
 
-  static ResourceBag startingResources() =>
-      ResourceBag.of(timber: 2, stone: 2, grain: 2, fish: 1, coal: 1);
+  static ResourceBag startingResources() => ResourceBag.of(timber: 2, stone: 2, grain: 2, fish: 1, coal: 1);
 
   static ResourceBag factionBonus(Faction f) => switch (f) {
-        Faction.deepminers => ResourceBag.of(coal: 2),
-        Faction.healers => ResourceBag.of(grain: 1, fish: 1),
-        Faction.mariners => ResourceBag.of(fish: 2),
-        Faction.stormcallers => ResourceBag.of(timber: 1, stone: 1),
-        Faction.ashborn => ResourceBag.of(timber: 2),
-      };
+    Faction.deepminers => ResourceBag.of(coal: 2),
+    Faction.healers => ResourceBag.of(grain: 1, fish: 1),
+    Faction.mariners => ResourceBag.of(fish: 2),
+    Faction.stormcallers => ResourceBag.of(timber: 1, stone: 1),
+    Faction.ashborn => ResourceBag.of(timber: 2),
+  };
 
   static int factionStartingCures(Faction f) => f == Faction.healers ? 1 : 0;
 
@@ -87,13 +87,12 @@ abstract final class Rules {
   static ResourceBag citadelCost() => ResourceBag.of(stone: 2, coal: 2, obsidian: 1);
 
   /// Cost to upgrade a building currently at [fromLevel] (1 or 2).
-  static ResourceBag upgradeCost(int fromLevel) =>
-      fromLevel == 1 ? settlementCost() : citadelCost();
+  static ResourceBag upgradeCost(int fromLevel) => fromLevel == 1 ? settlementCost() : citadelCost();
 
   static ResourceBag improvementCost(Improvement i) => switch (i) {
-        Improvement.warehouse => ResourceBag.of(timber: 2, stone: 1),
-        Improvement.weatherTower => ResourceBag.of(timber: 1, stone: 2, coal: 1),
-      };
+    Improvement.warehouse => ResourceBag.of(timber: 2, stone: 1),
+    Improvement.weatherTower => ResourceBag.of(timber: 1, stone: 2, coal: 1),
+  };
 
   static ResourceBag observatoryCost() => ResourceBag.of(stone: 2, coal: 2, timber: 1);
   static const int observatoryMinLevel = 2;
@@ -105,15 +104,9 @@ abstract final class Rules {
   static ResourceBag projectCost(ProjectType p, int currentLevel) {
     final costs = switch (p) {
       ProjectType.seaWall => [ResourceBag.of(stone: 3, timber: 1), ResourceBag.of(stone: 4, coal: 2)],
-      ProjectType.lavaChannels => [
-          ResourceBag.of(stone: 2, coal: 2),
-          ResourceBag.of(stone: 3, coal: 2, obsidian: 1),
-        ],
+      ProjectType.lavaChannels => [ResourceBag.of(stone: 2, coal: 2), ResourceBag.of(stone: 3, coal: 2, obsidian: 1)],
       ProjectType.stormShelters => [ResourceBag.of(timber: 3, stone: 1), ResourceBag.of(timber: 3, stone: 3)],
-      ProjectType.firebreaks => [
-          ResourceBag.of(timber: 2, stone: 2),
-          ResourceBag.of(stone: 2, coal: 2, grain: 2),
-        ],
+      ProjectType.firebreaks => [ResourceBag.of(timber: 2, stone: 2), ResourceBag.of(stone: 2, coal: 2, grain: 2)],
       ProjectType.hospital => [ResourceBag.of(grain: 2, fish: 2), ResourceBag.of(grain: 3, fish: 3)],
       ProjectType.granary => [ResourceBag.of(timber: 2, grain: 2), ResourceBag.of(stone: 2, grain: 4)],
       ProjectType.deepFoundations => [ResourceBag.of(stone: 3, coal: 1), ResourceBag.of(stone: 3, coal: 3)],
@@ -134,8 +127,7 @@ abstract final class Rules {
   static const int wronglyAccusedBonus = 3;
   static const int failedAccusationPenalty = 1;
 
-  static int honorValue(ResourceBag b) =>
-      b.basicTotal * honorPerBasic + b[Resource.obsidian] * honorPerObsidian;
+  static int honorValue(ResourceBag b) => b.basicTotal * honorPerBasic + b[Resource.obsidian] * honorPerObsidian;
 
   // ---- Factions -------------------------------------------------------------
   static ResourceBag brewCost() => ResourceBag.of(grain: 1, fish: 1);
@@ -186,30 +178,30 @@ abstract final class Rules {
   static const int startMinDistance = 2;
 
   static Map<Terrain, int> islandMix(int players) => switch (players) {
-        3 => {
-            Terrain.volcano: 1,
-            Terrain.forest: 4,
-            Terrain.fields: 4,
-            Terrain.hills: 4,
-            Terrain.mountains: 3,
-            Terrain.beach: 3,
-          },
-        4 => {
-            Terrain.volcano: 1,
-            Terrain.forest: 5,
-            Terrain.fields: 5,
-            Terrain.hills: 5,
-            Terrain.mountains: 4,
-            Terrain.beach: 5,
-          },
-        5 => {
-            Terrain.volcano: 1,
-            Terrain.forest: 7,
-            Terrain.fields: 6,
-            Terrain.hills: 6,
-            Terrain.mountains: 5,
-            Terrain.beach: 6,
-          },
-        _ => throw ArgumentError.value(players, 'players'),
-      };
+    3 => {
+      Terrain.volcano: 1,
+      Terrain.forest: 4,
+      Terrain.fields: 4,
+      Terrain.hills: 4,
+      Terrain.mountains: 3,
+      Terrain.beach: 3,
+    },
+    4 => {
+      Terrain.volcano: 1,
+      Terrain.forest: 5,
+      Terrain.fields: 5,
+      Terrain.hills: 5,
+      Terrain.mountains: 4,
+      Terrain.beach: 5,
+    },
+    5 => {
+      Terrain.volcano: 1,
+      Terrain.forest: 7,
+      Terrain.fields: 6,
+      Terrain.hills: 6,
+      Terrain.mountains: 5,
+      Terrain.beach: 6,
+    },
+    _ => throw ArgumentError.value(players, 'players'),
+  };
 }

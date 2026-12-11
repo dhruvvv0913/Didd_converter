@@ -10,10 +10,10 @@ class Replay {
   Replay(this.config, this.actions, {this.meta = const {}});
 
   factory Replay.fromJson(Map<String, dynamic> j) => Replay(
-        GameConfig.fromJson((j['config'] as Map).cast<String, dynamic>()),
-        [for (final a in j['actions'] as List<dynamic>) GameAction.fromJson((a as Map).cast<String, dynamic>())],
-        meta: (j['meta'] as Map?)?.cast<String, Object?>() ?? const {},
-      );
+    GameConfig.fromJson((j['config'] as Map).cast<String, dynamic>()),
+    [for (final a in j['actions'] as List<dynamic>) GameAction.fromJson((a as Map).cast<String, dynamic>())],
+    meta: (j['meta'] as Map?)?.cast<String, Object?>() ?? const {},
+  );
 
   factory Replay.decode(String source) => Replay.fromJson(jsonDecode(source) as Map<String, dynamic>);
 
@@ -35,11 +35,11 @@ class Replay {
   }
 
   Map<String, Object?> toJson() => {
-        'format': 'stormbound-replay/1',
-        'config': config.toJson(),
-        if (meta.isNotEmpty) 'meta': meta,
-        'actions': [for (final a in actions) a.toJson()],
-      };
+    'format': 'stormbound-replay/1',
+    'config': config.toJson(),
+    if (meta.isNotEmpty) 'meta': meta,
+    'actions': [for (final a in actions) a.toJson()],
+  };
 
   String encode() => jsonEncode(toJson());
 }

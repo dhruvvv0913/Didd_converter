@@ -13,7 +13,10 @@ void main() {
     expect(GameConfig(seed: 1, playerNames: ['a', 'b', 'c'], rounds: 16).collapseLimit, 15);
     expect(GameConfig(seed: 1, playerNames: ['a', 'b', 'c', 'd', 'e'], rounds: 20).collapseLimit, 10);
 
-    final old = GameConfig.fromJson({'seed': 1, 'players': ['a', 'b', 'c']});
+    final old = GameConfig.fromJson({
+      'seed': 1,
+      'players': ['a', 'b', 'c'],
+    });
     expect([old.rounds, old.collapseLimit, old.omenInCalm, old.relevantDisasters], [12, 15, true, false]);
     final back = GameConfig.fromJson(GameConfig(seed: 2, playerNames: ['a', 'b', 'c'], rounds: 20).toJson());
     expect([back.rounds, back.collapseLimit, back.omenInCalm, back.relevantDisasters], [20, 15, false, true]);
@@ -25,7 +28,10 @@ void main() {
     expect(eras(16), '0001111111222222');
     expect(eras(20), '00011111111122222222');
     for (final rounds in Rules.roundOptions) {
-      final ends = [for (var r = 1; r <= rounds; r++) if (Rules.isEraEnd(r, rounds)) r];
+      final ends = [
+        for (var r = 1; r <= rounds; r++)
+          if (Rules.isEraEnd(r, rounds)) r,
+      ];
       expect(ends, [3, Rules.tideStart(rounds) - 1, rounds]);
     }
   });

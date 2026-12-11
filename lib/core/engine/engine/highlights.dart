@@ -53,12 +53,14 @@ List<Highlight> matchHighlights(GameState s) {
   if (byRound.isNotEmpty) {
     final worst = byRound.entries.reduce((a, b) => b.value > a.value ? b : a);
     final card = s.schedule[worst.key];
-    out.add(Highlight(
-      'Darkest hour',
-      card == null
-          ? 'Round ${worst.key}: Collapse rose by ${worst.value}.'
-          : 'Round ${worst.key}, the ${card.type.label} (severity ${card.severity}): Collapse rose by ${worst.value}.',
-    ));
+    out.add(
+      Highlight(
+        'Darkest hour',
+        card == null
+            ? 'Round ${worst.key}: Collapse rose by ${worst.value}.'
+            : 'Round ${worst.key}, the ${card.type.label} (severity ${card.severity}): Collapse rose by ${worst.value}.',
+      ),
+    );
   } else if (!(s.result?.collapsed ?? false)) {
     out.add(const Highlight('Untouched', 'No disaster ever added Collapse. The defenses held all game.'));
   }
@@ -66,11 +68,13 @@ List<Highlight> matchHighlights(GameState s) {
   int pledged(Player p) => s.projects.values.fold(0, (sum, pr) => sum + (pr.pledgedBy[p.id] ?? 0));
   final defenders = top(pledged);
   if (defenders.isNotEmpty) {
-    out.add(Highlight(
-      'Island defender',
-      "${names(defenders)} pledged the most to shared defenses: ${pledged(s.players[defenders.first])} Honor's worth.",
-      players: defenders,
-    ));
+    out.add(
+      Highlight(
+        'Island defender',
+        "${names(defenders)} pledged the most to shared defenses: ${pledged(s.players[defenders.first])} Honor's worth.",
+        players: defenders,
+      ),
+    );
   }
 
   final traders = top((p) => p.tradesCompleted);
@@ -81,21 +85,25 @@ List<Highlight> matchHighlights(GameState s) {
 
   final honorable = top((p) => p.honorEarned);
   if (honorable.isNotEmpty) {
-    out.add(Highlight(
-      'Most honorable',
-      '${names(honorable)} earned ${s.players[honorable.first].honorEarned} Honor.',
-      players: honorable,
-    ));
+    out.add(
+      Highlight(
+        'Most honorable',
+        '${names(honorable)} earned ${s.players[honorable.first].honorEarned} Honor.',
+        players: honorable,
+      ),
+    );
   }
 
   final unlucky = top((p) => p.buildingsLost);
   if (unlucky.isNotEmpty) {
     final n = s.players[unlucky.first].buildingsLost;
-    out.add(Highlight(
-      'Hardest hit',
-      '${names(unlucky)} lost $n building${n == 1 ? '' : 's'} to disasters.',
-      players: unlucky,
-    ));
+    out.add(
+      Highlight(
+        'Hardest hit',
+        '${names(unlucky)} lost $n building${n == 1 ? '' : 's'} to disasters.',
+        players: unlucky,
+      ),
+    );
   }
   return out;
 }

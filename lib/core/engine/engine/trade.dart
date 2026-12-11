@@ -41,8 +41,7 @@ String? _validateGust(GameState s, Gust a) {
   if (p.faction != Faction.stormcallers) return 'Only the Stormcallers can call a Gust.';
   if (!abilityAvailable(s, a.player)) return 'You already used your ability this era.';
   final cur = s.current;
-  if (cur == null ||
-      !{DisasterType.flood, DisasterType.wildfire, DisasterType.earthquake}.contains(cur.card.type)) {
+  if (cur == null || !{DisasterType.flood, DisasterType.wildfire, DisasterType.earthquake}.contains(cur.card.type)) {
     return 'Gust only works on a Flood, Wildfire or Earthquake.';
   }
   if (!cur.targets.contains(a.from)) return 'That tile is not on the target list.';
@@ -88,8 +87,10 @@ void _proclaim(_Ctx c, int player) {
   for (final p in s.players) {
     p.knownForecastRounds.addAll(upcoming.keys);
   }
-  c.log('proclaim',
-      'Verified forecast from ${c.name(player)}\'s Observatory: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.');
+  c.log(
+    'proclaim',
+    'Verified forecast from ${c.name(player)}\'s Observatory: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.',
+  );
 }
 
 // ---- Trading ----------------------------------------------------------------------
@@ -199,9 +200,11 @@ void _accept(_Ctx c, int offerId) {
   if (o.forecast) {
     final upcoming = upcomingCards(s);
     to.knownForecastRounds.addAll(upcoming.keys);
-    c.log('forecast',
-        'Forecast bought from the Observatory: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.',
-        to: {o.to});
+    c.log(
+      'forecast',
+      'Forecast bought from the Observatory: ${upcoming.entries.map((e) => 'round ${e.key}: ${e.value}').join('; ')}.',
+      to: {o.to},
+    );
   }
   if (o.smuggle) from.abilityEra = s.era;
   for (final p in [from, to]) {

@@ -104,10 +104,9 @@ abstract final class Look {
   };
 }
 
-/// A resource's rendered picture, or its plain icon until the art has loaded.
 /// The stormy title art, dimmed, behind a screen's own content.
-class StormBackdrop extends StatelessWidget {
-  const StormBackdrop({super.key, required this.child, this.dim = 0.62});
+class ArtBackdrop extends StatelessWidget {
+  const ArtBackdrop({super.key, required this.child, this.dim = 0.62});
   final Widget child;
   final double dim;
 
