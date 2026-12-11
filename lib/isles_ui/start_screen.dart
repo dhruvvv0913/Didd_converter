@@ -110,12 +110,12 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> {
                 padding: const EdgeInsets.all(24),
                 shrinkWrap: true,
                 children: [
-                  const Icon(Icons.tsunami, size: 64, color: Colors.tealAccent),
+                  const Icon(Icons.tsunami, size: 64, color: Look.bronze),
                   const SizedBox(height: 8),
                   const Text(
                     'Stormbound Isles',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+                    style: TextStyle(fontFamily: 'Cinzel', fontSize: 34, fontWeight: FontWeight.w800, color: Look.parchment),
                   ),
                   const Text(
                     'Build, trade and outlast the disasters.',
@@ -136,7 +136,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> {
                     key: const Key('playOnline'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 18),
-                      backgroundColor: Colors.teal.shade600,
+                      backgroundColor: Look.bronze,
                     ),
                     onPressed: () => _open(const OnlinePlayScreen()),
                     icon: const Icon(Icons.public),

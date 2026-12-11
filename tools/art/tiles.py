@@ -77,7 +77,8 @@ def M():
     _M['water'] = A.water_material('lagoon', rough=0.03, wave_scale=18, bump=0.12, clear=True,
                                    absorb=(0.22, 0.62, 0.58), density=7.0, scatter=(0.25, 0.5, 0.45))
     _M['flood'] = A.water_material('floodwater', rough=0.03, wave_scale=12, bump=0.1, clear=True,
-                                  absorb=(0.45, 0.36, 0.22), density=18.0, scatter=(0.3, 0.24, 0.15))
+                                  absorb=(0.6, 0.5, 0.33), density=7.0, scatter=(0.5, 0.4, 0.25))
+    _M['scum'] = _scum()
     _M['fire'] = A.emissive('fire', (1.0, 0.42, 0.08), 14.0)
     _M['window'] = A.emissive('window', (1.0, 0.55, 0.18), 5.0)
     _M['ember'] = A.emissive('ember', (1.0, 0.3, 0.04), 9.0)
@@ -98,6 +99,26 @@ def _foliage(name, dark, light):
     c = nd.ramp([(0.35, dark), (0.95, light)], mixf)
     A.finish(nd, c.outputs['Color'], 0.75, n.outputs['Fac'], 0.6, 0.01,
              extra={'Subsurface Weight': 0.1, 'Subsurface Radius': (0.02, 0.03, 0.01)})
+    return m
+
+
+def _scum():
+    """Foam and silt drifting in streaks on floodwater (transparent between the streaks)."""
+    m, nd = A.new_material('scum')
+    tc = nd.new('ShaderNodeTexCoord')
+    mp = nd.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (1.0, 3.5, 1.0)
+    mp.inputs['Rotation'].default_value[2] = math.radians(25)
+    nd.link(tc.outputs['Object'], mp.inputs['Vector'])
+    n = nd.new('ShaderNodeTexNoise', Scale=5.0, Detail=9.0, Roughness=0.62, Distortion=2.5)
+    nd.link(mp.outputs['Vector'], n.inputs['Vector'])
+    fine = nd.new('ShaderNodeTexNoise', Scale=60.0, Detail=4.0)
+    nd.link(tc.outputs['Object'], fine.inputs['Vector'])
+    streak = nd.ramp([(0.52, (0, 0, 0)), (0.66, (1, 1, 1))], n.outputs['Fac'])
+    alpha = nd.math('MULTIPLY', streak.outputs['Color'], fine.outputs['Fac'], clamp=True)
+    col = nd.ramp([(0.3, (0.16, 0.13, 0.09)), (0.8, (0.42, 0.38, 0.3))], fine.outputs['Fac'])
+    bsdf = A.finish(nd, col.outputs['Color'], 0.6)
+    nd.link(nd.math('MULTIPLY', alpha, 1.6, clamp=True), bsdf.inputs['Alpha'])
     return m
 
 
@@ -607,6 +628,8 @@ def _flood(t):
     # a slab of muddy water filling the tile up to just above its rim
     water = hex_slab('flood', 0.99, 0.1, m['flood'])
     t.put(water, 0, 0, 0.032)
+    scum = hex_slab('scum', 0.985, 0.001, m['scum'])
+    t.put(scum, 0, 0, 0.0335)
     for i in range(10):
         deb = A.box('debris', (0.03, 0.006, 0.004), mat=m['wood'])
         t.put(deb, t.rng.uniform(-0.5, 0.5), t.rng.uniform(-0.5, 0.4), 0.035, rot=t.rng.uniform(0, 3))

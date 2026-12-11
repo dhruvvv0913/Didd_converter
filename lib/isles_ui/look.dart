@@ -1,5 +1,6 @@
 /// Colours, icons and small shared widgets for the new game's screens.
-/// Placeholder art until the artist's pictures arrive: only shapes, colours and icons.
+/// The palette is the board art's: storm-dark water and stone, bronze for what can be used,
+/// ember for warnings, and the four player colours of the pieces.
 library;
 
 import 'package:flutter/material.dart';
@@ -7,11 +8,22 @@ import 'package:flutter/material.dart';
 import '../isles/isles.dart';
 
 abstract final class Look {
-  static const sea = Color(0xFF0B3D61);
-  static const deepSea = Color(0xFF06202F);
-  static const panel = Color(0xFF102A3A);
+  static const sea = Color(0xFF0E161B);
+  static const deepSea = Color(0xFF04070A);
+  static const panel = Color(0xFF17130F);
 
-  static const players = [Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFFFFB300), Color(0xFF8E24AA)];
+  /// Worked bronze: borders, highlights, what can be used.
+  static const bronze = Color(0xFFC8963E);
+  static const bronzeDark = Color(0xFF5A4424);
+
+  /// Pale parchment for text that should stand out.
+  static const parchment = Color(0xFFEDE3CB);
+
+  /// Embers: the likeliest rolls, warnings.
+  static const ember = Color(0xFFFF9A3C);
+
+  /// Red, blue, gold and ivory: the pieces' colours (see tools/art/isle_art.py).
+  static const players = [Color(0xFFD8372B), Color(0xFF2F7FE0), Color(0xFFE3A21A), Color(0xFFE9E1CF)];
   static Color player(int p) => players[p % players.length];
 
   static Color terrain(Terrain t) => switch (t) {
@@ -122,7 +134,7 @@ class BagChips extends StatelessWidget {
                     '${rates![r]}:1',
                     style: TextStyle(
                       fontSize: size * 0.6,
-                      color: rates![r]! < Rules.bankRate ? Colors.tealAccent : Colors.white38,
+                      color: rates![r]! < Rules.bankRate ? Look.bronze : Colors.white38,
                     ),
                   ),
               ],

@@ -4,26 +4,51 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../isles/isles.dart';
+import 'art.dart';
+import 'board_fx.dart';
 import 'look.dart';
 
 const _sqrt3 = 1.7320508075688772;
 
 /// Where hexes, corners and sides sit on screen.
+///
+/// Flat, the island is seen from straight above. [angled], it is seen from the rendered
+/// art's camera: looking north and down at 55 degrees, so the board's depth is squashed and
+/// heights rise up the screen. Every point given here is on the ground.
 class BoardLayout {
-  BoardLayout(Size size)
-    : unit = math.min(size.width / (5 * _sqrt3 + 2.4), size.height / 10.4),
-      center = size.center(Offset.zero);
+  BoardLayout(Size size, {this.angled = false})
+    : unit = angled
+          ? math.min(size.width / 10.2, size.height / 8.3)
+          : math.min(size.width / (5 * _sqrt3 + 2.4), size.height / 10.4),
+      center = size.center(Offset.zero) {
+    if (angled) center = center.translate(0, -unit * 0.1);
+  }
+
+  final bool angled;
 
   /// The distance from a hex's centre to its corners.
   final double unit;
-  final Offset center;
+  Offset center;
 
-  Offset hex(Hex h) => center + Offset(unit * _sqrt3 * (h.q + h.r / 2), unit * 1.5 * h.r);
+  /// How much the board's depth (north to south) is squashed on screen.
+  double get squash => angled ? IslesArt.squash : 1;
+
+  /// A point on the ground [x], [y] world units from the centre (y grows southward).
+  Offset ground(double x, double y) => center + Offset(unit * x, unit * y * squash);
+
+  /// How far up the screen something [z] world units tall reaches.
+  Offset lift(double z) => Offset(0, angled ? -unit * z * IslesArt.rise : 0);
+
+  Offset hex(Hex h) => ground(_sqrt3 * (h.q + h.r / 2), 1.5 * h.r);
   Offset corner(Vertex v) => (hex(v.a) + hex(v.b) + hex(v.c)) / 3;
   Offset side(Edge e) => (hex(e.a) + hex(e.b)) / 2;
   List<Offset> outline(Hex h) => [for (final v in h.corners) corner(v)];
+
+  /// A point on [h]'s ground, offset from its centre in world units (y southward).
+  Offset onHex(Hex h, double dx, double dy) => hex(h) + Offset(unit * dx, unit * dy * squash);
 }
 
 /// What can be tapped right now, and the label to show on each tappable tile.
@@ -36,7 +61,7 @@ class BoardTargets {
   final Map<Hex, String> tiles;
 }
 
-class IslesBoard extends StatelessWidget {
+class IslesBoard extends StatefulWidget {
   const IslesBoard({
     super.key,
     required this.game,
@@ -57,15 +82,84 @@ class IslesBoard extends StatelessWidget {
   final ValueChanged<Hex>? onTile;
 
   @override
+  State<IslesBoard> createState() => _IslesBoardState();
+}
+
+class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateMixin {
+  final _art = IslesArt.instance;
+
+  /// Seconds since the board appeared: drives the animations over it.
+  final _clock = ValueNotifier<double>(0);
+  late final Ticker _ticker = createTicker((elapsed) {
+    _clock.value = elapsed.inMicroseconds / 1e6;
+    _fx.removeWhere((f) => f.done(_clock.value));
+  });
+  final List<Fx> _fx = [];
+  /// The state last shown, taken when it is shown (the game is changed in place).
+  late BoardSnapshot _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = BoardSnapshot.of(widget.game);
+    _art.addListener(_artChanged);
+    _artChanged();
+  }
+
+  /// The animations run only over the rendered board (never in tests, which do not load it).
+  void _artChanged() {
+    if (_art.ready && !_ticker.isActive) _ticker.start();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(IslesBoard old) {
+    super.didUpdateWidget(old);
+    if (old.version != widget.version || !identical(old.game, widget.game)) {
+      if (_art.ready && identical(old.game, widget.game)) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
+      _seen = BoardSnapshot.of(widget.game);
+    }
+  }
+
+  @override
+  void dispose() {
+    _art.removeListener(_artChanged);
+    _ticker.dispose();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ready = _art.ready;
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
-        final layout = BoardLayout(size);
+        final layout = BoardLayout(size, angled: ready);
+        final g = widget.game;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => _tap(layout, d.localPosition),
-          child: CustomPaint(size: size, painter: _BoardPainter(game, version, targets, layout)),
+          child: Stack(
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(
+                  size: size,
+                  painter: ready
+                      ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art)
+                      : _BoardPainter(g, widget.version, widget.targets, layout),
+                ),
+              ),
+              if (ready)
+                IgnorePointer(
+                  child: CustomPaint(
+                    size: size,
+                    painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -85,9 +179,10 @@ class IslesBoard extends StatelessWidget {
       return best;
     }
 
-    if (nearest(targets.corners, l.corner, l.unit * 0.5) case final v?) return onCorner?.call(v);
-    if (nearest(targets.sides, l.side, l.unit * 0.45) case final e?) return onSide?.call(e);
-    if (nearest(targets.tiles.keys, l.hex, l.unit * 0.9) case final h?) return onTile?.call(h);
+    final targets = widget.targets;
+    if (nearest(targets.corners, l.corner, l.unit * 0.5) case final v?) return widget.onCorner?.call(v);
+    if (nearest(targets.sides, l.side, l.unit * 0.45) case final e?) return widget.onSide?.call(e);
+    if (nearest(targets.tiles.keys, l.hex, l.unit * 0.9) case final h?) return widget.onTile?.call(h);
   }
 }
 
@@ -422,7 +517,7 @@ class _BoardPainter extends CustomPainter {
         fontSize: size,
         color: colour,
         fontWeight: weight,
-        fontFamily: family,
+        fontFamily: family ?? 'Roboto',
         package: package,
         height: 1,
       ),
@@ -449,4 +544,343 @@ class _BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BoardPainter old) => old.version != version || old.targets != targets || old.l.unit != l.unit;
+}
+
+/// The island in its rendered art, seen from the art's camera: the sea, the tiles in their
+/// current state, then everything standing on them, painted from the back (north) forwards.
+class _ArtBoardPainter extends _BoardPainter {
+  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art);
+
+  final IslesArt art;
+
+  static final _smooth = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..isAntiAlias = true;
+
+  /// Where a tile's number plaque lies: south of its middle, clear of the tile's landmark.
+  static const _plaqueAt = 0.3;
+  static const _plaqueScale = 0.82;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    _seaArt(canvas, size);
+    final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
+    for (final t in tiles) {
+      _tileArt(canvas, t);
+    }
+    _warning(canvas);
+    for (final h in g.harbours) {
+      _harbourBadge(canvas, h);
+    }
+    for (final t in tiles) {
+      _plaque(canvas, t);
+    }
+    // Pieces, nearest the camera last.
+    final pieces = <(double, VoidCallback)>[
+      for (final MapEntry(key: e, value: p) in g.tunnels.entries)
+        (l.side(e).dy, () => _tunnelArt(canvas, e, p)),
+      for (final MapEntry(key: v, value: b) in g.buildings.entries)
+        (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
+      if (g.totem case final h?) (l.onHex(h, -0.42, -0.28).dy, () => _totemArt(canvas, h)),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (final (_, draw) in pieces) {
+      draw();
+    }
+    _targets(canvas);
+  }
+
+  /// Draws sprite [name] with its anchor on [at], [scale] times its natural board size.
+  bool _sprite(Canvas c, String name, Offset at, {double scale = 1, Paint? paint}) {
+    final s = art.sprites[name];
+    if (s == null) return false;
+    final k = u / s.ppu * scale;
+    final w = s.image.width.toDouble(), h = s.image.height.toDouble();
+    c.drawImageRect(
+      s.image,
+      Rect.fromLTWH(0, 0, w, h),
+      Rect.fromLTWH(at.dx - s.ax * k, at.dy - s.ay * k, w * k, h * k),
+      paint ?? _smooth,
+    );
+    return true;
+  }
+
+  void _seaArt(Canvas c, Size size) {
+    const deep = Color(0xFF03070A);
+    c.drawRect(Offset.zero & size, Paint()..color = deep);
+    final s = art.sprites['sea'];
+    if (s == null) return;
+    final k = u / s.ppu;
+    final rect = Rect.fromLTWH(l.center.dx - s.ax * k, l.center.dy - s.ay * k, s.image.width * k, s.image.height * k);
+    _sprite(c, 'sea', l.center);
+    // melt the picture's edges into the deep water around it
+    c.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          radius: 0.62,
+          colors: [deep.withValues(alpha: 0), deep.withValues(alpha: 0), deep],
+          stops: const [0, 0.72, 1],
+        ).createShader(rect),
+    );
+  }
+
+  /// Which picture of a tile to show: flooded or under ash while its disaster is fresh.
+  String _tileSprite(Tile t) {
+    final key = IslesArt.terrainKey(t.terrain);
+    final e = t.activeEffect(g.round);
+    if (e == null) return '${key}_normal';
+    final fresh = g.round - e.start < 2 || t.multiplier(g.round) == 0;
+    if (!fresh) return '${key}_normal';
+    return switch (e.cause) {
+      EventKind.flood => '${key}_flood',
+      EventKind.volcano => '${key}_ash',
+      EventKind.apocalypse => '${key}_normal',
+    };
+  }
+
+  void _tileArt(Canvas c, Tile t) {
+    _sprite(c, _tileSprite(t), l.hex(t.hex));
+    // A disaster's pattern on the ground: shadowed while it makes nothing, gilded while double.
+    final effect = t.activeEffect(g.round);
+    if (effect == null || t.terrain.resource == null) return;
+    final shape = _path(l.outline(t.hex));
+    final m = t.multiplier(g.round);
+    if (m == 0) {
+      c.drawPath(shape, Paint()..color = const Color(0xFF05040A).withValues(alpha: 0.3));
+    } else if (m == 2) {
+      final centre = l.hex(t.hex);
+      final inner = _path([for (final p in l.outline(t.hex)) centre + (p - centre) * 0.93]);
+      c
+        ..drawPath(
+          inner,
+          Paint()
+            ..color = const Color(0xFFFFC84A).withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.07
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
+        )
+        ..drawPath(
+          inner,
+          Paint()
+            ..color = const Color(0xFFFFE08A)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.02,
+        );
+    }
+  }
+
+  /// The tile's number plaque, its number carved on it, the odds notched under it, and any
+  /// disaster pattern beneath.
+  void _plaque(Canvas c, Tile t) {
+    final at = l.onHex(t.hex, 0, _plaqueAt);
+    if (t.number case final n?) {
+      final hot = n == 6 || n == 8;
+      _sprite(c, hot ? 'plaque_hot' : 'plaque', at, scale: _plaqueScale);
+      final top = at + l.lift(0.04 * _plaqueScale);
+      final ink = hot ? const Color(0xFFFFB35C) : const Color(0xFFEDE3CB);
+      // the number lies on the plaque, so it is squashed like the ground
+      c
+        ..save()
+        ..translate(top.dx, top.dy)
+        ..scale(1, l.squash);
+      final tp = _carved('$n', u * 0.24, ink, glow: hot);
+      tp.paint(c, Offset(-tp.width / 2, -tp.height * 0.62));
+      // odds as tally notches: one per way to roll the number
+      final notches = Rules.pips(n);
+      final notch = Paint()
+        ..color = ink.withValues(alpha: 0.85)
+        ..strokeWidth = u * 0.016
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < notches; i++) {
+        final x = (i - (notches - 1) / 2) * u * 0.045;
+        c.drawLine(Offset(x, u * 0.115), Offset(x, u * 0.165), notch);
+      }
+      c.restore();
+    }
+    final effect = t.activeEffect(g.round);
+    if (effect != null && t.terrain.resource != null) {
+      final m = t.multiplier(g.round);
+      if (m == 0) _badge(c, at + Offset(u * 0.36, -u * 0.12), '×0', Colors.white, const Color(0xE6120E14));
+      if (m == 2) _badge(c, at + Offset(u * 0.36, -u * 0.12), '×2', Colors.black, const Color(0xFFFFC84A));
+      _strip(c, at + Offset(0, u * 0.34), effect);
+    }
+  }
+
+  TextPainter _carved(String text, double size, Color ink, {bool glow = false}) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontFamily: 'Cinzel',
+        fontSize: size,
+        height: 1,
+        fontWeight: FontWeight.w700,
+        color: ink,
+        shadows: [
+          Shadow(color: Colors.black.withValues(alpha: 0.9), offset: Offset(0, size * 0.05), blurRadius: size * 0.06),
+          if (glow) Shadow(color: const Color(0xFFFF7A1A).withValues(alpha: 0.8), blurRadius: size * 0.35),
+        ],
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  void _harbourBadge(Canvas c, Harbour h) {
+    final rel = art.badges[h.side];
+    final Offset at;
+    if (rel != null) {
+      at = l.center + rel * u;
+    } else {
+      final land = h.land(g.tiles);
+      final sea = h.side.a == land ? h.side.b : h.side.a;
+      at = l.side(h.side) + (l.hex(sea) - l.side(h.side)) * 0.55 + l.lift(-0.1);
+    }
+    final r = u * 0.2;
+    c
+      ..drawCircle(at + Offset(0, r * 0.12), r * 1.08, Paint()..color = Colors.black.withValues(alpha: 0.5))
+      ..drawCircle(
+        at,
+        r,
+        Paint()
+          ..shader = const RadialGradient(
+            colors: [Color(0xFF2A241D), Color(0xFF14110D)],
+          ).createShader(Rect.fromCircle(center: at, radius: r)),
+      )
+      ..drawCircle(
+        at,
+        r,
+        Paint()
+          ..color = const Color(0xFF9C7A45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.03,
+      );
+    if (h.resource case final res?) {
+      _icon(c, Look.resourceIcon(res), at - Offset(0, r * 0.28), r * 0.95, Look.resource(res));
+      _text(c, '2:1', at + Offset(0, r * 0.5), r * 0.5, const Color(0xFFEDE3CB));
+    } else {
+      _text(c, '3:1', at, r * 0.72, const Color(0xFFEDE3CB));
+    }
+  }
+
+  void _tunnelArt(Canvas c, Edge e, int owner) {
+    final ends = e.ends;
+    // the side's direction on the ground, in the art's frame (y north): 30, 90 or 150 degrees
+    final a = _world(ends[0]), b = _world(ends[1]);
+    var deg = math.atan2(-(b.dy - a.dy), b.dx - a.dx) * 180 / math.pi;
+    deg = (deg % 180 + 180) % 180;
+    final turn = [30, 90, 150].reduce((x, y) => (deg - x).abs() <= (deg - y).abs() ? x : y);
+    final colour = IslesArt.colours[owner % IslesArt.colours.length];
+    if (!_sprite(c, 'tunnel${turn}_$colour', l.side(e))) _tunnel(c, e, Look.player(owner));
+  }
+
+  /// A corner's position in world units from the board's centre (y southward).
+  Offset _world(Vertex v) {
+    Offset h(Hex x) => Offset(_sqrt3 * (x.q + x.r / 2), 1.5 * x.r);
+    return (h(v.a) + h(v.b) + h(v.c)) / 3;
+  }
+
+  void _buildingArt(Canvas c, Vertex v, Building b) {
+    final colour = IslesArt.colours[b.owner % IslesArt.colours.length];
+    final name = '${b.stronghold ? 'stronghold' : 'bunker'}${b.home ? '_home' : ''}_$colour';
+    if (!_sprite(c, name, l.corner(v))) _building(c, l.corner(v), b);
+  }
+
+  void _totemArt(Canvas c, Hex h) {
+    final at = l.onHex(h, -0.42, -0.28);
+    // a cold spirit-light pooled under the idol: the storm will find this tile
+    final glow = Rect.fromCenter(center: at, width: u * 0.7, height: u * 0.7 * l.squash);
+    c.drawOval(
+      glow,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [const Color(0xFF4DFFD2).withValues(alpha: 0.45), const Color(0xFF4DFFD2).withValues(alpha: 0)],
+        ).createShader(glow),
+    );
+    if (!_sprite(c, 'totem', at)) _totem(c);
+  }
+
+  @override
+  void _warning(Canvas c) {
+    final next = g.next;
+    if (next == null || next.kind == EventKind.apocalypse) return;
+    final colour = Look.event(next.kind);
+    for (final h in g.nextTiles) {
+      final centre = l.hex(h);
+      final inner = _path([for (final p in l.outline(h)) centre + (p - centre) * 0.9]);
+      c
+        ..drawPath(inner, Paint()..color = colour.withValues(alpha: 0.1))
+        ..drawPath(
+          inner,
+          Paint()
+            ..color = colour.withValues(alpha: 0.8)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.06
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.04),
+        )
+        ..drawPath(
+          inner,
+          Paint()
+            ..color = colour
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.018,
+        );
+    }
+    if (next.crater case final crater?) {
+      final at = l.onHex(crater, 0.45, -0.45);
+      c.drawCircle(at, u * 0.2, Paint()..color = Colors.black87);
+      _icon(c, Icons.volcano, at, u * 0.3, colour);
+    }
+  }
+
+  @override
+  void _targets(Canvas c) {
+    const light = Color(0xFFFFE7B0);
+    final glow = Paint()
+      ..color = light.withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.06
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.04);
+    final ring = Paint()
+      ..color = light
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.025;
+    for (final v in targets.corners) {
+      final r = Rect.fromCenter(center: l.corner(v), width: u * 0.36, height: u * 0.36 * l.squash);
+      c
+        ..drawOval(r, Paint()..color = light.withValues(alpha: 0.22))
+        ..drawOval(r, glow)
+        ..drawOval(r, ring);
+    }
+    for (final e in targets.sides) {
+      final ends = e.ends;
+      final a = l.corner(ends[0]), b = l.corner(ends[1]);
+      final from = a + (b - a) * 0.22, to = b + (a - b) * 0.22;
+      c
+        ..drawLine(
+          from,
+          to,
+          Paint()
+            ..color = light.withValues(alpha: 0.5)
+            ..strokeWidth = u * 0.12
+            ..strokeCap = StrokeCap.round
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.04),
+        )
+        ..drawLine(
+          from,
+          to,
+          Paint()
+            ..color = light
+            ..strokeWidth = u * 0.035
+            ..strokeCap = StrokeCap.round,
+        );
+    }
+    for (final MapEntry(key: h, value: label) in targets.tiles.entries) {
+      final centre = l.hex(h);
+      final inner = _path([for (final p in l.outline(h)) centre + (p - centre) * 0.92]);
+      c
+        ..drawPath(inner, glow)
+        ..drawPath(inner, ring);
+      _badge(c, l.onHex(h, 0, -0.2), label, Colors.black, light);
+    }
+  }
 }

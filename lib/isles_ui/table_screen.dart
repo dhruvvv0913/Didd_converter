@@ -10,6 +10,7 @@ import '../core/prefs.dart';
 import '../isles/isles.dart';
 import '../online/room_session.dart';
 import 'board.dart';
+import 'dice.dart';
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
@@ -269,7 +270,7 @@ class _TopBar extends StatelessWidget {
           ),
           Text(
             g.phase == Phase.setup ? 'Setting up' : 'Round ${g.round}',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontFamily: 'Cinzel', fontSize: 19, fontWeight: FontWeight.w700, color: Look.parchment),
           ),
           const SizedBox(width: 12),
           if (t.online != null && !g.isOver) _TurnTimer(t),
@@ -413,7 +414,12 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: Look.panel.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: Look.panel.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Look.bronze.withValues(alpha: 0.35)),
+        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, 6))],
+      ),
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [_TurnCard(t, s), const SizedBox(height: 10), _Players(t), const SizedBox(height: 10), _Log(t.game)],
@@ -441,10 +447,10 @@ class _TurnCard extends StatelessWidget {
           Expanded(
             child: Text(
               g.phase == Phase.setup ? '${g.players[actor].name} is placing' : '${g.players[g.current].name}\'s turn',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontFamily: 'Cinzel', fontSize: 18, fontWeight: FontWeight.w700, color: Look.parchment),
             ),
           ),
-          if (g.dice case (final a, final b)) _Dice(a, b),
+          if (g.dice case (final a, final b)) RollingDice(a, b, size: 30),
         ],
       ),
       const SizedBox(height: 8),
@@ -651,7 +657,7 @@ class _Hint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Text(text, style: const TextStyle(color: Colors.tealAccent)),
+    child: Text(text, style: const TextStyle(color: Look.bronze)),
   );
 }
 
@@ -670,41 +676,6 @@ class _OfferLine extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _Dice extends StatelessWidget {
-  const _Dice(this.a, this.b);
-  final int a, b;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget die(int n) => Container(
-      width: 30,
-      height: 30,
-      margin: const EdgeInsets.only(left: 4),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: const Color(0xFFF5ECD7), borderRadius: BorderRadius.circular(6)),
-      child: Text(
-        '$n',
-        style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w800, fontSize: 16),
-      ),
-    );
-    final sum = a + b;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        die(a),
-        die(b),
-        Padding(
-          padding: const EdgeInsets.only(left: 6),
-          child: Text(
-            '= $sum',
-            style: TextStyle(fontWeight: FontWeight.w700, color: sum == 7 ? Colors.white54 : null),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _BuildButton extends StatelessWidget {
@@ -752,7 +723,7 @@ class _ToolButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onTap != null;
     return Card(
-      color: selected ? Colors.teal.shade800 : Colors.white.withValues(alpha: on ? 0.07 : 0.03),
+      color: selected ? Look.bronzeDark : Colors.white.withValues(alpha: on ? 0.07 : 0.03),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,

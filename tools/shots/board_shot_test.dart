@@ -1,0 +1,158 @@
+// Renders the board with its art to PNG files, to look at it without running the app.
+//
+//   flutter test tools/shots/board_shot_test.dart
+//
+// Writes tools/art/out/shots/*.png (git-ignored). Not part of the test suite.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart' hide Action;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stormbound_client/isles/isles.dart';
+import 'package:stormbound_client/isles_ui/art.dart';
+import 'package:stormbound_client/isles_ui/board.dart';
+import 'package:stormbound_client/isles_ui/table.dart';
+import 'package:stormbound_client/isles_ui/table_screen.dart';
+
+Future<void> loadFont(String family, List<String> files) async {
+  final loader = FontLoader(family);
+  for (final f in files) {
+    loader.addFont(rootBundle.load(f));
+  }
+  await loader.load();
+}
+
+/// A game some way in: bots play [moves] moves from [seed].
+Game played(int seed, int moves) {
+  final g = Game(GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']));
+  for (var i = 0; i < moves && !g.isOver; i++) {
+    g.apply(Bot(g.actor).decide(g));
+  }
+  return g;
+}
+
+Future<void> shoot(WidgetTester tester, String name, Game g, Size size, {BoardTargets targets = BoardTargets.none}) =>
+    shootWidget(
+      tester,
+      name,
+      size,
+      ColoredBox(
+        color: Colors.black,
+        child: IslesBoard(game: g, version: 1, targets: targets),
+      ),
+    );
+
+Future<void> shootWidget(WidgetTester tester, String name, Size size, Widget child) async {
+  final key = GlobalKey();
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  await tester.pumpWidget(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(fontFamily: 'Roboto', brightness: Brightness.dark, useMaterial3: true),
+      home: RepaintBoundary(key: key, child: child),
+    ),
+  );
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.runAsync(() async {
+    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage();
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final out = File('tools/art/out/shots/$name.png');
+    out.parent.createSync(recursive: true);
+    out.writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
+/// Shoots the animation [after] seconds after [act] changes [g] on a board already showing it.
+Future<void> shootFx(WidgetTester tester, String name, Game g, Action act, List<double> after) async {
+  final key = GlobalKey();
+  tester.view.physicalSize = const Size(1400, 900);
+  tester.view.devicePixelRatio = 1;
+  Widget board(int version) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: RepaintBoundary(
+      key: key,
+      child: ColoredBox(color: Colors.black, child: IslesBoard(game: g, version: version)),
+    ),
+  );
+  await tester.pumpWidget(board(1));
+  await tester.pump(const Duration(milliseconds: 100));
+  g.apply(act);
+  await tester.pumpWidget(board(2));
+  var at = 0.0;
+  for (final t in after) {
+    await tester.pump(Duration(milliseconds: ((t - at) * 1000).round()));
+    at = t;
+    await tester.runAsync(() async {
+      final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('tools/art/out/shots/${name}_${(t * 1000).round()}.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
+  }
+}
+
+/// Plays bots from [seed] until [want] (shown the game after the move) likes the next move;
+/// returns the game before it and that move.
+(Game, Action) upTo(int seed, bool Function(Game after, Action a) want) {
+  final config = GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']);
+  final g = Game(config);
+  final done = <Action>[];
+  for (var i = 0; i < 2000; i++) {
+    final a = Bot(g.actor).decide(g);
+    if (i > 60 && want(Game.replay(config, [...done, a]), a)) return (g, a);
+    g.apply(a);
+    done.add(a);
+  }
+  throw StateError('never found');
+}
+
+void main() {
+  testWidgets('board shots', (tester) async {
+    await tester.runAsync(() async {
+      await loadFont('Roboto', ['assets/fonts/Roboto-Regular.ttf', 'assets/fonts/Roboto-Bold.ttf']);
+      await loadFont('Cinzel', ['assets/fonts/Cinzel-Bold.ttf']);
+      await loadFont('MaterialIcons', ['fonts/MaterialIcons-Regular.otf']);
+      await IslesArt.instance.load();
+    });
+    expect(IslesArt.instance.ready, isTrue);
+    final mid = played(5, 160);
+    await shoot(tester, 'midgame_1600', mid, const Size(1600, 1000));
+    await shoot(tester, 'midgame_phone', mid, const Size(420, 860));
+    final late = played(9, 420);
+    await shoot(tester, 'lategame_1600', late, const Size(1600, 1000));
+    final table = TableScreen(
+      config: GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']),
+      seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot],
+      autoplay: 160,
+      save: false,
+    );
+    await shootWidget(tester, 'table_1600', const Size(1600, 1000), table);
+    await shootWidget(tester, 'table_phone', const Size(420, 860), table);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+    // a harvest: a roll that pays at least 3 players
+    final (harvest, roll) = upTo(5, (after, a) {
+      if (a is! Roll) return false;
+      final s = after.dice!.$1 + after.dice!.$2;
+      return s != 7 && after.production(s).where((b) => !b.isEmpty).length >= 3;
+    });
+    await shootFx(tester, 'fx_harvest', harvest, roll, [0.5, 1.0]);
+    final (builder, build) = upTo(7, (g, a) => a is BuildBunker || a is BuildStronghold);
+    await shootFx(tester, 'fx_build', builder, build, [0.25]);
+    await tester.pumpWidget(const SizedBox());
+    final setup = played(2, 3);
+    await shoot(
+      tester,
+      'setup_targets',
+      setup,
+      const Size(1400, 900),
+      targets: BoardTargets(corners: {for (final v in setup.allVertices) if (setup.spotFree(v)) v}),
+    );
+  });
+}

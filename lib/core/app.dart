@@ -21,7 +21,14 @@ class StormboundApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF00695C), brightness: Brightness.dark);
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF8A6A3A), brightness: Brightness.dark).copyWith(
+      primary: const Color(0xFFC8963E),
+      onPrimary: const Color(0xFF1A130A),
+      secondary: const Color(0xFFFF9A3C),
+      surface: const Color(0xFF17130F),
+      surfaceContainerHighest: const Color(0xFF2A231B),
+    );
+    const display = TextStyle(fontFamily: 'Cinzel', fontWeight: FontWeight.w700, letterSpacing: 0.5);
     final launch = this.launch;
     final saved = SavedSeat.tryParse(Prefs.onlineSeat.value);
     final resume = joinCode != null && saved != null && saved.fresh && saved.code == joinCode!.trim().toUpperCase()
@@ -34,8 +41,20 @@ class StormboundApp extends StatelessWidget {
         fontFamily: 'Roboto',
         colorScheme: scheme,
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF0A1A24),
-        cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 4)),
+        scaffoldBackgroundColor: const Color(0xFF070A0C),
+        cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 4), color: Color(0xFF1E1913)),
+        textTheme: const TextTheme(
+          displaySmall: display,
+          headlineLarge: display,
+          headlineMedium: display,
+          headlineSmall: display,
+          titleLarge: display,
+        ),
+        dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF1B1611)),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFF2A231B),
+          contentTextStyle: TextStyle(color: Color(0xFFEDE3CB), fontFamily: 'Roboto'),
+        ),
       ),
       home: isles != null
           ? isles!.screen()
