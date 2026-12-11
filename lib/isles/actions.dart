@@ -20,6 +20,7 @@ sealed class Action {
       'placeBunker' => PlaceBunker(p, v()),
       'placeTunnel' => PlaceTunnel(p, e()),
       'roll' => Roll(p),
+      'placeTotem' => PlaceTotem(p, Hex.fromJson(j['tile'] as List<dynamic>), from: (j['from'] as num?)?.toInt()),
       'expedition' => Expedition(p, v(), Hex.fromJson(j['tile'] as List<dynamic>)),
       'buildTunnel' => BuildTunnel(p, e()),
       'buildBunker' => BuildBunker(p, v()),
@@ -68,6 +69,24 @@ class Roll extends Action {
   String get type => 'roll';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player};
+}
+
+/// After rolling a 7: move the totem to any land tile and take 1 random resource from [from],
+/// a rival with a building on a corner of that tile. [from] is null when no rival there has
+/// anything to take.
+class PlaceTotem extends Action {
+  const PlaceTotem(super.player, this.tile, {this.from});
+  final Hex tile;
+  final int? from;
+  @override
+  String get type => 'placeTotem';
+  @override
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'player': player,
+    'tile': tile.toJson(),
+    if (from != null) 'from': from,
+  };
 }
 
 /// Once per turn per Stronghold: take 1 resource from a tile around it.

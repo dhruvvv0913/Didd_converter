@@ -178,6 +178,11 @@ abstract final class Rules {
     return (apocalypseStep * eventsSinceApocalypse).clamp(0, apocalypseCap);
   }
 
+  /// The totem. Whoever rolls a 7 moves it to any land tile and takes this many resources
+  /// from a rival with a building on that tile. It never stops a tile producing. A Flood or
+  /// Volcano strikes its usual tiles as always, plus the tile the totem stands on when it hits.
+  static const totemSteal = 1;
+
   /// Where a Volcano erupts: centre tiles are likelier. Weight by ring (centre, middle, coast).
   static const volcanoWeightByRing = [6, 3, 1];
 

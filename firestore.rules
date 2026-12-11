@@ -1,0 +1,157 @@
+rules_version = '2';
+
+// Stormbound Isles online rooms. One document per room: rooms/{code}.
+// Every device replays the match with the rules engine and skips any move the engine
+// refuses, so these rules only guard what the engine cannot: who may sit where, who may
+// move for which seat, and that the move list only ever grows.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{code} {
+      function signedIn() { return request.auth != null; }
+      function me() { return request.auth.uid; }
+      function now() { return request.time.toMillis(); }
+      function old() { return resource.data; }
+      function nu() { return request.resource.data; }
+      function changed() { return nu().diff(old()).affectedKeys(); }
+
+      // Times are written by devices, so allow for clocks that are a little off.
+      function nearNow(t) { return t is int && t > now() - 120000 && t < now() + 120000; }
+
+      function wellFormed(d) {
+        return d.code == code && code.size() == 6
+          && d.status in ['lobby', 'playing', 'over']
+          && d.private is bool
+          && d.host is string
+          && d.size is int && d.size >= 3 && d.size <= 4
+          && d.seatUids is list && d.seatUids.size() <= 4
+          && d.names is list && d.names.size() == d.seatUids.size()
+          && d.bots is list && d.bots.size() == d.seatUids.size()
+          && d.members is list && d.members.size() <= 4 && d.seatUids.hasAll(d.members)
+          && d.actions is list && d.actions.size() <= 4000
+          && d.movers is list && d.movers.size() == d.actions.size()
+          && d.seen is map && d.seen.size() <= 4
+          && d.deadline is int && d.updatedAt is int && d.seed is int;
+      }
+
+      // These never change after the room is made.
+      function fixedKeysKept() {
+        return !changed().hasAny(['code', 'private', 'size', 'createdAt']);
+      }
+
+      // A device only reports its own presence (and drops the entries of people who left).
+      function seenOnlyMine() {
+        let d = nu().seen.diff(old().seen);
+        return d.addedKeys().union(d.changedKeys()).hasOnly([me()])
+          && !d.removedKeys().hasAny(nu().members)
+          && (!(me() in nu().seen) || nu().seen[me()] == old().seen.get(me(), 0) || nearNow(nu().seen[me()]));
+      }
+
+      // ---- Lobby --------------------------------------------------------------------------
+
+      function joinsOrLeavesSelf() {
+        return changed().hasOnly(['seatUids', 'names', 'bots', 'members', 'seen', 'updatedAt', 'host'])
+          && seenOnlyMine()
+          && (
+            // joining: everyone stays, plus me
+            (nu().members.hasAll(old().members) && nu().members.removeAll(old().members) == [me()]
+              && nu().seatUids.size() == old().seatUids.size() + 1)
+            // leaving: everyone else stays, minus me
+            || (old().members.removeAll([me()]) == nu().members && me() in old().members
+              && nu().seatUids.size() == old().seatUids.size() - 1)
+          )
+          // the host role only moves on when the host leaves
+          && (nu().host == old().host || !(old().host in nu().members));
+      }
+
+      function startsWell() {
+        return nu().status == 'playing'
+          && nu().seatUids.size() >= 3
+          && nu().actions.size() == 0
+          && nu().deadline > now() && nu().deadline < now() + 150000;
+      }
+
+      function lobbyUpdate() {
+        return old().status == 'lobby'
+          && nu().actions.size() == 0
+          && seenOnlyMine()
+          && (nu().status == 'lobby' || startsWell())
+          && (
+            // the host of a private room runs it: bots, removing seats, starting
+            (old().private && old().host == me() && nu().host == me())
+            // in a Quick Match room, anyone seated keeps it tidy and starts it
+            || (!old().private && (me() in old().members || me() in nu().members))
+            // anyone may join or leave a private room themselves, while it waits
+            || (old().private && nu().status == 'lobby' && joinsOrLeavesSelf())
+            // and say they are still here
+            || (heartbeat() && me() in old().members)
+          );
+      }
+
+      // ---- Match --------------------------------------------------------------------------
+
+      function seatPlayedByAnyone(m) {
+        return old().bots[m] == true
+          || now() > old().deadline
+          || old().seen.get(old().seatUids[m], 0) < now() - 180000;
+      }
+
+      function oneMove() {
+        let n = old().actions.size();
+        let m = nu().movers[n];
+        return nu().actions.size() == n + 1
+          && (n == 0 || (nu().actions[0:n] == old().actions && nu().movers[0:n] == old().movers))
+          && nu().actions[n] is string && nu().actions[n].size() < 400
+          && m is int && m >= 0 && m < old().seatUids.size()
+          && ((old().seatUids[m] == me() && old().bots[m] == false) || seatPlayedByAnyone(m))
+          && changed().hasOnly(['actions', 'movers', 'deadline', 'seen', 'updatedAt', 'status', 'winner', 'host'])
+          && (nu().deadline == old().deadline || (nu().deadline > now() + 30000 && nu().deadline < now() + 150000))
+          && nu().status in ['playing', 'over'];
+      }
+
+      function heartbeat() {
+        return changed().hasOnly(['seen']);
+      }
+
+      // Leaving a match: a bot takes my seat for good.
+      function leavesMatch() {
+        return changed().hasOnly(['seatUids', 'bots', 'members', 'updatedAt', 'host', 'seen'])
+          && old().members.removeAll([me()]) == nu().members
+          && nu().seatUids.size() == old().seatUids.size()
+          && nu().seatUids.removeAll(['']) == old().seatUids.removeAll(['', me()])
+          && nu().bots.removeAll([false]).size() == old().bots.removeAll([false]).size() + 1;
+      }
+
+      function matchUpdate() {
+        return old().status == 'playing'
+          && me() in old().members
+          && !changed().hasAny(['seed', 'names'])
+          && seenOnlyMine()
+          && (oneMove() || heartbeat() || leavesMatch());
+      }
+
+      // ---- Access -------------------------------------------------------------------------
+
+      // Anyone signed in can open a room by its code.
+      allow get: if signedIn();
+      // Only waiting Quick Match rooms can be listed (that is how Quick Match finds a table).
+      allow list: if signedIn() && resource.data.private == false && resource.data.status == 'lobby';
+
+      allow create: if signedIn()
+        && wellFormed(nu())
+        && nu().status == 'lobby'
+        && nu().host == me()
+        && nu().seatUids == [me()]
+        && nu().members == [me()]
+        && nu().bots == [false]
+        && nu().actions.size() == 0
+        && nearNow(nu().createdAt);
+
+      allow update: if signedIn()
+        && wellFormed(nu())
+        && fixedKeysKept()
+        && (lobbyUpdate() || matchUpdate());
+
+      allow delete: if false;
+    }
+  }
+}

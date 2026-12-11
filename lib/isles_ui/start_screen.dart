@@ -7,6 +7,7 @@ import '../core/prefs.dart';
 import '../isles/isles.dart';
 import '../presentation/ui/home_screen.dart';
 import 'look.dart';
+import 'online_play.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
 import 'table_screen.dart';
@@ -131,6 +132,20 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> {
                     ),
                     const SizedBox(height: 20),
                   ],
+                  FilledButton.icon(
+                    key: const Key('playOnline'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      backgroundColor: Colors.teal.shade600,
+                    ),
+                    onPressed: () => _open(const OnlinePlayScreen()),
+                    icon: const Icon(Icons.public),
+                    label: const Text(
+                      'Play online: Quick Match or a room with friends',
+                      style: TextStyle(fontSize: 16),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   Card(
                     color: Look.panel,
                     child: Padding(

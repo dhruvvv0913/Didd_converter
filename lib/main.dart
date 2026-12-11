@@ -15,6 +15,7 @@ Future<void> main() async {
     launch: DevLaunch.fromUri(Uri.base),
     isles: IslesLaunch.fromUri(Uri.base),
     joinCode: q['join']?.toUpperCase(),
+    roomCode: q['room']?.toUpperCase(),
     name: q['name'],
   ));
 }

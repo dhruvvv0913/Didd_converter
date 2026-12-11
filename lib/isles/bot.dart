@@ -17,6 +17,7 @@ class Bot {
     final o = g.offer;
     if (o != null && o.to == seat) return AnswerOffer(seat, accept: _wants(g, o));
     if (!g.rolled) return Roll(seat);
+    if (g.placingTotem) return _totem(g);
     final hand = g.players[seat].hand;
 
     // Expeditions: one free resource from each Stronghold.
@@ -110,6 +111,61 @@ class Bot {
         if (g.edgeOnIsland(e) && !g.tunnels.containsKey(e)) e,
     ];
     return PlaceTunnel(seat, _bestTunnel(g, edges) ?? edges.first);
+  }
+
+  // ---- The totem ---------------------------------------------------------------------------
+
+  /// Moves the totem where the next disaster (which also hits the totem's tile) hurts rivals
+  /// most and helps the bot, and where it can take a resource from the leading rival.
+  Action _totem(Game g) {
+    final land = g.tiles.keys.toList()..sort();
+    // The kinds the next disaster may be, and how sure the bot is of it.
+    final kind = g.next?.kind;
+    final kinds = switch (kind) {
+      EventKind.flood || EventKind.volcano => {kind!: 1.0},
+      // Unknown or an Apocalypse: the totem will probably still stand at the next disaster.
+      _ => {EventKind.flood: 0.25, EventKind.volcano: 0.25},
+    };
+    double score(Hex h) {
+      var s = 0.0;
+      final t = g.tiles[h]!;
+      final r = t.terrain.resource;
+      // A tile the announced disaster hits anyway gains nothing from the totem.
+      final alreadyHit = g.next?.tiles.contains(h) ?? false;
+      if (r != null && t.number != null && !alreadyHit) {
+        var stake = 0.0; // the bot's buildings on the tile minus everyone else's
+        for (final v in h.corners) {
+          final b = g.buildings[v];
+          if (b == null) continue;
+          final w = Rules.pips(t.number!) * (b.stronghold ? 2.0 : 1.0);
+          stake += b.owner == seat ? w : -w;
+        }
+        for (final MapEntry(key: k, value: weight) in kinds.entries) {
+          final boxes = Rules.effects[k]![r]!.boxes;
+          final change = boxes.fold(0, (a, b) => a + b) - boxes.length; // -2, 0 or +2 rounds of output
+          s += weight * change * stake;
+        }
+      }
+      final victims = g.totemVictims(h, seat);
+      if (victims.isNotEmpty) s += 3 + victims.map(g.points).reduce((a, b) => a > b ? a : b) * 0.5;
+      return s;
+    }
+
+    var best = land.first;
+    var bestScore = score(best);
+    for (final h in land.skip(1)) {
+      final x = score(h);
+      if (x > bestScore) {
+        bestScore = x;
+        best = h;
+      }
+    }
+    final victims = g.totemVictims(best, seat)
+      ..sort((a, b) {
+        final byPoints = g.points(b).compareTo(g.points(a));
+        return byPoints != 0 ? byPoints : g.players[b].hand.total.compareTo(g.players[a].hand.total);
+      });
+    return PlaceTotem(seat, best, from: victims.isEmpty ? null : victims.first);
   }
 
   // ---- Judging ------------------------------------------------------------------------------

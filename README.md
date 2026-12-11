@@ -7,6 +7,7 @@ produces and the Apocalypse threatens to flatten what you built.
 - **Start here:** [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md): the complete gameplay, why each rule
   exists, what is built, what is next.
 - **Short rulebook:** [docs/GAME_DESIGN_DOCUMENT.md](docs/GAME_DESIGN_DOCUMENT.md).
+- **Online play (Quick Match, private rooms) and its Firebase setup:** [docs/ONLINE.md](docs/ONLINE.md).
 
 > The game was redesigned on Dec 9, 2026. The new game is in `lib/isles` and `lib/isles_ui` and is
 > what the app opens on. The old game (factions, Salvager) is still in `lib/core/engine`,
@@ -19,7 +20,8 @@ produces and the Apocalypse threatens to flatten what you built.
 One Flutter package at the repo root:
 
 lib/isles/            NEW game: pure-Dart rules engine, bot (all rule numbers in rules.dart)
-lib/isles_ui/         NEW game: home screen, pass & play table, board, rules sheet
+lib/isles_ui/         NEW game: home screen, pass & play table, board, rules sheet, online screens
+lib/online/           NEW game online: rooms, Quick Match, private rooms (Firebase; see docs/ONLINE.md)
 test/isles/, test/isles_ui/   NEW game's tests
 bin/isles_sim.dart    NEW game's balance simulator
 

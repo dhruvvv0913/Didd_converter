@@ -44,9 +44,12 @@ What that means for the code:
 its number is rolled. Players connect corners with **Tunnels**, build **Bunkers** (1 point) on corners, and upgrade
 them to **Strongholds** (2 points). **First to 10 points wins.**
 
+Rolling a **7** lets you move the **totem** to any tile and take 1 resource from a rival with a building there.
+
 Every 5 rounds a disaster strikes, always announced one round before:
 - a **Flood** swamps the whole coast;
 - a **Volcano** erupts on one tile and buries the tiles around it;
+- either one **also hits the tile the totem stands on**;
 - or, more and more likely as the game goes on, the **Apocalypse** flattens buildings.
 
 Floods and Volcanoes don't destroy anything. They change **what tiles produce** for the next 5 rounds: some tiles
@@ -99,7 +102,7 @@ A **round** = every player takes one turn. On your turn:
    - each **Bunker** on its corners gets **1** of its resource;
    - each **Stronghold** gets **2**;
    - all multiplied by the tile's disaster multiplier that round (×0, ×1 or ×2, section 3.9).
-   - **A 7 produces nothing** (what a 7 should do is still open).
+   - **A 7 produces nothing.** Instead you must **move the totem** before doing anything else (section 3.12).
 2. Then do any of these, in any order, as often as you can afford:
    - **build** a Tunnel, Bunker or Stronghold;
    - send **Expeditions** from your Strongholds (section 3.7);
@@ -153,6 +156,9 @@ Volcano are 50/50.
   tiles). All of them are treated the same. Craters are **likelier towards the middle**, like a real volcanic
   island: weight 6 for the centre tile, 3 for each middle-ring tile, 1 for each coast tile. (In practice craters
   land about 17% centre, 50% middle ring, 33% coast.)
+- **Plus the totem's tile:** once anyone has rolled a 7, the tile the totem stands on **when the disaster
+  strikes** is hit as well, wherever it is (section 3.12). If it is already inside the area, nothing extra happens.
+  So a 7 during the warning round can still change the added tile.
 
 **What it does.** Every hit tile follows a **5-round pattern** that multiplies its production, starting the round
 it strikes. After 5 rounds the tile is back to normal, just before the next event can arrive.
@@ -207,6 +213,30 @@ Points always come from the buildings you have **now**, so destroyed buildings t
 - You **win the moment you reach 10 points** (Bunker 1, Stronghold 2), on your own build.
 - There is no round limit and no end-of-game scoring.
 
+### 3.12 The totem (rolling a 7)
+
+Decided Dec 10, 2026.
+
+- When you roll a **7**, nothing is produced. You **must move the totem** before you build, trade or end your turn.
+- Put it on **any land tile** you like, the desert included. It may stay on the same tile.
+- Then **take 1 resource at random** from one rival who has a Bunker or Stronghold on a corner of that tile. If
+  several rivals are there, **you choose** whom to take from. Rivals with an empty hand can't be picked. If nobody
+  can be robbed, the totem just moves.
+- The totem **never stops a tile producing.**
+- Disasters strike **as usual** (a Flood on the whole coast, a Volcano on its crater by the area-wise odds and the
+  tiles around it, section 3.9). The totem **adds one tile**: the tile it stands on when the disaster strikes is
+  hit too, with that disaster's pattern. Moving it during the warning round changes which tile is added.
+  The Apocalypse ignores the totem.
+- Before the first 7 there is no totem on the island, so nothing is added.
+
+**Bots** put the totem where adding that tile to the next disaster will hurt rivals' production most and their own least (rivals'
+Strongholds count double), prefer tiles where they can take a resource, and take from the rival with the most
+points.
+
+**On screen:** after your 7 every tile lights up ("Totem", or "Totem +1" where you can take a resource); tap one,
+and pick a player if more than one could be robbed. The totem is drawn on its tile, and the warning outline
+follows it.
+
 ---
 
 ## 4. Why the rules are the way they are
@@ -242,12 +272,12 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   (`Game.replay`), and every move converts to and from JSON. This is what saved games use today, and what online
   play will use.
 - A **bot** that can fill any seat: picks good starting spots (dice odds, resource variety, harbours), builds
-  toward Strongholds, avoids building Bunkers when an Apocalypse is announced, uses Expeditions, trades with the
-  bank and harbours, and answers trade offers sensibly. (It does not make offers to players yet.)
+  toward Strongholds, avoids building Bunkers when an Apocalypse is announced, uses Expeditions, moves the totem
+  on a 7, trades with the bank and harbours, and answers trade offers sensibly. (It does not make offers to players yet.)
 - A **balance simulator** (`bin/isles_sim.dart`) that plays thousands of bot games and reports game length, win
   rates by seat, event mix, Apocalypse damage, builds, Expeditions and trades.
-- **22 tests** for the new game (`test/isles`, `test/isles_ui`), including 80 complete bot games that must finish
-  and replay identically. The old game's tests still pass too (181 tests in total).
+- **30 tests** for the new game (`test/isles`, `test/isles_ui`), including 80 complete bot games that must finish
+  and replay identically. The old game's tests still pass too (189 tests in total).
 
 ### 5.2 Pass & play screens (`lib/isles_ui`), done (first version)
 - **Home screen:** choose 3 or 4 players; name each seat and set it to **person or bot**; optional island number;
@@ -258,7 +288,8 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   same hand-over, and back again.
 - **The board:** tiles with terrain colour, icon, number and odds dots; harbours with their rate; Tunnels and
   buildings in player colours; Home marked "H" (also on a Home Stronghold); legal spots light up when you are
-  building; disaster effects (×0, ×2, 5-box pattern strip); warning outlines and a crater marker before an event.
+  building; disaster effects (×0, ×2, 5-box pattern strip); the totem; warning outlines (coast or crater, plus
+  the totem's tile) and a crater marker before an event.
 - **Side panel:** whose turn, dice, your hand with your trade rate per resource, build buttons with cost and the
   reason when you can't build, Expedition button, Trade window (bank/harbour and player offers), End turn, all
   players' points, buildings, card counts and harbours, and a running log.
@@ -318,13 +349,13 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 
 ## 8. Open decisions
 
-1. **What a roll of 7 does.** Today: nothing. (Idea on the table: tie it to Wheat and Fish, for example a "storm
-   season" where buildings must be fed.)
+1. ~~**What a roll of 7 does.**~~ Decided Dec 10: the totem (section 3.12).
 2. **More uses for Wheat and Fish.** Today only the Stronghold needs them.
 3. **Should disasters affect Tunnels?**
 4. **The 5–6 player map extension.**
 5. **How the game is shown on screen**, for example hidden or open hands in pass & play.
-6. **First-seat advantage with 3 players** (about 41% wins in bot games; 33% would be fair). Accepted for now.
+6. **First-seat advantage with 3 players** (about 38% wins in bot games since the totem; 33% would be fair).
+   Accepted for now.
 7. **The final name** of the game.
 
 ---
@@ -383,20 +414,22 @@ flutter run -d chrome                           # play it in the browser
 
 ## 10. Balance numbers
 
-From `bin/isles_sim.dart`, 1,000 bot games each (Dec 10, 2026). Bots only trade with the bank, so games between
+From `bin/isles_sim.dart`, 1,000 bot games each (Dec 10, 2026, with the totem). Bots only trade with the bank, so games between
 people will probably be a little faster.
 
 | | 3 players | 4 players |
 |---|---|---|
-| Rounds to win (median) | 18 | 13 |
-| Middle half of games | 13–22 rounds | 12–17 rounds |
-| Games with at least one Apocalypse | 67% | 51% |
+| Rounds to win (median) | 18 | 14 |
+| Middle half of games | 14–23 rounds | 12–17 rounds |
+| Games with at least one Apocalypse | 70% | 53% |
 | Events per game | 3.4 | 2.5 |
-| Players left with only their Home, per Apocalypse | 1.7 | 1.8 |
-| Wins by seat | 41 / 29 / 30% | 29 / 26 / 22 / 23% |
-| Tunnels / Bunkers / Strongholds built per game | 16 / 10 / 10 | 22 / 11 / 12 |
+| Players left with only their Home, per Apocalypse | 1.6 | 1.8 |
+| Wins by seat | 38 / 31 / 32% | 28 / 25 / 24 / 23% |
+| Tunnels / Bunkers / Strongholds built per game | 16 / 11 / 11 | 22 / 12 / 13 |
 | Resources per Expedition | 1.2 | 1.2 |
-| Bank trades made at a harbour | 30% | 42% |
+| Bank trades made at a harbour | 31% | 44% |
+| Totem moves per game (with a steal) | 9.8 (99%) | 9.6 (99.7%) |
+| Floods and Volcanoes where the totem added a tile | 71% | 79% |
 
 ---
 
@@ -414,4 +447,5 @@ people will probably be a little faster.
 | Warning round | The round before an event, when it is announced |
 | Pattern | Rich, Reborn or Shaken: a tile's ×0/×1/×2 production over the 5 rounds after a disaster |
 | Crater | The tile a Volcano erupts on |
+| Totem | Moved by whoever rolls a 7, who robs 1 resource there; Floods and Volcanoes also hit its tile |
 | Seed / island number | The number that fixes a match's island, harbours and dice |

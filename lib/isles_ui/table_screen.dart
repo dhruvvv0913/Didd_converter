@@ -1,11 +1,14 @@
 /// A match of the new game on one device: solo against bots, or pass & play.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../core/prefs.dart';
 import '../isles/isles.dart';
+import '../online/room_session.dart';
 import 'board.dart';
 import 'look.dart';
 import 'rules_sheet.dart';
@@ -19,9 +22,19 @@ class TableScreen extends StatelessWidget {
     this.actions = const [],
     this.save = true,
     this.autoplay = 0,
-  });
+  }) : online = null;
 
-  final GameConfig config;
+  /// An online match, kept in step with the room by [online].
+  const TableScreen.online(RoomSession this.online, {super.key})
+    : config = null,
+      seats = const [],
+      actions = const [],
+      save = false,
+      autoplay = 0;
+
+  final RoomSession? online;
+
+  final GameConfig? config;
   final List<Seat> seats;
   final List<Action> actions;
 
@@ -34,13 +47,15 @@ class TableScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => TableCubit(
-        config: config,
-        seats: seats,
-        actions: actions,
-        autoplay: autoplay,
-        onSave: save ? (json) => Prefs.islesMatch.value = json : null,
-      ),
+      create: (_) => online != null
+          ? TableCubit.online(online!)
+          : TableCubit(
+              config: config!,
+              seats: seats,
+              actions: actions,
+              autoplay: autoplay,
+              onSave: save ? (json) => Prefs.islesMatch.value = json : null,
+            ),
       child: const _Table(),
     );
   }
@@ -140,6 +155,14 @@ class _Board extends StatelessWidget {
       );
     }
     if (g.offer != null || !g.rolled) return BoardTargets.none;
+    if (g.placingTotem) {
+      return BoardTargets(
+        tiles: {
+          for (final h in g.tiles.keys)
+            if (h != g.totem) h: g.totemVictims(h, p).isEmpty ? 'Totem' : 'Totem +1',
+        },
+      );
+    }
     return switch (s.tool) {
       Tool.tunnel => BoardTargets(sides: g.tunnelSpots(p).toSet()),
       Tool.bunker => BoardTargets(corners: g.bunkerSpots(p).toSet()),
@@ -157,6 +180,35 @@ class _Board extends StatelessWidget {
       ),
       Tool.none => BoardTargets.none,
     };
+  }
+
+  /// Moves the totem to [h]; asks whom to take from when more than one rival is there.
+  Future<void> _placeTotem(BuildContext context, int p, Hex h) async {
+    final victims = g.totemVictims(h, p);
+    if (victims.length <= 1) {
+      t.act(PlaceTotem(p, h, from: victims.isEmpty ? null : victims.single));
+      return;
+    }
+    final from = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Take a resource from'),
+        children: [
+          for (final v in victims)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(v),
+              child: Row(
+                children: [
+                  CircleAvatar(radius: 7, backgroundColor: Look.player(v)),
+                  const SizedBox(width: 10),
+                  Text('${g.players[v].name} (${g.players[v].hand.total} in hand, ${g.points(v)} points)'),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (from != null) t.act(PlaceTotem(p, h, from: from));
   }
 
   @override
@@ -185,6 +237,10 @@ class _Board extends StatelessWidget {
           }
         },
         onTile: (h) {
+          if (g.placingTotem) {
+            _placeTotem(context, p, h);
+            return;
+          }
           final from = _freeStrongholds(p).where((v) => v.hexes.contains(h));
           if (from.isNotEmpty) t.act(Expedition(p, from.first, h));
         },
@@ -207,7 +263,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'Leave (the match is saved)',
+            tooltip: t.online != null ? 'Leave the match' : 'Leave (the match is saved)',
             icon: const Icon(Icons.arrow_back),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
@@ -216,9 +272,65 @@ class _TopBar extends StatelessWidget {
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
           const SizedBox(width: 12),
+          if (t.online != null && !g.isOver) _TurnTimer(t),
           Expanded(child: _EventChip(g)),
           IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),
         ],
+      ),
+    );
+  }
+}
+
+/// Online: how long the player to move has left before a bot moves for them.
+class _TurnTimer extends StatefulWidget {
+  const _TurnTimer(this.t);
+  final TableCubit t;
+
+  @override
+  State<_TurnTimer> createState() => _TurnTimerState();
+}
+
+class _TurnTimerState extends State<_TurnTimer> {
+  late final Timer _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.t;
+    final left = t.secondsLeft;
+    final mine = t.myMove;
+    final low = left <= 15;
+    return Tooltip(
+      message: 'When time runs out, a bot makes the move.',
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: (low ? Colors.redAccent : Colors.white).withValues(alpha: mine ? 0.25 : 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.timer, size: 15, color: low ? Colors.redAccent : Colors.white70),
+            const SizedBox(width: 4),
+            Text(
+              '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+              style: TextStyle(fontWeight: FontWeight.w700, color: low ? Colors.redAccent : Colors.white),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -234,10 +346,12 @@ class _EventChip extends StatelessWidget {
     final next = g.next;
     if (next != null) {
       final colour = Look.event(next.kind);
+      String name(Hex h) => '${g.tiles[h]!.terrain.label} ${g.tiles[h]!.number ?? ''}'.trim();
+      final totem = g.totem;
+      final plusTotem = totem != null && !next.tiles.contains(totem) ? ' + the totem\'s ${name(totem)}' : '';
       final where = switch (next.kind) {
-        EventKind.flood => 'the whole coast',
-        EventKind.volcano =>
-          'the ${g.tiles[next.crater]!.terrain.label} ${g.tiles[next.crater]!.number ?? ''} and around it',
+        EventKind.flood => 'the whole coast$plusTotem',
+        EventKind.volcano => 'the ${name(next.crater!)} and around it$plusTotem',
         EventKind.apocalypse => 'every building',
       };
       return Align(
@@ -340,8 +454,13 @@ class _TurnCard extends StatelessWidget {
       children.add(
         Row(
           children: [
-            Text('${g.players[me].name}\'s hand', style: const TextStyle(color: Colors.white60)),
-            const Spacer(),
+            Expanded(
+              child: Text(
+                '${g.players[me].name}\'s hand',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60),
+              ),
+            ),
             Text('${g.points(me)} / ${Rules.targetPoints} points', style: const TextStyle(color: Colors.white60)),
           ],
         ),
@@ -440,6 +559,15 @@ class _TurnCard extends StatelessWidget {
           onPressed: () => t.act(Roll(me)),
           icon: const Icon(Icons.casino),
           label: const Text('Roll the dice', style: TextStyle(fontSize: 16)),
+        ),
+      ];
+    }
+
+    if (g.placingTotem) {
+      return const [
+        _Hint(
+          'You rolled a 7. Tap any tile to move the totem there. You take 1 resource from a rival '
+          'with a building on that tile. The next Flood or Volcano also hits the tile the totem stands on.',
         ),
       ];
     }
@@ -806,7 +934,17 @@ class _Players extends StatelessWidget {
                 CircleAvatar(radius: 7, backgroundColor: Look.player(p)),
                 const SizedBox(width: 8),
                 if (t.isBot(p))
-                  const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.smart_toy, size: 15)),
+                  const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.smart_toy, size: 15))
+                else if (t.isAway(p))
+                  const Tooltip(
+                    message: 'Away: a bot plays for them until they are back',
+                    child: Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.wifi_off, size: 15)),
+                  )
+                else if (t.online != null && p == t.me)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 4),
+                    child: Text('(you)', style: TextStyle(fontSize: 12)),
+                  ),
                 Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
                 Flexible(
                   flex: 2,
@@ -946,21 +1084,22 @@ class _GameOver extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Home')),
-                      const SizedBox(width: 12),
-                      FilledButton(
-                        onPressed: () => Navigator.of(context).pushReplacement(
-                          MaterialPageRoute<void>(
-                            builder: (_) => TableScreen(
-                              config: GameConfig(
-                                seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
-                                names: g.config.names,
+                      if (t.online == null) const SizedBox(width: 12),
+                      if (t.online == null)
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => TableScreen(
+                                config: GameConfig(
+                                  seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+                                  names: g.config.names,
+                                ),
+                                seats: t.seats,
                               ),
-                              seats: t.seats,
                             ),
                           ),
+                          child: const Text('Play again'),
                         ),
-                        child: const Text('Play again'),
-                      ),
                     ],
                   ),
                 ],

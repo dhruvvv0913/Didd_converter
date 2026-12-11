@@ -72,6 +72,40 @@ void main() {
     await t.close();
   });
 
+  testWidgets('after a 7 the human is asked to move the totem, and the board draws it', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    // Bots play every seat until the human seat (P0) has rolled a 7 for the second time,
+    // so the totem is already on the island.
+    final g = Game(config(3));
+    final bots = [for (var i = 0; i < 3; i++) Bot(i)];
+    var sevens = 0;
+    while (!g.isOver) {
+      if (g.placingTotem && g.current == 0 && ++sevens == 2) break;
+      g.apply(bots[g.actor].decide(g));
+    }
+    expect(g.placingTotem, isTrue);
+    expect(g.totem, isNotNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TableScreen(
+          config: config(3),
+          seats: const [Seat.human, Seat.bot, Seat.bot],
+          actions: g.history,
+          save: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('You rolled a 7'), findsOneWidget);
+    expect(find.text('End turn'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the screens draw', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;

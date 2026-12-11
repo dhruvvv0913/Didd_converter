@@ -15,6 +15,9 @@ abstract final class Prefs {
   /// The unfinished pass & play match of the new game, as JSON (empty when there is none).
   static final islesMatch = ValueNotifier<String>('');
 
+  /// The code of the online room this device last sat in, to rejoin after a refresh.
+  static final islesRoom = ValueNotifier<String>('');
+
   static SharedPreferences? _store;
 
   static Future<void> load() async {
@@ -32,6 +35,7 @@ abstract final class Prefs {
       savedMatch.value = store.getString('savedMatch') ?? savedMatch.value;
       savedMatchLabel.value = store.getString('savedMatchLabel') ?? savedMatchLabel.value;
       islesMatch.value = store.getString('islesMatch') ?? islesMatch.value;
+      islesRoom.value = store.getString('islesRoom') ?? islesRoom.value;
       showTips.addListener(() => store.setBool('showTips', showTips.value));
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
@@ -42,6 +46,7 @@ abstract final class Prefs {
       savedMatch.addListener(() => store.setString('savedMatch', savedMatch.value));
       savedMatchLabel.addListener(() => store.setString('savedMatchLabel', savedMatchLabel.value));
       islesMatch.addListener(() => store.setString('islesMatch', islesMatch.value));
+      islesRoom.addListener(() => store.setString('islesRoom', islesRoom.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }

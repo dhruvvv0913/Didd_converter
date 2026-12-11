@@ -1,0 +1,87 @@
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+
+const env = await initializeTestEnvironment({
+  projectId: 'demo-stormbound',
+  firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+});
+const fixtures = JSON.parse(readFileSync('fixtures.json', 'utf8'));
+
+function shift(m, by) {
+  if (!m) return m;
+  const r = structuredClone(m);
+  for (const k of ['createdAt', 'deadline', 'updatedAt']) if (r[k]) r[k] += by;
+  r.seen = Object.fromEntries(Object.entries(r.seen).map(([u, t]) => [u, t + by]));
+  return r;
+}
+async function seed(code, data) {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const ref = doc(c.firestore(), 'rooms', code);
+    await deleteDoc(ref);
+    if (data) await setDoc(ref, data);
+  });
+}
+const as = (uid) => env.authenticatedContext(uid).firestore();
+let pass = 0, failures = [];
+async function check(name, fn, expectOk) {
+  try { await (expectOk ? assertSucceeds(fn()) : assertFails(fn())); pass++; }
+  catch (e) { failures.push(`${name}: ${e.message.split('\n')[0]}`); }
+}
+
+// 1. Every write the app makes is allowed.
+for (const [i, f] of fixtures.entries()) {
+  const by = Date.now() - f.now;
+  await seed(f.code, shift(f.before, by));
+  await check(`#${i} ${f.label} by ${f.uid}`, () => setDoc(doc(as(f.uid), 'rooms', f.code), shift(f.after, by)), true);
+}
+
+// 2. Cheating is refused.
+const pick = (label, n = 0) => fixtures.filter((f) => f.label === label)[n];
+async function denied(name, f, uid, mutate, before = f.before) {
+  const by = Date.now() - f.now;
+  await seed(f.code, shift(before, by));
+  const after = shift(f.after, by);
+  mutate(after, by);
+  await check(name, () => setDoc(doc(as(uid), 'rooms', f.code), after), false);
+}
+const own = pick('own move', 5);
+const ownSeat = own.after.movers.at(-1);
+const other = own.after.seatUids.find((u, i) => u && i !== ownSeat);
+await denied('move for another seat before time is up', own, other, () => {});
+await denied('stranger moves', own, 'mallory', () => {});
+await denied('rewriting an earlier move', own, own.uid, (a) => { a.actions[0] = a.actions[1]; });
+await denied('two moves at once', own, own.uid, (a) => { a.actions.push(a.actions.at(-1)); a.movers.push(ownSeat); });
+await denied('changing the seed mid-match', own, own.uid, (a) => { a.seed += 1; });
+await denied('setting someone else as seen', own, own.uid, (a, by) => { a.seen[other] = Date.now(); });
+await denied('deadline far in the future', own, own.uid, (a) => { a.deadline = Date.now() + 3600e3; });
+const bot = pick('host adds bot');
+await denied('non-host adds a bot to a private room', bot, 'ana', (a) => { a.host = 'host'; });
+const start = pick('host starts');
+await denied('non-host starts a private room', start, 'ana', () => {});
+const join = pick('join private');
+await denied('joining as someone else', join, 'mallory', () => {});
+await denied('joining a private room and kicking someone', pick('join private', 1), 'ben', (a) => {
+  const i = a.seatUids.indexOf('ana'); a.seatUids.splice(i, 1); a.names.splice(i, 1); a.bots.splice(i, 1);
+  a.members = a.members.filter((u) => u !== 'ana'); delete a.seen.ana;
+});
+const create = pick('create private');
+await denied('creating a room for someone else', create, 'mallory', () => {});
+await denied('creating a room with a match already in it', create, create.uid, (a) => { a.status = 'playing'; });
+
+// 3. Reading.
+{
+  const f = pick('quick join'); const by = Date.now() - f.now;
+  await seed(f.code, shift(f.after, by));
+  const p = pick('join private'); await seed(p.code, shift(p.after, Date.now() - p.now));
+  await check('anyone signed in opens a room by code', () => getDoc(doc(as('x'), 'rooms', p.code)), true);
+  await check('signed-out cannot read', () => getDoc(doc(env.unauthenticatedContext().firestore(), 'rooms', p.code)), false);
+  await check('Quick Match lists waiting public rooms', () => getDocs(query(collection(as('x'), 'rooms'), where('private', '==', false), where('status', '==', 'lobby'))), true);
+  await check('private rooms cannot be listed', () => getDocs(query(collection(as('x'), 'rooms'), where('private', '==', true))), false);
+  await check('rooms cannot be deleted', () => deleteDoc(doc(as(p.uid), 'rooms', p.code)), false);
+}
+
+console.log(`${pass} passed, ${failures.length} failed`);
+for (const f of failures) console.log('FAIL ' + f);
+await env.cleanup();
+process.exit(failures.length ? 1 : 0);

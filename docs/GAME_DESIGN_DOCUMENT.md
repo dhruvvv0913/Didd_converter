@@ -98,7 +98,9 @@ The Desert produces nothing. (Wheat and Fish are only used for Strongholds so fa
 
 A **round** is one turn for every player. On your turn:
 
-1. **Roll** two dice. Every tile with that number produces (section 4). **A 7 produces nothing** for now.
+1. **Roll** two dice. Every tile with that number produces (section 4). **A 7 produces nothing**; instead you move the totem
+   (section 9.2) and take 1 random resource from a rival of your choice with a building on its tile. The totem
+   never blocks production.
 2. Then, in any order and as often as you can afford:
    - build Tunnels, Bunkers and Strongholds;
    - send an Expedition from each of your Strongholds (section 7);
@@ -140,6 +142,9 @@ A **round** is one turn for every player. On your turn:
   Flood and Volcano are equally likely.
 
 ### 9.2 Where
+- **The totem.** Whoever rolls a 7 must put the totem on any land tile and take 1 random resource from a rival
+  (their choice if several) with a building on that tile. A Flood or Volcano strikes its usual tiles (below)
+  **plus the tile the totem stands on when it strikes**. The totem never stops a tile producing.
 - **Flood:** the **whole coast**, all 12 outer tiles at once.
 - **Volcano:** erupts on one tile (the **crater**) and hits the crater and **every land tile around it** (up to 7
   tiles). Every hit tile is treated the same, the crater included. Craters are likelier towards the middle:
@@ -205,13 +210,13 @@ games each; bots only trade with the bank, so real games will be a little faster
 
 | | 3 players | 4 players |
 |---|---|---|
-| Rounds to win (median) | 18 | 13 |
-| Games with at least one Apocalypse | 67% | 51% |
-| Players left with only their Home, per Apocalypse | 1.7 | 1.8 |
-| Wins by seat | 41 / 29 / 30% | 29 / 26 / 22 / 23% |
-| Strongholds built per game | 10 | 12 |
+| Rounds to win (median) | 18 | 14 |
+| Games with at least one Apocalypse | 70% | 53% |
+| Players left with only their Home, per Apocalypse | 1.6 | 1.8 |
+| Wins by seat | 38 / 31 / 32% | 28 / 25 / 24 / 23% |
+| Strongholds built per game | 11 | 13 |
 | Resources per Expedition | 1.2 | 1.2 |
-| Bank trades made at a harbour | 30% | 42% |
+| Bank trades made at a harbour | 31% | 44% |
 
 Things being watched: the first seat is strong with 3 players (fine for now), and Strongholds are built about as
 often as Bunkers.
@@ -228,6 +233,7 @@ the old design and needs updating. What the new game draws:
 - **Number tokens** 2–12 (no 7), with 6 and 8 standing out.
 - **Buildings in 4 player colours:** Bunker, Home Bunker (marked), Stronghold, Home Stronghold, Tunnel.
 - **Harbours:** a general 3:1 harbour and a 2:1 harbour for each resource.
+- **The totem**, standing on a tile.
 - **Disasters:** Flood, Volcano (with a crater marker) and Apocalypse icons; a "warning" look for tiles about to be
   hit; a "stopped" (×0) and a "rich" (×2) look for tiles under a pattern.
 - **Sea** around the island.
@@ -259,11 +265,11 @@ playing the first 100 moves for everyone.
 
 ## 15. Open decisions
 
-1. **What a roll of 7 does.** Today it produces nothing.
+1. ~~**What a roll of 7 does.**~~ Decided Dec 10: the totem (section 9.2).
 2. **More uses for Wheat and Fish.** Today only the Stronghold needs them.
 3. **Should disasters affect Tunnels?**
 4. **A 5–6 player map extension.**
 5. **How the game is played on screen:** for example whether hands are hidden in pass & play. To decide after the
    game idea is settled.
-6. **The first seat with 3 players** wins about 41% of bot games (33% would be fair). Fine for now.
+6. **The first seat with 3 players** wins about 38% of bot games (33% would be fair). Fine for now.
 7. **The game's final name.**

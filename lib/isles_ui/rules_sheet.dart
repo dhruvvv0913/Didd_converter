@@ -61,6 +61,11 @@ class _Rules extends StatelessWidget {
           'Each turn: roll 2 dice. Every tile with that number gives its resource: 1 to each Bunker on its corners, '
           '2 to each Stronghold. A 7 gives nothing. Then build, trade and send Expeditions, and end your turn.',
         ),
+        const Text('Rolling a 7: the totem', style: h),
+        p(
+          'Whoever rolls a 7 must first move the totem to any tile and take ${Rules.totemSteal} random resource from '
+          'a rival of their choice with a building on that tile. The totem never stops a tile producing.',
+        ),
         const SizedBox(height: 8),
         const Text('Building', style: h),
         cost(BuildKind.tunnel, 'Connects to your buildings or Tunnels'),
@@ -82,6 +87,7 @@ class _Rules extends StatelessWidget {
         p(
           'Every ${Rules.eventEvery} rounds a disaster strikes, announced one round before. '
           'A Flood hits the whole coast; a Volcano erupts on one tile (likelier towards the middle) and hits it and every tile around it. '
+          'Either one also hits the tile where the totem stands when it strikes. '
           'Each changes what a tile makes over the next 5 rounds:',
         ),
         p('${pattern(Pattern.rich)}\n${pattern(Pattern.reborn)}\n${pattern(Pattern.shaken)}'),

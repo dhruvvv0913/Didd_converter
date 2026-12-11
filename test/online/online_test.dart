@@ -1,0 +1,220 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stormbound_client/isles/isles.dart';
+import 'package:stormbound_client/online/online_service.dart';
+import 'package:stormbound_client/online/room.dart';
+import 'package:stormbound_client/online/room_session.dart';
+import 'package:stormbound_client/online/store.dart';
+
+void main() {
+  late MemoryRoomStore store;
+  late int clock;
+  var seq = 0;
+
+  OnlineService device(String uid) =>
+      OnlineService(store.as(uid), clock: () => clock, random: math.Random(1000 + seq++));
+
+  Future<Room> roomOf(String code) => store.transact(code, (r, _) => r!);
+
+  setUp(() {
+    store = MemoryRoomStore();
+    clock = 1_000_000;
+  });
+
+  /// Everyone at the table moves for themselves (with the bot's choices) until the match ends;
+  /// any device tends the room for bot seats.
+  Future<Game> playOut(String code, Map<String, OnlineService> people, {int maxMoves = 5000}) async {
+    for (var n = 0; n < maxMoves; n++) {
+      final room = await roomOf(code);
+      if (room.status == RoomStatus.over) return room.replay();
+      final g = room.replay();
+      final seat = room.seats[g.actor];
+      clock += 1000;
+      if (seat.bot) {
+        expect(await people.values.first.tend(code), isTrue);
+      } else {
+        expect(await people[seat.uid]!.play(code, Bot(g.actor).decide(g)), isNull);
+      }
+      for (final uid in people.keys) {
+        await people[uid]!.heartbeat(code);
+      }
+    }
+    fail('The match did not end.');
+  }
+
+  test('a private room: create, join by code, add a bot, start, play to the end', () async {
+    final host = device('h');
+    final ana = device('a');
+    final ben = device('b');
+    final code = await host.createPrivateRoom('Host');
+    expect(looksLikeCode(code), isTrue);
+
+    // Typed in lower case with a dash still works.
+    final typed = '${code.substring(0, 3).toLowerCase()}-${code.substring(3)}';
+    expect(await ana.joinRoom(typed, 'Ana'), code);
+    expect(await ben.joinRoom(code, 'Host'), code); // the name is taken: becomes "Host 2"
+    await expectLater(ana.addBot(code), throwsA(isA<RoomError>())); // only the host
+    await host.addBot(code);
+
+    var room = await roomOf(code);
+    expect([for (final s in room.seats) s.name], ['Host', 'Ana', 'Host 2', 'Bot Coral']);
+    expect(room.seats[3].bot, isTrue);
+
+    await host.startRoom(code);
+    room = await roomOf(code);
+    expect(room.status, RoomStatus.playing);
+    await expectLater(device('late').joinRoom(code, 'Late'), throwsA(isA<RoomError>()));
+
+    final g = await playOut(code, {'h': host, 'a': ana, 'b': ben});
+    expect(g.isOver, isTrue);
+    room = await roomOf(code);
+    expect(room.winner, g.winner);
+    expect(room.movers.length, room.actions.length);
+  });
+
+  test('wrong codes, full rooms and moves for other seats are refused', () async {
+    final host = device('h');
+    await expectLater(host.joinRoom('NOPE', 'x'), throwsA(isA<RoomError>()));
+    await expectLater(host.joinRoom('ZZZZZZ', 'x'), throwsA(isA<RoomError>()));
+    final code = await host.createPrivateRoom('Host');
+    for (final u in ['a', 'b', 'c']) {
+      await device(u).joinRoom(code, u);
+    }
+    await expectLater(device('d').joinRoom(code, 'd'), throwsA(isA<RoomError>()));
+    await host.startRoom(code);
+    final g = (await roomOf(code)).replay();
+    // Seat 0 (the host) moves first in setup; Ana cannot move for them.
+    final move = Bot(0).decide(g);
+    expect(await device('a').play(code, move), isNotNull);
+    expect(await host.play(code, move), isNull);
+  });
+
+  test('Quick Match puts four people at one table and starts at once', () async {
+    final people = {
+      for (final u in ['p1', 'p2', 'p3', 'p4']) u: device(u),
+    };
+    final codes = <String>{};
+    for (final MapEntry(:key, :value) in people.entries) {
+      codes.add(await value.quickMatch('Player $key'));
+      clock += 2000;
+    }
+    expect(codes.length, 1);
+    final code = codes.single;
+    expect(await people['p1']!.tend(code), isTrue);
+    final room = await roomOf(code);
+    expect(room.status, RoomStatus.playing);
+    expect(room.seats.where((s) => s.bot), isEmpty);
+    expect(room.isPrivate, isFalse);
+  });
+
+  test('Quick Match: three people start after 45 s; one person gets bots after 60 s', () async {
+    final a = device('a');
+    final code = await a.quickMatch('A');
+    await device('b').quickMatch('B');
+    await device('c').quickMatch('C');
+    for (final u in ['a', 'b', 'c']) {
+      await device(u).heartbeat(code);
+    }
+    expect(await a.tend(code), isFalse);
+    clock += quickStartWithThree.inMilliseconds;
+    for (final u in ['a', 'b', 'c']) {
+      clock += 1000;
+      await device(u).heartbeat(code);
+    }
+    expect(await a.tend(code), isTrue);
+    var room = await roomOf(code);
+    expect(room.status, RoomStatus.playing);
+    expect(room.seats.length, 3);
+
+    // A fifth person finds no open room, so gets a new one, and bots after a minute.
+    final solo = device('solo');
+    final code2 = await solo.quickMatch('Solo');
+    expect(code2, isNot(code));
+    for (var i = 0; i < 6; i++) {
+      clock += 10000;
+      await solo.heartbeat(code2);
+      await solo.tend(code2);
+    }
+    room = await roomOf(code2);
+    expect(room.status, RoomStatus.playing);
+    expect(room.seats.length, 4);
+    expect(room.seats.where((s) => s.bot).length, 3);
+  });
+
+  test('a lobby frees the seats of people who left without saying so', () async {
+    final a = device('a');
+    final code = await a.quickMatch('A');
+    await device('b').quickMatch('B');
+    expect((await roomOf(code)).seats.length, 2);
+    clock += lobbyStaleAfter.inMilliseconds + 5000;
+    await a.heartbeat(code);
+    expect(await a.tend(code), isTrue);
+    expect([for (final s in (await roomOf(code)).seats) s.uid], ['a']);
+  });
+
+  test('when time runs out, a bot moves for the player; a player away 3 minutes is played by a bot', () async {
+    final host = device('h');
+    final ana = device('a');
+    final code = await host.createPrivateRoom('Host');
+    await ana.joinRoom(code, 'Ana');
+    await host.addBot(code);
+    await host.startRoom(code);
+
+    // The host must place first; Ana's device does nothing until the time is up.
+    clock += 5000;
+    await host.heartbeat(code);
+    await ana.heartbeat(code);
+    expect(await ana.tend(code), isFalse);
+    clock += turnTime.inMilliseconds;
+    await ana.heartbeat(code);
+    // Ana is not in charge (the host is first and still here) until the room has been quiet.
+    expect(await host.tend(code), isTrue);
+    var room = await roomOf(code);
+    expect(room.actions.length, 1);
+    expect(room.movers.single, 0);
+
+    // Leaving mid-match hands the seat to a bot for good.
+    await ana.leave(code);
+    room = await roomOf(code);
+    expect(room.seats[1].bot, isTrue);
+    expect(room.seats[1].name, 'Ana');
+
+    // The host vanishes: after 3 minutes nobody is fresh, so any device tends, and bots play on.
+    clock += (awayAfter + const Duration(seconds: 5)).inMilliseconds;
+    room = await roomOf(code);
+    expect(room.isAway(0, clock), isTrue);
+    expect(room.botPlays(0, clock), isTrue);
+  });
+
+  test('a room session follows the match move by move', () async {
+    final host = device('h');
+    final code = await host.createPrivateRoom('Host');
+    await host.addBot(code);
+    await host.addBot(code);
+    final session = RoomSession(host, code, tick: const Duration(hours: 1))..start();
+    await Future<void>.delayed(Duration.zero);
+    expect(session.room!.status, RoomStatus.lobby);
+    expect(session.isHost, isTrue);
+    await host.startRoom(code);
+    await Future<void>.delayed(Duration.zero);
+    expect(session.game, isNotNull);
+    expect(session.mySeat, 0);
+
+    final g = session.game!;
+    expect(await session.play(Bot(0).decide(g)), isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(session.game!.history.length, 1);
+    expect(await session.play(Bot(0).decide(session.game!)), isNull);
+    await Future<void>.delayed(Duration.zero);
+    // Now it is a bot's turn: tending plays it.
+    clock += 1000;
+    expect(await host.tend(code), isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(session.game!.history.length, 3);
+    final fresh = (await roomOf(code)).replay();
+    expect(session.game!.history.length, fresh.history.length);
+    expect(session.game!.buildings.length, fresh.buildings.length);
+    session.dispose();
+  });
+}

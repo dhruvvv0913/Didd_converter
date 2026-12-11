@@ -74,12 +74,20 @@ class Announcement {
   /// Where a Volcano erupts.
   final Hex? crater;
 
-  /// The tiles it will hit (none for the Apocalypse, which hits buildings).
+  /// The tiles it hits without the totem: the whole coast for a Flood, the crater and the
+  /// tiles around it for a Volcano, none for the Apocalypse (which hits buildings).
   List<Hex> get tiles => switch (kind) {
     EventKind.flood => Rules.floodTiles(),
     EventKind.volcano => Rules.volcanoTiles(crater!),
     EventKind.apocalypse => const [],
   };
+
+  /// The tiles it hits with the totem standing on [totem]: its usual tiles plus the totem's
+  /// tile. The Apocalypse ignores the totem.
+  List<Hex> tilesWith(Hex? totem) => [
+    ...tiles,
+    if (totem != null && kind != EventKind.apocalypse && !tiles.contains(totem)) totem,
+  ];
 }
 
 /// A coastal side where ships dock. [resource] is null for a general (3:1) harbour.
@@ -153,6 +161,15 @@ class Game {
   bool rolled = false;
   (int, int)? dice;
   final Set<Vertex> expeditionsUsed = {};
+
+  /// The tile the totem stands on; null until the first 7.
+  Hex? totem;
+
+  /// The current player rolled a 7 and must move the totem before anything else.
+  bool placingTotem = false;
+
+  /// Where the totem stood when the most recent disaster struck, for the UI.
+  Hex? lastTotem;
 
   Announcement? next;
   int eventsSinceApocalypse = 0;
@@ -244,6 +261,19 @@ class Game {
     return rate;
   }
 
+  /// The tiles the announced event will hit if it struck now.
+  List<Hex> get nextTiles => next?.tilesWith(totem) ?? const [];
+
+  /// The rivals [p] could take a resource from by moving the totem to [tile]: those with a
+  /// building on one of its corners and something in hand.
+  List<int> totemVictims(Hex tile, int p) {
+    final who = <int>{
+      for (final v in tile.corners)
+        if (buildings[v] case final b? when b.owner != p && players[b.owner].hand.total > 0) b.owner,
+    };
+    return who.toList()..sort();
+  }
+
   // ---- Validation ---------------------------------------------------------------------------
 
   /// Why [a] is not allowed now, or null if it is.
@@ -280,9 +310,19 @@ class Game {
     if (p != current) return 'It is not your move.';
 
     if (a is! Roll && !rolled && a is! CancelOffer) return 'Roll the dice first.';
+    if (placingTotem && a is! PlaceTotem) return 'Move the totem first.';
     switch (a) {
       case Roll():
         return rolled ? 'You have already rolled.' : null;
+      case PlaceTotem(:final tile, :final from):
+        if (!placingTotem) return 'The totem moves only on a 7.';
+        if (!tiles.containsKey(tile)) return 'Put the totem on a land tile.';
+        final victims = totemVictims(tile, p);
+        if (from == null) return victims.isEmpty ? null : 'Pick who to take a resource from.';
+        if (!victims.contains(from)) {
+          return 'You can only take from a rival with a building on that tile and something in hand.';
+        }
+        return null;
       case Expedition(:final at, :final tile):
         final b = buildings[at];
         if (b == null || b.owner != p || !b.stronghold) return 'Expeditions leave from your Strongholds.';
@@ -374,6 +414,25 @@ class Game {
         }
       case Roll():
         _roll();
+      case PlaceTotem(:final tile, :final from):
+        totem = tile;
+        placingTotem = false;
+        log.add('${me.name} moves the totem to the ${_place(tile)}.');
+        if (from != null) {
+          final victim = players[from].hand;
+          for (var i = 0; i < Rules.totemSteal && victim.total > 0; i++) {
+            var x = _rng.nextInt(victim.total);
+            for (final r in Resource.values) {
+              x -= victim[r];
+              if (x < 0) {
+                victim[r] = victim[r] - 1;
+                me.hand[r] = me.hand[r] + 1;
+                break;
+              }
+            }
+          }
+          log.add('${me.name} takes a resource from ${players[from].name}.');
+        }
       case Expedition(:final at, :final tile):
         final r = tiles[tile]!.terrain.resource!;
         final n = expeditionYield(tile);
@@ -436,7 +495,8 @@ class Game {
     final sum = d1 + d2;
     final who = players[current].name;
     if (sum == 7) {
-      log.add('$who rolls 7: nothing grows this time.');
+      placingTotem = true;
+      log.add('$who rolls 7: nothing grows this time. $who moves the totem.');
       return;
     }
     log.add('$who rolls $sum.');
@@ -503,8 +563,9 @@ class Game {
     final crater = kind == EventKind.volcano ? _pickCrater() : null;
     next = Announcement(kind, strikeRound, crater: crater);
     log.add(switch (kind) {
-      EventKind.flood => 'Warning: next round a Flood will cover the whole coast.',
-      EventKind.volcano => 'Warning: next round a Volcano erupts on the ${_place(crater!)}.',
+      EventKind.flood => 'Warning: next round a Flood will cover the whole coast, and the totem\'s tile.',
+      EventKind.volcano =>
+        'Warning: next round a Volcano erupts on the ${_place(crater!)}, and hits the totem\'s tile.',
       EventKind.apocalypse => 'Warning: the APOCALYPSE strikes next round. Only Strongholds and Homes will stand.',
     });
   }
@@ -547,17 +608,20 @@ class Game {
       return;
     }
     eventsSinceApocalypse++;
+    lastTotem = totem;
     final effects = Rules.effects[e.kind]!;
-    for (final h in e.tiles) {
+    for (final h in e.tilesWith(totem)) {
       final t = tiles[h];
       final r = t?.terrain.resource;
       if (t == null || r == null) continue;
       t.effect = TileEffect(e.kind, effects[r]!, round);
     }
+    final t = totem;
+    final alsoTotem = t != null && !e.tiles.contains(t) ? ' The totem draws it to the ${_place(t)} too.' : '';
     log.add(
       e.kind == EventKind.flood
-          ? 'The Flood strikes the whole coast.'
-          : 'The Volcano erupts on the ${_place(e.crater!)}, burying the tiles around it.',
+          ? 'The Flood strikes the whole coast.$alsoTotem'
+          : 'The Volcano erupts on the ${_place(e.crater!)}, burying the tiles around it.$alsoTotem',
     );
   }
 

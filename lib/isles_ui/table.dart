@@ -8,8 +8,11 @@ import 'dart:convert';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../isles/isles.dart';
+import '../online/room.dart';
+import '../online/room_session.dart';
 
-enum Seat { human, bot }
+/// Who plays a seat: a person on this device, a bot, or (online) a person on another device.
+enum Seat { human, bot, remote }
 
 /// What a tap on the board does.
 enum Tool { none, tunnel, bunker, stronghold, expedition }
@@ -61,12 +64,14 @@ class SavedTable {
 class TableCubit extends Cubit<TableState> {
   TableCubit({
     required GameConfig config,
-    required this.seats,
+    required List<Seat> seats,
     List<Action> actions = const [],
     this.botDelay = const Duration(milliseconds: 700),
     this.onSave,
     int autoplay = 0,
-  }) : game = Game.replay(config, actions),
+  }) : _local = Game.replay(config, actions),
+       _seats = seats,
+       online = null,
        super(const TableState(version: 0)) {
     // For testing: let bots play every seat for a while first.
     for (var i = 0; i < autoplay && !game.isOver; i++) {
@@ -76,8 +81,47 @@ class TableCubit extends Cubit<TableState> {
     _afterChange();
   }
 
-  final Game game;
-  final List<Seat> seats;
+  /// An online match: the room's session keeps the game in step with the other devices,
+  /// and moves go to the room instead of straight to the engine.
+  TableCubit.online(RoomSession this.online)
+    : _local = null,
+      _seats = const [],
+      botDelay = Duration.zero,
+      onSave = null,
+      super(const TableState(version: 0)) {
+    viewer = online!.mySeat;
+    _seenVersion = online!.version;
+    online!.addListener(_onRoom);
+  }
+
+  final RoomSession? online;
+  final Game? _local;
+  final List<Seat> _seats;
+  int _seenVersion = 0;
+  bool _sending = false;
+
+  Game get game => online?.game ?? _local!;
+
+  List<Seat> get seats {
+    final o = online;
+    if (o == null) return _seats;
+    final room = o.room!;
+    return [
+      for (var i = 0; i < room.seats.length; i++)
+        room.seats[i].bot
+            ? Seat.bot
+            : i == o.mySeat
+            ? Seat.human
+            : Seat.remote,
+    ];
+  }
+
+  /// Online: the person in [p] has not been seen for a while, so a bot plays for them.
+  bool isAway(int p) {
+    final o = online;
+    return o != null && o.room!.isAway(p, o.service.now());
+  }
+
   Duration botDelay;
 
   /// Called with the match as JSON after every move (and with '' once it is over).
@@ -130,9 +174,46 @@ class TableCubit extends Cubit<TableState> {
       emit(TableState(version: state.version + 1, tool: state.tool, message: error));
       return error;
     }
+    if (online != null) {
+      _send(a);
+      return null;
+    }
     game.apply(a);
     _afterChange();
     return null;
+  }
+
+  /// Online: the move goes to the room; the board updates when the room does.
+  Future<void> _send(Action a) async {
+    if (_sending) return;
+    _sending = true;
+    final error = await online!.play(a);
+    _sending = false;
+    if (isClosed) return;
+    if (error != null) {
+      emit(TableState(version: state.version + 1, tool: state.tool, message: error));
+    } else if (a is! Roll && a is! EndTurn) {
+      // Keep the chosen tool after a build only while it can still be used.
+      emit(TableState(version: state.version + 1, tool: state.tool));
+    }
+  }
+
+  /// Seconds left for the player to move (online only).
+  int get secondsLeft => online?.secondsLeft() ?? 0;
+
+  bool get finishedOnline => online?.room?.status == RoomStatus.over;
+
+  void _onRoom() {
+    final o = online!;
+    if (isClosed) return;
+    // A new move, or anything else in the room (someone away, the timer): redraw.
+    final moved = o.version != _seenVersion;
+    _seenVersion = o.version;
+    if (moved && state.tool != Tool.none && !myMove) {
+      emit(TableState(version: state.version + 1));
+    } else {
+      _emit();
+    }
   }
 
   void _afterChange() {
@@ -154,6 +235,7 @@ class TableCubit extends Cubit<TableState> {
 
   @override
   Future<void> close() {
+    online?.removeListener(_onRoom);
     _botTimer?.cancel();
     return super.close();
   }

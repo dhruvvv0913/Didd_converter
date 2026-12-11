@@ -19,12 +19,21 @@ Game afterSetup({int players = 4, int seed = 1}) {
   return g;
 }
 
-/// Everyone rolls and ends their turn until [round] starts.
+/// Everyone rolls (moving the totem like a bot on a 7) and ends their turn until [round] starts.
 void playToRound(Game g, int round) {
   while (g.round < round) {
-    g
-      ..apply(Roll(g.current))
-      ..apply(EndTurn(g.current));
+    g.apply(Roll(g.current));
+    if (g.placingTotem) g.apply(Bot(g.current).decide(g));
+    g.apply(EndTurn(g.current));
+  }
+}
+
+/// Rolls for the current player until a 7 comes up (ending turns in between).
+void rollUntilSeven(Game g) {
+  for (;;) {
+    g.apply(Roll(g.current));
+    if (g.placingTotem) return;
+    g.apply(EndTurn(g.current));
   }
 }
 
@@ -50,7 +59,10 @@ void main() {
           expect(t.number == null, t.terrain == Terrain.desert);
         }
         expect(counts, Rules.terrainCounts);
-        final nums = [for (final t in g.tiles.values) if (t.number != null) t.number!]..sort();
+        final nums = [
+          for (final t in g.tiles.values)
+            if (t.number != null) t.number!,
+        ]..sort();
         expect(nums, Rules.numbers);
         bool hot(Tile? t) => t?.number == 6 || t?.number == 8;
         for (final t in g.tiles.values.where(hot)) {
@@ -192,9 +204,12 @@ void main() {
       expect(Rules.floodTiles().every((h) => h.ring == 2), isTrue);
       expect(Rules.volcanoTiles(Hex.origin), hasLength(7));
       expect(Rules.volcanoTiles(const Hex(2, 0)), hasLength(4), reason: 'the sea takes the rest');
+      const volcano = Announcement(EventKind.volcano, 5, crater: Hex.origin);
+      expect(volcano.tilesWith(null), hasLength(7));
 
       final g = afterSetup();
       playToRound(g, 4);
+      g.totem = null; // no 7 yet
       g.next = const Announcement(EventKind.flood, 5);
       playToRound(g, 5);
       for (final t in g.tiles.values) {
@@ -207,11 +222,48 @@ void main() {
       }
     });
 
+    for (final kind in [EventKind.flood, EventKind.volcano]) {
+      test('a ${kind.label} strikes its usual tiles plus the tile the totem stands on when it strikes', () {
+        final g = afterSetup();
+        playToRound(g, 4);
+        // A Volcano on the far coast; the totem first on a tile it would hit anyway, then moved inland.
+        const crater = Hex(2, 0);
+        g.next = Announcement(kind, 5, crater: crater);
+        final usual = g.next!.tiles;
+        final inside = usual.first;
+        final outside = g.tiles.values.firstWhere((t) => t.terrain.resource != null && !usual.contains(t.hex)).hex;
+        g.totem = inside;
+        expect(g.nextTiles, unorderedEquals(usual), reason: 'nothing extra when the totem is inside the area');
+        g.totem = outside; // moved by a 7 during the warning round
+        expect(g.nextTiles, unorderedEquals([...usual, outside]));
+        for (final t in g.tiles.values) {
+          t.effect = null;
+        }
+        playToRound(g, 5);
+        final hit = [
+          for (final t in g.tiles.values)
+            if (t.activeEffect(5) != null) t.hex,
+        ];
+        expect(
+          hit,
+          unorderedEquals([
+            for (final h in [...usual, outside])
+              if (g.tiles[h]!.terrain.resource != null) h,
+          ]),
+        );
+        expect(g.tiles[outside]!.effect!.pattern, Rules.effects[kind]![g.tiles[outside]!.terrain.resource]);
+        expect(g.lastTotem, outside);
+      });
+    }
+
     test('Apocalypse: Strongholds drop to Bunkers, other Bunkers fall, Homes and Tunnels stay', () {
       final g = afterSetup();
       playToRound(g, 4);
       final tunnels = Map.of(g.tunnels);
-      final p0 = [for (final e in g.buildings.entries) if (e.value.owner == 0) e];
+      final p0 = [
+        for (final e in g.buildings.entries)
+          if (e.value.owner == 0) e,
+      ];
       final home = p0.firstWhere((e) => e.value.home).key;
       final other = p0.firstWhere((e) => !e.value.home).key;
       g.buildings[home]!.stronghold = true;
@@ -231,6 +283,97 @@ void main() {
       int c(int since, bool had) => Rules.apocalypseChance(eventsSinceApocalypse: since, hadApocalypse: had);
       expect([c(0, false), c(1, false), c(2, false), c(3, false), c(4, false), c(9, false)], [0, 40, 80, 80, 80, 80]);
       expect([c(0, true), c(1, true), c(2, true)], [5, 40, 80]);
+    });
+  });
+
+  group('the totem', () {
+    test('a 7 makes the roller move the totem before anything else; no totem before the first 7', () {
+      final g = afterSetup();
+      expect(g.totem, isNull);
+      rollUntilSeven(g);
+      final p = g.current;
+      expect(g.validate(EndTurn(p)), contains('totem'));
+      expect(g.validate(BankTrade(p, Resource.wood, Resource.clay)), contains('totem'));
+      expect(g.validate(PlaceTotem(p, const Hex(3, 0))), contains('land'));
+      final empty = g.tiles.keys.firstWhere((h) => h.corners.every((v) => g.buildings[v] == null));
+      g.apply(PlaceTotem(p, empty));
+      expect(g.totem, empty);
+      expect(g.placingTotem, isFalse);
+      expect(g.validate(PlaceTotem(p, empty)), contains('only on a 7'));
+      g.apply(EndTurn(p));
+    });
+
+    test('the roller takes 1 resource from a rival they pick on that tile; never from themselves', () {
+      final g = afterSetup();
+      rollUntilSeven(g);
+      final p = g.current, q = (p + 1) % 4, r = (p + 2) % 4;
+      final tile = g.tiles.values.firstWhere((t) => t.terrain.resource != null).hex;
+      g.buildings.clear();
+      final c = tile.corners;
+      g.buildings[c[0]] = Building(q, home: true);
+      g.buildings[c[2]] = Building(r, home: true);
+      g.buildings[c[4]] = Building(p, home: true);
+      for (final pl in g.players) {
+        pl.hand.subtract(pl.hand.copy());
+      }
+      g.players[q].hand.add(Bag({Resource.stone: 2}));
+      g.players[r].hand.add(Bag({Resource.fish: 1}));
+      expect(g.totemVictims(tile, p), unorderedEquals([q, r]));
+      expect(g.validate(PlaceTotem(p, tile)), contains('Pick'));
+      expect(g.validate(PlaceTotem(p, tile, from: p)), isNotNull);
+      g.apply(PlaceTotem(p, tile, from: q));
+      expect(g.players[q].hand.toJson(), {'stone': 1});
+      expect(g.players[p].hand.toJson(), {'stone': 1});
+      expect(g.players[r].hand.total, 1);
+    });
+
+    test('a rival with an empty hand cannot be picked; with nobody to rob the totem still moves', () {
+      final g = afterSetup();
+      rollUntilSeven(g);
+      final p = g.current, q = (p + 1) % 4;
+      final tile = g.tiles.keys.first;
+      g.buildings
+        ..clear()
+        ..[tile.corners[0]] = Building(q, home: true);
+      g.players[q].hand.subtract(g.players[q].hand.copy());
+      expect(g.totemVictims(tile, p), isEmpty);
+      expect(g.validate(PlaceTotem(p, tile, from: q)), isNotNull);
+      g.apply(PlaceTotem(p, tile));
+      expect(g.totem, tile);
+    });
+
+    test('the totem never stops a tile producing', () {
+      final g = afterSetup();
+      final tile = g.tiles.values.firstWhere((t) => t.number == 8);
+      for (final t in g.tiles.values) {
+        t.effect = null;
+      }
+      final before = g.production(8);
+      g.totem = tile.hex;
+      expect([for (final b in g.production(8)) b.toJson()], [for (final b in before) b.toJson()]);
+    });
+
+    test('a bot adds a rival tile to a known Volcano, not its own, and robs when it can', () {
+      final g = afterSetup();
+      rollUntilSeven(g);
+      final p = g.current, q = (p + 1) % 4;
+      g.buildings.clear();
+      // A Volcano on the far coast; clay pits elsewhere would be shaken if the totem pulls it there.
+      const crater = Hex(2, 0);
+      final away = Rules.volcanoTiles(crater);
+      final clay = g.tiles.values.where((t) => t.terrain == Terrain.clayPit && !away.contains(t.hex)).toList();
+      expect(clay.length, greaterThanOrEqualTo(2), reason: 'island 1 has two clay pits clear of the crater');
+      final mine = clay[0].hex.corners.first,
+          theirs = clay[1].hex.corners.firstWhere((v) => !v.hexes.contains(clay[0].hex));
+      g.buildings[mine] = Building(p, home: true);
+      g.buildings[theirs] = Building(q, home: true)..stronghold = true;
+      g.players[q].hand.add(Bag({Resource.wood: 1}));
+      g.next = Announcement(EventKind.volcano, g.round + 1, crater: crater);
+      final a = Bot(p).decide(g) as PlaceTotem;
+      expect(theirs.hexes, contains(a.tile), reason: 'a tile under the rival Stronghold');
+      expect(mine.hexes, isNot(contains(a.tile)), reason: 'not the bot\'s own');
+      expect(a.from, q);
+      expect(g.validate(a), isNull);
     });
   });
 

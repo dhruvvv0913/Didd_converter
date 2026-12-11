@@ -111,6 +111,7 @@ class _BoardPainter extends CustomPainter {
       _tile(canvas, t);
     }
     _warning(canvas);
+    _totem(canvas);
     for (final MapEntry(key: e, value: p) in g.tunnels.entries) {
       _tunnel(canvas, e, Look.player(p));
     }
@@ -224,7 +225,7 @@ class _BoardPainter extends CustomPainter {
     final next = g.next;
     if (next == null || next.kind == EventKind.apocalypse) return;
     final colour = Look.event(next.kind);
-    for (final h in next.tiles) {
+    for (final h in g.nextTiles) {
       final centre = l.hex(h);
       final inner = [for (final p in l.outline(h)) centre + (p - centre) * 0.86];
       c.drawPath(
@@ -240,6 +241,33 @@ class _BoardPainter extends CustomPainter {
       final at = l.hex(crater) + Offset(u * 0.45, -u * 0.42);
       c.drawCircle(at, u * 0.2, Paint()..color = Colors.black87);
       _icon(c, Icons.volcano, at, u * 0.3, colour);
+    }
+  }
+
+  /// The totem: a tall marker on the tile the next Flood or Volcano also hits.
+  void _totem(Canvas c) {
+    final h = g.totem;
+    if (h == null) return;
+    final at = l.hex(h) + Offset(-u * 0.48, -u * 0.36);
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: at, width: u * 0.26, height: u * 0.5),
+      Radius.circular(u * 0.07),
+    );
+    c
+      ..drawRRect(body.inflate(u * 0.03), Paint()..color = Colors.black87)
+      ..drawRRect(body, Paint()..color = const Color(0xFF8D6E63))
+      ..drawRRect(
+        body,
+        Paint()
+          ..color = const Color(0xFFFFE082)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.035,
+      );
+    for (final dy in [-0.13, 0.05]) {
+      final eye = at + Offset(0, u * dy);
+      c
+        ..drawCircle(eye + Offset(-u * 0.055, 0), u * 0.03, Paint()..color = const Color(0xFFFFE082))
+        ..drawCircle(eye + Offset(u * 0.055, 0), u * 0.03, Paint()..color = const Color(0xFFFFE082));
     }
   }
 

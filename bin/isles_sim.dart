@@ -23,6 +23,7 @@ void _run(int players, int games) {
   final events = {for (final k in EventKind.values) k: 0};
   final apocalypsesPerGame = <int>[];
   final craterRing = [0, 0, 0];
+  var totemMoves = 0, steals = 0, totemExtra = 0, disasters = 0;
   var stalled = 0, homeOnly = 0, lostToApocalypse = 0, apocalypseStrikes = 0;
   var expeditions = 0, expeditionGain = 0, bankTrades = 0, harbourTrades = 0, offers = 0, accepted = 0;
   final built = {for (final k in BuildKind.values) k: 0};
@@ -36,6 +37,10 @@ void _run(int players, int games) {
       final pointsBefore = [for (var i = 0; i < players; i++) g.points(i)];
       final a = bots[g.actor].decide(g);
       if (a case Expedition(:final tile)) expeditionGain += g.expeditionYield(tile);
+      if (a case PlaceTotem(:final from)) {
+        totemMoves++;
+        if (from != null) steals++;
+      }
       if (a case BankTrade(:final player, :final give) when g.tradeRate(player, give) < Rules.bankRate) harbourTrades++;
       g.apply(a);
       switch (a) {
@@ -60,6 +65,10 @@ void _run(int players, int games) {
         seen = e;
         events[e.kind] = events[e.kind]! + 1;
         if (e.crater != null) craterRing[e.crater!.ring]++;
+        if (e.kind != EventKind.apocalypse) {
+          disasters++;
+          if (g.lastTotem case final t? when !e.tiles.contains(t)) totemExtra++;
+        }
         if (e.kind == EventKind.apocalypse) {
           apocalypses++;
           apocalypseStrikes++;
@@ -102,6 +111,8 @@ void _run(int players, int games) {
   final craters = craterRing.fold(0, (a, b) => a + b);
   print('Volcano craters: centre ${pct(craterRing[0], craters)}, middle ring ${pct(craterRing[1], craters)}, '
       'coast ${pct(craterRing[2], craters)}');
+  print('Totem: ${(totemMoves / games).toStringAsFixed(1)} moves per game (${pct(steals, totemMoves)} with a steal); '
+      'Floods and Volcanoes with an extra tile from the totem: ${pct(totemExtra, disasters)}');
   print('Per game: ${(built[BuildKind.tunnel]! / games).toStringAsFixed(1)} Tunnels, '
       '${(built[BuildKind.bunker]! / games).toStringAsFixed(1)} Bunkers, '
       '${(built[BuildKind.stronghold]! / games).toStringAsFixed(1)} Strongholds, '
