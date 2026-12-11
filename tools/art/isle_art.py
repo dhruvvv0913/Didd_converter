@@ -472,10 +472,12 @@ def lava_material(name='lava'):
     return m
 
 
-def terrain_material(name, layers, mask_fn=None):
+def terrain_material(name, layers, mask_fn=None, fissures=None):
     """A ground material mixing up to 3 texture layers by slope/height/noise masks.
     layers: list of dict(tid=, scale=, tint=, brightness=, bump=) — base first.
-    Each further layer has a 'mask' recipe: ('slope', lo, hi) | ('height', lo, hi) | ('noise', scale, lo, hi)."""
+    Each further layer has a 'mask' recipe: ('slope', lo, hi) | ('height', lo, hi) | ('noise', scale, lo, hi).
+    fissures: dict(scale=, width=, strength=, colour=, patch=(scale, lo, hi)) adds glowing cracks (lava
+    under ash) along the edges of a cell pattern, only where a noise patch mask allows."""
     m, nd = new_material(name)
     tc = nd.new('ShaderNodeTexCoord')
     coords = tc.outputs['Object']
@@ -507,6 +509,30 @@ def terrain_material(name, layers, mask_fn=None):
             rough = nd.mix(fac, rough, s['rough'])
         if 'height' in s and height is not None:
             height = nd.mix(fac, height, s['height'])
+    if fissures:
+        vor = nd.new('ShaderNodeTexVoronoi', Scale=fissures.get('scale', 6.0), _feature='DISTANCE_TO_EDGE')
+        warp = nd.new('ShaderNodeTexNoise', Scale=3.0, Detail=4.0)
+        nd.link(coords, warp.inputs['Vector'])
+        wv = nd.new('ShaderNodeVectorMath', _operation='MULTIPLY_ADD')
+        nd.link(warp.outputs['Color'], wv.inputs[0])
+        wv.inputs[1].default_value = (0.12, 0.12, 0.12)
+        shift = nd.new('ShaderNodeVectorMath', _operation='ADD')
+        nd.link(coords, shift.inputs[0])
+        shift.inputs[1].default_value = fissures.get('offset', (0.0, 0.0, 0.0))
+        nd.link(shift.outputs['Vector'], wv.inputs[2])
+        nd.link(wv.outputs['Vector'], vor.inputs['Vector'])
+        crack = nd.ramp([(0.0, (1, 1, 1)), (fissures.get('width', 0.035), (0, 0, 0))], vor.outputs['Distance'])
+        ps, plo, phi = fissures.get('patch', (2.0, 0.45, 0.6))
+        pn = nd.new('ShaderNodeTexNoise', Scale=ps, Detail=3.0)
+        nd.link(coords, pn.inputs['Vector'])
+        patch = nd.ramp([(plo, (0, 0, 0)), (phi, (1, 1, 1))], pn.outputs['Fac'])
+        glow = nd.math('MULTIPLY', crack.outputs['Color'], patch.outputs['Color'], clamp=True)
+        # the crack itself is dark rock round a bright seam
+        color = nd.mix(glow, color, (0.05, 0.012, 0.004))
+        bsdf = finish(nd, color, rough, height, layers[0].get('bump', 0.35),
+                      extra={'Emission Color': fissures.get('colour', (1.0, 0.28, 0.03))})
+        nd.link(nd.math('MULTIPLY', glow, fissures.get('strength', 12.0)), bsdf.inputs['Emission Strength'])
+        return m
     finish(nd, color, rough, height, layers[0].get('bump', 0.35))
     return m
 

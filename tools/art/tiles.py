@@ -18,6 +18,9 @@ import isle_art as A
 _M = {}
 
 
+_seed = [0]  # the tile being built, so each kind's ash cracks differently
+
+
 def M():
     if _M:
         return _M
@@ -56,9 +59,11 @@ def M():
         dict(tid='mud_cracked_dry_03', scale=3.6, brightness=0.17, sat=0.5, mask=('noise', 3.2, 0.55, 0.64)),
     ])
     _M['ash'] = A.terrain_material('g_ash', [
-        dict(tid='moon_dusted_01', scale=1.4, brightness=0.32, tint=(0.55, 0.52, 0.5), bump=0.4),
-        dict(tid='burned_ground_01', scale=1.6, brightness=0.45, mask=('noise', 3.0, 0.5, 0.62)),
-    ])
+        dict(tid='moon_dusted_01', scale=1.4, brightness=0.13, tint=(0.5, 0.49, 0.5), sat=0.2, bump=0.45),
+        dict(tid='burned_ground_01', scale=1.6, brightness=0.22, sat=0.4, mask=('noise', 3.0, 0.48, 0.6)),
+        dict(tid='dark_rock', scale=2.2, brightness=0.3, sat=0.2, mask=('slope', 0.6, 0.85)),
+    ], fissures=dict(scale=5.0, width=0.012, strength=5.0, colour=(1.0, 0.2, 0.02), patch=(2.0, 0.53, 0.62),
+                    offset=(_seed[0] * 0.37, _seed[0] * 0.61, _seed[0] * 0.13)))
     _M['stone'] = A.tex_material('stone_blocks', 'medieval_blocks_02', 6.0, bump=0.5, brightness=0.6)
     _M['slate'] = A.tex_material('slates', 'castle_wall_slates', 6.0, bump=0.4, brightness=0.55)
     _M['wood'] = A.tex_material('wood', 'medieval_wood', 8.0, bump=0.3, brightness=0.45)
@@ -76,8 +81,8 @@ def M():
     _M['charred'] = A.flat_material('charred', (0.02, 0.018, 0.016), 0.95)
     _M['water'] = A.water_material('lagoon', rough=0.03, wave_scale=18, bump=0.12, clear=True,
                                    absorb=(0.22, 0.62, 0.58), density=7.0, scatter=(0.25, 0.5, 0.45))
-    _M['flood'] = A.water_material('floodwater', rough=0.03, wave_scale=12, bump=0.1, clear=True,
-                                  absorb=(0.6, 0.5, 0.33), density=7.0, scatter=(0.5, 0.4, 0.25))
+    _M['flood'] = A.water_material('floodwater', rough=0.02, wave_scale=9, bump=0.1, clear=True,
+                                  absorb=(0.5, 0.44, 0.3), density=4.5, scatter=(0.3, 0.26, 0.17))
     _M['scum'] = _scum()
     _M['fire'] = A.emissive('fire', (1.0, 0.42, 0.08), 14.0)
     _M['window'] = A.emissive('window', (1.0, 0.55, 0.18), 5.0)
@@ -114,11 +119,11 @@ def _scum():
     nd.link(mp.outputs['Vector'], n.inputs['Vector'])
     fine = nd.new('ShaderNodeTexNoise', Scale=60.0, Detail=4.0)
     nd.link(tc.outputs['Object'], fine.inputs['Vector'])
-    streak = nd.ramp([(0.52, (0, 0, 0)), (0.66, (1, 1, 1))], n.outputs['Fac'])
+    streak = nd.ramp([(0.6, (0, 0, 0)), (0.72, (1, 1, 1))], n.outputs['Fac'])
     alpha = nd.math('MULTIPLY', streak.outputs['Color'], fine.outputs['Fac'], clamp=True)
     col = nd.ramp([(0.3, (0.16, 0.13, 0.09)), (0.8, (0.42, 0.38, 0.3))], fine.outputs['Fac'])
     bsdf = A.finish(nd, col.outputs['Color'], 0.6)
-    nd.link(nd.math('MULTIPLY', alpha, 1.6, clamp=True), bsdf.inputs['Alpha'])
+    nd.link(nd.math('MULTIPLY', alpha, 1.1, clamp=True), bsdf.inputs['Alpha'])
     return m
 
 
@@ -350,6 +355,7 @@ def build_tile(kind, state='normal', variant=0, origin=(0, 0, 0), coll=None):
     coll = coll or bpy.context.scene.collection
     seed = zlib.crc32(f'{kind}/{variant}'.encode()) % 1000  # stable across runs, unlike hash()
     t = Tile(origin, seed, coll)
+    _seed[0] = seed
     M()
     lib()
     globals()['_' + kind](t, state)
@@ -675,6 +681,17 @@ def _flood(t):
     t.put(water, 0, 0, 0.032)
     scum = hex_slab('scum', 0.985, 0.001, m['scum'])
     t.put(scum, 0, 0, 0.0335)
-    for i in range(10):
-        deb = A.box('debris', (0.03, 0.006, 0.004), mat=m['wood'])
-        t.put(deb, t.rng.uniform(-0.5, 0.5), t.rng.uniform(-0.5, 0.4), 0.035, rot=t.rng.uniform(0, 3))
+    # what the water carried off: planks, a barrel, a broken fence and a drifting log
+    for i in range(7):
+        deb = A.box('plank', (0.07, 0.016, 0.006), mat=m['planks'])
+        t.put(deb, t.rng.uniform(-0.5, 0.5), t.rng.uniform(-0.5, 0.4), 0.034, rot=t.rng.uniform(0, 3))
+    barrel = A.cylinder('barrel', 0.018, 0.04, (0, 0, 0), m['wood'], 10)
+    barrel.rotation_euler = (math.pi / 2, 0, 0.6)
+    t.put(barrel, t.rng.uniform(-0.4, 0.4), t.rng.uniform(-0.45, -0.2), 0.034)
+    log = A.cylinder('log', 0.012, 0.16, (0, 0, 0), m['bark'], 8)
+    log.rotation_euler = (math.pi / 2, 0, 1.9)
+    t.put(log, t.rng.uniform(-0.35, 0.35), t.rng.uniform(-0.1, 0.3), 0.034)
+    for k in range(4):
+        rail = A.box('rail', (0.006, 0.006, 0.04), mat=m['wood'])
+        rail.rotation_euler = (0.35 * (k % 2 - 0.5), 0, 0)
+        t.put(rail, 0.3 + k * 0.03, -0.35, 0.045)
