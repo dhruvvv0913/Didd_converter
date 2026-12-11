@@ -10,6 +10,12 @@ void showRulesSheet(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   backgroundColor: Look.panel,
+  // a readable column on a wide screen, not lines across the whole window
+  constraints: const BoxConstraints(maxWidth: 760),
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+    side: BorderSide(color: Look.bronzeDark),
+  ),
   builder: (_) => DraggableScrollableSheet(
     expand: false,
     initialChildSize: 0.85,
@@ -23,7 +29,13 @@ class _Rules extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const h = TextStyle(fontSize: 18, fontWeight: FontWeight.w800);
+    const h = TextStyle(
+      fontFamily: 'Cinzel',
+      fontSize: 19,
+      fontWeight: FontWeight.w700,
+      color: Look.parchment,
+      height: 2.2,
+    );
     Widget p(String s) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(s));
     Widget cost(BuildKind k, String what) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -48,7 +60,11 @@ class _Rules extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('How to play', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const Text('THE RULES', style: Look.label),
+        const Text(
+          'How to play',
+          style: TextStyle(fontFamily: 'Cinzel', fontSize: 28, fontWeight: FontWeight.w800, color: Look.parchment),
+        ),
         const SizedBox(height: 10),
         p(
           'First to ${Rules.targetPoints} points wins. A Bunker is worth ${Rules.bunkerPoints}, a Stronghold ${Rules.strongholdPoints}.',

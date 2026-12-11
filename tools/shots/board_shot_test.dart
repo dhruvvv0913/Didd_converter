@@ -225,6 +225,18 @@ void main() {
         await settle();
       },
     );
+    await shootWidget(
+      tester,
+      'rules',
+      const Size(1600, 1000),
+      TableScreen(
+        config: GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']),
+        seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot],
+        autoplay: 160,
+        save: false,
+      ),
+      then: () => tester.tap(find.byTooltip('Rules')),
+    );
     // the market, on the first human's turn after a roll
     final config = GameConfig(seed: 5, names: ['Ana', 'Bo', 'Cy', 'Di']);
     final probe = Game(config);
