@@ -22,6 +22,7 @@ class BoardSnapshot {
       turn = (g.round, g.current),
       rolled = g.rolled,
       next = g.next,
+      last = g.lastEvent,
       over = g.phase == Phase.over;
 
   final Map<Vertex, (int, bool)> buildings;
@@ -32,6 +33,11 @@ class BoardSnapshot {
   final bool rolled;
   final Announcement? next;
   final bool over;
+
+  /// The last disaster to strike, to tell when a new one does (an Apocalypse changes no tile).
+  final Announcement? last;
+
+  bool _apocalypseIn(Game g) => !identical(g.lastEvent, last) && g.lastEvent?.kind == EventKind.apocalypse;
 
   /// The sounds for going from [this] to [g]'s state: each a name in assets/sounds and a delay
   /// in seconds, timed with the animations [changesTo] makes.
@@ -65,6 +71,11 @@ class BoardSnapshot {
     };
     if (struck.contains(EventKind.flood) || struck.contains(EventKind.apocalypse)) cues.add(('isles_flood', 0));
     if (struck.contains(EventKind.volcano) || struck.contains(EventKind.apocalypse)) cues.add(('isles_volcano', 0));
+    if (_apocalypseIn(g)) {
+      cues
+        ..add(('isles_thunder', 0))
+        ..add(('isles_volcano', 0.4));
+    }
     if (g.next != null && next == null) cues.add(('isles_thunder', 0.2));
     if (g.phase == Phase.over && !over) cues.add(('win', 0.8));
     if (g.phase == Phase.play && turn.$2 != g.current && !newRoll) cues.add(('isles_turn', struck.isEmpty ? 0 : 1.2));
@@ -124,6 +135,11 @@ class BoardSnapshot {
     } else if (strikes > 0) {
       if (g.lastEvent?.kind == EventKind.flood) fx.add(SurgeFx(now));
       fx.add(FlashFx(now, const Color(0xFFD8E6FF), 0.22, 0.5));
+    }
+    if (_apocalypseIn(g)) {
+      fx
+        ..add(FlashFx(now, const Color(0xFF000000), 0.55, 3.0))
+        ..add(ApocalypseFx(now, g.tiles.keys.toList()));
     }
     if (g.next != null && next == null) fx.add(FlashFx(now, Look.event(g.next!.kind), 0.12, 0.9));
     return fx;
@@ -447,6 +463,49 @@ class SurgeFx extends Fx {
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.03,
         );
+    }
+  }
+}
+
+/// The Apocalypse: a blood-red shockwave rolling out from the island's heart, the ground lit
+/// from below along every tile's seams, and the sky flaring.
+class ApocalypseFx extends Fx {
+  ApocalypseFx(double start, this.tiles) : super(start, 3.0);
+  final List<Hex> tiles;
+
+  @override
+  void paint(Canvas c, BoardLayout l, Size size, double t) {
+    final u = l.unit;
+    // a red sky-flare
+    c.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF8A0E0A).withValues(alpha: 0.22 * _bump(t, 0.05, 0.8)),
+    );
+    // the seams between the tiles burn
+    final seam = _bump(t, 0.15, 0.6);
+    for (final h in tiles) {
+      c.drawPath(
+        Path()..addPolygon(l.outline(h), true),
+        Paint()
+          ..color = const Color(0xFFFF3A14).withValues(alpha: 0.55 * seam)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.03
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.03),
+      );
+    }
+    // two shockwaves
+    for (var i = 0; i < 2; i++) {
+      final k = ((t - i * 0.25) / 0.7).clamp(0.0, 1.0);
+      if (k <= 0 || k >= 1) continue;
+      final r = u * (0.3 + 6.5 * _easeOut(k));
+      c.drawOval(
+        Rect.fromCenter(center: l.center, width: r * 2, height: r * 2 * l.squash),
+        Paint()
+          ..color = const Color(0xFFFF4A1A).withValues(alpha: 0.7 * (1 - k))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.12 * (1 - k)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
+      );
     }
   }
 }

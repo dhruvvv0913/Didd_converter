@@ -346,6 +346,15 @@ void main() {
         continue;
       }
     }
+    for (final seed in [1, 2, 3, 4, 5, 6, 7, 8]) {
+      try {
+        final (before, act) = strike(seed, EventKind.apocalypse);
+        await shootFx(tester, 'fx_apocalypse', before, act, [0.5, 1.2]);
+        break;
+      } on StateError {
+        continue;
+      }
+    }
     final (builder, build) = upTo(7, (g, a) => a is BuildBunker || a is BuildStronghold);
     await shootFx(tester, 'fx_build', builder, build, [0.25]);
     await tester.pumpWidget(const SizedBox());
