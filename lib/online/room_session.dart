@@ -143,6 +143,12 @@ class RoomSession extends ChangeNotifier {
 
   Future<void> leave() => service.leave(code);
 
+  /// Host only: ends the match for everyone.
+  Future<void> endMatch() => service.endMatch(code);
+
+  /// Whether the host ended the match before anyone won.
+  bool get endedEarly => room?.status == RoomStatus.over && game != null && !game!.isOver;
+
   @override
   void dispose() {
     _sub?.cancel();

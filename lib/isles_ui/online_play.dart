@@ -390,6 +390,9 @@ class _RoomScreenState extends State<RoomScreen> {
     final Widget body;
     if (room == null) {
       body = const Scaffold(body: Center(child: CircularProgressIndicator()));
+    } else if (session.endedEarly) {
+      Prefs.islesRoom.value = '';
+      body = _endedByHost(room);
     } else if (room.status != RoomStatus.lobby && session.game != null) {
       if (room.status == RoomStatus.over) Prefs.islesRoom.value = '';
       body = TableScreen.online(session, key: ValueKey('table-${room.seed}'));
@@ -402,6 +405,42 @@ class _RoomScreenState extends State<RoomScreen> {
         if (!didPop) _leave();
       },
       child: body,
+    );
+  }
+
+  Widget _endedByHost(Room room) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Look.sea, Look.deepSea]),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.stop_circle_outlined, size: 64, color: Color(0xFFFF6B6B)),
+                const SizedBox(height: 12),
+                const Text('Match ended', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Text(
+                  session.isHost ? 'You ended the match. Nobody wins.' : 'The host ended the match. Nobody wins.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const Key('endedHome'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.home),
+                  label: const Text('Back home'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

@@ -121,12 +121,20 @@ service cloud.firestore {
           && nu().bots.removeAll([false]).size() == old().bots.removeAll([false]).size() + 1;
       }
 
+      // The host ends the match for everyone: nobody wins, no moves change.
+      function hostEnds() {
+        return old().host == me()
+          && changed().hasOnly(['status', 'winner', 'updatedAt'])
+          && nu().status == 'over'
+          && nu().winner == -1;
+      }
+
       function matchUpdate() {
         return old().status == 'playing'
           && me() in old().members
           && !changed().hasAny(['seed', 'names'])
           && seenOnlyMine()
-          && (oneMove() || heartbeat() || leavesMatch());
+          && (oneMove() || heartbeat() || leavesMatch() || hostEnds());
       }
 
       // ---- Access -------------------------------------------------------------------------

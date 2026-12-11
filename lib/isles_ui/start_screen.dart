@@ -112,8 +112,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   }
 
   Future<void> _open(Widget screen) async {
-    await Navigator.of(context).push(
-      PageRouteBuilder<void>(
+    final result = await Navigator.of(context).push(
+      PageRouteBuilder<Object?>(
         transitionDuration: const Duration(milliseconds: 450),
         pageBuilder: (_, _, _) => screen,
         transitionsBuilder: (_, a, _, child) => FadeTransition(
@@ -125,7 +125,31 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
         ),
       ),
     );
+    // An ended match: drop its save again, in case a bot moved while the page closed.
+    if (result == TableScreen.ended) Prefs.islesMatch.value = '';
     if (mounted) setState(_loadSaved);
+  }
+
+  Future<void> _endSaved() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Look.panel,
+        title: const Text('End this match?'),
+        content: const Text('The saved match is thrown away and cannot be continued.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE53935)),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('End match'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    Prefs.islesMatch.value = '';
+    setState(_loadSaved);
   }
 
   String get _me => Prefs.nameOr('You');
@@ -320,9 +344,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       body: Stack(
         children: [
           Positioned.fill(
-            child: RepaintBoundary(
-              child: CustomPaint(painter: _StormPainter(storm)),
-            ),
+            child: RepaintBoundary(child: CustomPaint(painter: _StormPainter(storm))),
           ),
           SafeArea(
             child: LayoutBuilder(
@@ -377,9 +399,12 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
         ),
       ),
       const SizedBox(width: 10),
-      Text(
-        text,
-        style: const TextStyle(letterSpacing: 3, fontWeight: FontWeight.w700, fontSize: 13, color: Colors.white70),
+      Flexible(
+        child: Text(
+          text,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(letterSpacing: 3, fontWeight: FontWeight.w700, fontSize: 13, color: Colors.white70),
+        ),
       ),
     ],
   );
@@ -527,14 +552,14 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
               const Expanded(
                 child: Text("TODAY'S ISLAND", style: TextStyle(letterSpacing: 2, fontWeight: FontWeight.w700)),
               ),
-              Text('#$daily', style: const TextStyle(color: Colors.white38, fontFeatures: [])),
+              Text(
+                '#$daily',
+                style: const TextStyle(color: Colors.white38, fontFeatures: []),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          AspectRatio(
-            aspectRatio: 1.05,
-            child: CustomPaint(painter: _IslandPainter(dailyIsland, storm)),
-          ),
+          AspectRatio(aspectRatio: 1.05, child: CustomPaint(painter: _IslandPainter(dailyIsland, storm))),
           const SizedBox(height: 8),
           Wrap(
             spacing: 10,
@@ -583,6 +608,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       padding: const EdgeInsets.all(18),
       child: Flex(
         direction: wide ? Axis.horizontal : Axis.vertical,
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: wide ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -598,18 +624,23 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                 child: const Icon(Icons.hourglass_top_rounded, color: _Neon.amber),
               ),
               const SizedBox(width: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('MATCH IN PROGRESS', style: TextStyle(letterSpacing: 2, fontSize: 12, color: _Neon.amber)),
-                  Text(status, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                ],
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'MATCH IN PROGRESS',
+                      style: TextStyle(letterSpacing: 2, fontSize: 12, color: _Neon.amber),
+                    ),
+                    Text(status, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  ],
+                ),
               ),
             ],
           ),
           SizedBox(width: wide ? 32 : 0, height: wide ? 0 : 16),
-          Flexible(
-            fit: wide ? FlexFit.tight : FlexFit.loose,
+          _ExpandIf(
+            wide,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -618,11 +649,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       children: [
-                        Icon(
-                          s.seats[p] == Seat.bot ? Icons.smart_toy : Icons.person,
-                          size: 16,
-                          color: Look.player(p),
-                        ),
+                        Icon(s.seats[p] == Seat.bot ? Icons.smart_toy : Icons.person, size: 16, color: Look.player(p)),
                         const SizedBox(width: 8),
                         SizedBox(
                           width: 110,
@@ -659,12 +686,26 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
             ),
           ),
           SizedBox(width: wide ? 28 : 0, height: wide ? 0 : 16),
-          _GlowButton(
-            key: const Key('continueMatch'),
-            label: 'Continue',
-            icon: Icons.play_arrow_rounded,
-            colors: const [Color(0xFFFF9F1C), _Neon.amber],
-            onTap: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _GlowButton(
+                key: const Key('continueMatch'),
+                label: 'Continue',
+                icon: Icons.play_arrow_rounded,
+                colors: const [Color(0xFFFF9F1C), _Neon.amber],
+                onTap: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('endSaved'),
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF6B6B)),
+                onPressed: _endSaved,
+                icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                label: const Text('End match'),
+              ),
+            ],
           ),
         ],
       ),
@@ -730,19 +771,14 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
     ];
     if (!wide) {
       return Column(
-        children: [
-          for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: 14), child: c),
-        ],
+        children: [for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: 14), child: c)],
       );
     }
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(width: 16),
-            Expanded(child: cards[i]),
-          ],
+          for (var i = 0; i < cards.length; i++) ...[if (i > 0) const SizedBox(width: 16), Expanded(child: cards[i])],
         ],
       ),
     );
@@ -834,6 +870,17 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   }
 }
 
+/// [Expanded] in a row, as it is in a column.
+class _ExpandIf extends StatelessWidget {
+  const _ExpandIf(this.expand, {required this.child});
+
+  final bool expand;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => expand ? Expanded(child: child) : child;
+}
+
 // ---- Pieces --------------------------------------------------------------------------------
 
 /// A frosted, glowing panel.
@@ -867,7 +914,14 @@ class _Glass extends StatelessWidget {
 
 /// A gradient button with a neon glow that brightens on hover.
 class _GlowButton extends StatefulWidget {
-  const _GlowButton({super.key, required this.label, required this.icon, required this.colors, this.onTap, this.big = false});
+  const _GlowButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.colors,
+    this.onTap,
+    this.big = false,
+  });
 
   final String label;
   final IconData icon;
@@ -984,10 +1038,21 @@ class _ModeCardState extends State<_ModeCard> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [g.withValues(alpha: hover ? 0.22 : 0.12), Colors.black.withValues(alpha: 0.4)],
+            colors: [
+              g.withValues(alpha: hover ? 0.22 : 0.12),
+              Colors.black.withValues(alpha: 0.4),
+            ],
           ),
-          border: Border.all(color: g.withValues(alpha: hover ? 0.8 : 0.3), width: hover ? 1.5 : 1),
-          boxShadow: [BoxShadow(color: g.withValues(alpha: hover ? 0.35 : 0.1), blurRadius: hover ? 36 : 24)],
+          border: Border.all(
+            color: g.withValues(alpha: hover ? 0.8 : 0.3),
+            width: hover ? 1.5 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: g.withValues(alpha: hover ? 0.35 : 0.1),
+              blurRadius: hover ? 36 : 24,
+            ),
+          ],
         ),
         child: Material(
           color: Colors.transparent,
@@ -1032,7 +1097,10 @@ class _ModeCardState extends State<_ModeCard> {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      Text(widget.action, style: TextStyle(color: g, fontWeight: FontWeight.w700)),
+                      Text(
+                        widget.action,
+                        style: TextStyle(color: g, fontWeight: FontWeight.w700),
+                      ),
                       const SizedBox(width: 6),
                       AnimatedSlide(
                         offset: Offset(hover ? 0.3 : 0, 0),
@@ -1066,7 +1134,12 @@ class _Feature extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 30, shadows: [Shadow(color: color, blurRadius: 16)]),
+          Icon(
+            icon,
+            color: color,
+            size: 30,
+            shadows: [Shadow(color: color, blurRadius: 16)],
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -1134,7 +1207,11 @@ class _Pill extends StatelessWidget {
               const SizedBox(width: 6),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 120),
-                child: Text(text, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                child: Text(
+                  text,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
@@ -1172,16 +1249,22 @@ class _LiveBadge extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: const Color(0xFF4ADE80),
                   boxShadow: [
-                    BoxShadow(color: const Color(0xFF4ADE80).withValues(alpha: pulse), blurRadius: 4 + 8 * pulse),
+                    BoxShadow(
+                      color: const Color(0xFF4ADE80).withValues(alpha: pulse),
+                      blurRadius: 4 + 8 * pulse,
+                    ),
                   ],
                 ),
               );
             },
           ),
           const SizedBox(width: 8),
-          const Text(
-            'ONLINE MULTIPLAYER IS LIVE',
-            style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w700),
+          const Flexible(
+            child: Text(
+              'ONLINE MULTIPLAYER IS LIVE',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -1206,7 +1289,12 @@ class _PulseLogo extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             gradient: const LinearGradient(colors: [_Neon.teal, _Neon.violet]),
-            boxShadow: [BoxShadow(color: _Neon.cyan.withValues(alpha: 0.25 + 0.35 * glow), blurRadius: 10 + 14 * glow)],
+            boxShadow: [
+              BoxShadow(
+                color: _Neon.cyan.withValues(alpha: 0.25 + 0.35 * glow),
+                blurRadius: 10 + 14 * glow,
+              ),
+            ],
           ),
           child: const Icon(Icons.tsunami, color: Colors.white, size: 28),
         );
@@ -1270,17 +1358,29 @@ class _StormPainter extends CustomPainter {
       canvas.drawCircle(
         c,
         r,
-        Paint()..shader = RadialGradient(colors: [col, col.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)),
+        Paint()
+          ..shader = RadialGradient(
+            colors: [col, col.withValues(alpha: 0)],
+          ).createShader(Rect.fromCircle(center: c, radius: r)),
       );
     }
 
     final a = v * math.pi * 2;
-    blob(Offset(size.width * (0.2 + 0.08 * math.sin(a)), size.height * 0.18), size.width * 0.45,
-        _Neon.teal.withValues(alpha: 0.16));
-    blob(Offset(size.width * (0.85 + 0.06 * math.cos(a)), size.height * (0.3 + 0.05 * math.sin(a))), size.width * 0.4,
-        _Neon.violet.withValues(alpha: 0.16));
-    blob(Offset(size.width * 0.5, size.height * (0.95 + 0.03 * math.sin(a * 2))), size.width * 0.5,
-        _Neon.cyan.withValues(alpha: 0.08));
+    blob(
+      Offset(size.width * (0.2 + 0.08 * math.sin(a)), size.height * 0.18),
+      size.width * 0.45,
+      _Neon.teal.withValues(alpha: 0.16),
+    );
+    blob(
+      Offset(size.width * (0.85 + 0.06 * math.cos(a)), size.height * (0.3 + 0.05 * math.sin(a))),
+      size.width * 0.4,
+      _Neon.violet.withValues(alpha: 0.16),
+    );
+    blob(
+      Offset(size.width * 0.5, size.height * (0.95 + 0.03 * math.sin(a * 2))),
+      size.width * 0.5,
+      _Neon.cyan.withValues(alpha: 0.08),
+    );
 
     // Lightning: two strikes per loop.
     for (final at in const [0.18, 0.66]) {
@@ -1336,7 +1436,8 @@ class _StormPainter extends CustomPainter {
       final amp = 10.0 + layer * 4;
       final path = Path()..moveTo(0, size.height);
       for (double x = 0; x <= size.width + 10; x += 10) {
-        final y = base +
+        final y =
+            base +
             amp * math.sin(x / (140 + layer * 40) + a * (layer.isEven ? 1 : -1) * (1 + layer)) +
             amp * 0.5 * math.sin(x / 60 + a * 2);
         path.lineTo(x, y);

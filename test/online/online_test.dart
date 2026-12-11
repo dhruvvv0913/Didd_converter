@@ -217,4 +217,23 @@ void main() {
     expect(session.game!.buildings.length, fresh.buildings.length);
     session.dispose();
   });
+
+  test('only the host can end a running match, and nobody wins', () async {
+    final host = device('h');
+    final ana = device('a');
+    final code = await host.createPrivateRoom('Host');
+    await ana.joinRoom(code, 'Ana');
+    await host.addBot(code);
+    await host.startRoom(code);
+
+    await expectLater(ana.endMatch(code), throwsA(isA<RoomError>()));
+    expect((await roomOf(code)).status, RoomStatus.playing);
+
+    await host.endMatch(code);
+    final room = await roomOf(code);
+    expect(room.status, RoomStatus.over);
+    expect(room.winner, -1);
+    expect(room.replay().isOver, isFalse);
+    expect(await ana.play(code, Bot(0).decide(room.replay())), isNotNull); // no more moves
+  });
 }
