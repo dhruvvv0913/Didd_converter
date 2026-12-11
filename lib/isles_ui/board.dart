@@ -650,6 +650,26 @@ class _ArtBoardPainter extends _BoardPainter {
 
   void _tileArt(Canvas c, Tile t) {
     _sprite(c, _tileSprite(t), l.hex(t.hex));
+    if (IslesArt.scar(g, t) == EventKind.flood) {
+      // the storm sky's cold light lying on the water, so a flooded tile reads as water
+      final shape = _path(l.outline(t.hex));
+      final box = shape.getBounds();
+      c.drawPath(
+        shape,
+        Paint()
+          ..blendMode = BlendMode.screen
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFF9FB6C6).withValues(alpha: 0.34),
+              const Color(0xFF6F8796).withValues(alpha: 0.08),
+              const Color(0xFF9FB6C6).withValues(alpha: 0.24),
+            ],
+            stops: const [0, 0.55, 1],
+          ).createShader(box),
+      );
+    }
     // A disaster's pattern on the ground: shadowed while it makes nothing, gilded while double.
     final effect = t.activeEffect(g.round);
     if (effect == null || t.terrain.resource == null) return;

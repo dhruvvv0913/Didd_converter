@@ -137,6 +137,23 @@ Future<void> shootFx(WidgetTester tester, String name, Game g, Action act, List<
   throw StateError('never found');
 }
 
+/// The game just before the move that makes a [kind] strike, and that move.
+(Game, Action) strike(int seed, EventKind kind) {
+  final config = GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']);
+  final g = Game(config);
+  final done = <Action>[];
+  for (var i = 0; i < 3000 && !g.isOver; i++) {
+    final a = Bot(g.actor).decide(g);
+    final last = g.lastEvent;
+    g.apply(a);
+    done.add(a);
+    if (!identical(g.lastEvent, last) && g.lastEvent?.kind == kind) {
+      return (Game.replay(config, done.sublist(0, done.length - 1)), a);
+    }
+  }
+  throw StateError('no $kind');
+}
+
 /// A bot game played until [want] holds.
 Game until(int seed, bool Function(Game g) want) {
   final g = Game(GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']));
@@ -313,12 +330,17 @@ void main() {
     // a volcano erupting, and the land it leaves smoking
     for (final seed in [1, 2, 3, 4, 5, 6, 7, 8]) {
       try {
-        final (before, act) = upTo(
-          seed,
-          (after, a) =>
-              after.lastEvent?.kind == EventKind.volcano && after.lastEvent!.round == after.round && a is EndTurn,
-        );
+        final (before, act) = strike(seed, EventKind.volcano);
         await shootFx(tester, 'fx_eruption', before, act, [0.35, 0.9, 4.5]);
+        break;
+      } on StateError {
+        continue;
+      }
+    }
+    for (final seed in [1, 2, 3, 4, 5, 6, 7, 8]) {
+      try {
+        final (before, act) = strike(seed, EventKind.flood);
+        await shootFx(tester, 'fx_flood', before, act, [0.4, 0.9, 3.5]);
         break;
       } on StateError {
         continue;

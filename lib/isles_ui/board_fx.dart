@@ -122,6 +122,7 @@ class BoardSnapshot {
         ..add(EruptionFx(now, erupted))
         ..add(FlashFx(now, const Color(0xFFFF8A3A), 0.25, 0.7));
     } else if (strikes > 0) {
+      if (g.lastEvent?.kind == EventKind.flood) fx.add(SurgeFx(now));
       fx.add(FlashFx(now, const Color(0xFFD8E6FF), 0.22, 0.5));
     }
     if (g.next != null && next == null) fx.add(FlashFx(now, Look.event(g.next!.kind), 0.12, 0.9));
@@ -384,7 +385,7 @@ class StrikeFx extends Fx {
     final shape = Path()..addPolygon(l.outline(hex), true);
     final colour = Look.event(cause);
     final surge = _bump(t, 0.15, 0.7);
-    c.drawPath(shape, Paint()..color = colour.withValues(alpha: surge * (cause == EventKind.volcano ? 0.14 : 0.38)));
+    c.drawPath(shape, Paint()..color = colour.withValues(alpha: surge * (cause == EventKind.volcano ? 0.14 : 0.16)));
     if (cause == EventKind.flood) {
       for (var i = 0; i < 3; i++) {
         final k = (t * 1.4 - i * 0.18).clamp(0.0, 1.0);
@@ -393,7 +394,7 @@ class StrikeFx extends Fx {
         c.drawOval(
           Rect.fromCenter(center: centre, width: r * 2, height: r * 2 * l.squash),
           Paint()
-            ..color = const Color(0xFFD5F4FF).withValues(alpha: (1 - k) * 0.7)
+            ..color = const Color(0xFFD5F4FF).withValues(alpha: (1 - k) * 0.32)
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.03,
         );
@@ -412,6 +413,40 @@ class StrikeFx extends Fx {
             ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.012),
         );
       }
+    }
+  }
+}
+
+/// A Flood: the sea rises on every side at once, a ring of foam closing in on the island and
+/// breaking over its coast.
+class SurgeFx extends Fx {
+  SurgeFx(double start) : super(start, 2.2);
+
+  @override
+  void paint(Canvas c, BoardLayout l, Size size, double t) {
+    final u = l.unit;
+    for (var i = 0; i < 3; i++) {
+      final k = ((t - i * 0.12) / 0.8).clamp(0.0, 1.0);
+      if (k <= 0) continue;
+      final r = u * (7.0 - 3.4 * _easeOut(k));
+      final fade = (1 - k) * (i == 0 ? 1.0 : 0.6);
+      final oval = Rect.fromCenter(center: l.center, width: r * 2, height: r * 2 * l.squash);
+      c
+        ..drawOval(
+          oval,
+          Paint()
+            ..color = const Color(0xFFBFD6E0).withValues(alpha: 0.5 * fade)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.4
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.18),
+        )
+        ..drawOval(
+          oval,
+          Paint()
+            ..color = const Color(0xFFEAF4F8).withValues(alpha: 0.25 * fade)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.03,
+        );
     }
   }
 }
