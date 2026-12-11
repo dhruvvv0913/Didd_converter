@@ -142,6 +142,9 @@ class Game {
 
   final Map<Hex, Tile> tiles = {};
   final Map<Vertex, Building> buildings = {};
+
+  /// Corners where an Apocalypse brought a Bunker down. Only for drawing: anyone may build there again.
+  final Set<Vertex> ruins = {};
   final Map<Edge, int> tunnels = {};
   final List<Harbour> harbours = [];
   final List<PlayerState> players = [];
@@ -389,6 +392,7 @@ class Game {
       case PlaceBunker(:final at):
         final home = setupStep < playerCount;
         buildings[at] = Building(p, home: home);
+        ruins.remove(at);
         setupBunker = at;
         log.add('${me.name} places ${home ? 'their Home Bunker' : 'a Bunker'}.');
         if (!home) {
@@ -450,6 +454,7 @@ class Game {
       case BuildBunker(:final at):
         me.hand.subtract(Rules.cost(BuildKind.bunker));
         buildings[at] = Building(p, home: false);
+        ruins.remove(at);
         log.add('${me.name} builds a Bunker.');
         _checkWin(p);
       case BuildStronghold(:final at):
@@ -601,6 +606,7 @@ class Game {
           cracked++;
         } else if (!b.home) {
           buildings.remove(v);
+          ruins.add(v);
           fell++;
         }
       }

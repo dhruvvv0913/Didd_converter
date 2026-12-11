@@ -594,6 +594,7 @@ class _ArtBoardPainter extends _BoardPainter {
     final pieces = <(double, VoidCallback)>[
       for (final MapEntry(key: e, value: p) in g.tunnels.entries) (l.side(e).dy, () => _tunnelArt(canvas, e, p)),
       for (final MapEntry(key: v, value: b) in g.buildings.entries) (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
+      for (final v in g.ruins) (l.corner(v).dy, () => _sprite(canvas, 'ruin', l.corner(v))),
       if (g.totem case final h?) (l.onHex(h, -0.42, -0.28).dy, () => _totemArt(canvas, h)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     for (final (_, draw) in pieces) {

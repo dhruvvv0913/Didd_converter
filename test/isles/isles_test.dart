@@ -490,4 +490,22 @@ void main() {
       });
     }
   });
+
+  test('an Apocalypse leaves ruins where Bunkers fell, and building there clears them', () {
+    var seen = false;
+    for (var seed = 1; seed < 40 && !seen; seed++) {
+      final g = Game(GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']));
+      for (var i = 0; i < 4000 && !g.isOver; i++) {
+        final before = Set.of(g.buildings.keys);
+        g.apply(Bot(g.actor).decide(g));
+        final fell = before.where((v) => !g.buildings.containsKey(v));
+        if (fell.isNotEmpty) {
+          seen = true;
+          expect(g.ruins, containsAll(fell));
+        }
+        expect(g.ruins.where(g.buildings.containsKey), isEmpty);
+      }
+    }
+    expect(seen, isTrue, reason: 'no game had a Bunker destroyed');
+  });
 }

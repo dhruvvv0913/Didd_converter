@@ -180,6 +180,15 @@ void main() {
         continue;
       }
     }
+    for (final seed in [1, 2, 3, 4, 5, 6, 7, 8]) {
+      try {
+        final ruined = until(seed, (g) => g.ruins.length >= 2);
+        await shoot(tester, 'ruins', ruined, const Size(1600, 1000));
+        break;
+      } on StateError {
+        continue;
+      }
+    }
     final setup = played(2, 3);
     await shoot(
       tester,
