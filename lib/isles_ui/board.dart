@@ -641,14 +641,10 @@ class _ArtBoardPainter extends _BoardPainter {
   /// Which picture of a tile to show: flooded or under ash while its disaster is fresh.
   String _tileSprite(Tile t) {
     final key = IslesArt.terrainKey(t.terrain);
-    final e = t.activeEffect(g.round);
-    if (e == null) return '${key}_normal';
-    final fresh = g.round - e.start < 2 || t.multiplier(g.round) == 0;
-    if (!fresh) return '${key}_normal';
-    return switch (e.cause) {
+    return switch (IslesArt.scar(g, t)) {
       EventKind.flood => '${key}_flood',
       EventKind.volcano => '${key}_ash',
-      EventKind.apocalypse => '${key}_normal',
+      _ => '${key}_normal',
     };
   }
 

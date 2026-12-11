@@ -84,6 +84,14 @@ class IslesArt extends ChangeNotifier {
     );
   }
 
+  /// The disaster still showing on [t]'s land: flooded or under ash for 2 rounds after it
+  /// strikes, and for as long as it stops the tile making anything. Null when the land looks normal.
+  static EventKind? scar(Game g, Tile t) {
+    final e = t.activeEffect(g.round);
+    if (e == null || e.cause == EventKind.apocalypse) return null;
+    return g.round - e.start < 2 || t.multiplier(g.round) == 0 ? e.cause : null;
+  }
+
   static String terrainKey(Terrain t) => switch (t) {
     Terrain.fields => 'fields',
     Terrain.forest => 'forest',

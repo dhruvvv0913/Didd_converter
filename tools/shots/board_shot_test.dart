@@ -310,6 +310,20 @@ void main() {
       return s != 7 && after.production(s).where((b) => !b.isEmpty).length >= 3;
     });
     await shootFx(tester, 'fx_harvest', harvest, roll, [0.5, 1.0]);
+    // a volcano erupting, and the land it leaves smoking
+    for (final seed in [1, 2, 3, 4, 5, 6, 7, 8]) {
+      try {
+        final (before, act) = upTo(
+          seed,
+          (after, a) =>
+              after.lastEvent?.kind == EventKind.volcano && after.lastEvent!.round == after.round && a is EndTurn,
+        );
+        await shootFx(tester, 'fx_eruption', before, act, [0.35, 0.9, 4.5]);
+        break;
+      } on StateError {
+        continue;
+      }
+    }
     final (builder, build) = upTo(7, (g, a) => a is BuildBunker || a is BuildStronghold);
     await shootFx(tester, 'fx_build', builder, build, [0.25]);
     await tester.pumpWidget(const SizedBox());
